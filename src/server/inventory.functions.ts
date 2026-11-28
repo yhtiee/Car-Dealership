@@ -12,16 +12,32 @@ import { inventory } from "./inventory-repository";
 
 export const getHomeData = createServerFn({ method: "GET" }).handler(
 	async () => {
-		const [featured, recent, categoryCounts, total, makes, modelsByMake] =
-			await Promise.all([
-				inventory.featured(),
-				inventory.recent(8),
-				inventory.categoryCounts(),
-				inventory.count(),
-				inventory.makes(),
-				inventory.modelsByMake(),
-			]);
-		return { featured, recent, categoryCounts, total, makes, modelsByMake };
+		const [
+			featured,
+			recent,
+			categoryCounts,
+			total,
+			makes,
+			modelsByMake,
+			categoryStats,
+		] = await Promise.all([
+			inventory.featured(),
+			inventory.recent(8),
+			inventory.categoryCounts(),
+			inventory.count(),
+			inventory.makes(),
+			inventory.modelsByMake(),
+			inventory.categoryStats(),
+		]);
+		return {
+			featured,
+			recent,
+			categoryCounts,
+			total,
+			makes,
+			modelsByMake,
+			categoryStats,
+		};
 	},
 );
 

@@ -27,6 +27,8 @@ export interface InventoryRepository {
 	recent(limit: number): Promise<Vehicle[]>;
 	similar(v: Vehicle, limit: number): Promise<Vehicle[]>;
 	categoryCounts(): Promise<Record<Category, number>>;
+	/** Per-category facts for the home "index" (prices drive the price ruler). */
+	categoryStats(): Promise<CategoryStat[]>;
 	makes(): Promise<string[]>;
 	modelsByMake(): Promise<Record<string, string[]>>;
 	count(): Promise<number>;
@@ -34,6 +36,20 @@ export interface InventoryRepository {
 	countMatching(search: InventorySearch): Promise<number>;
 	/** Ranges for the filter sliders. */
 	bounds(): Promise<InventoryBounds>;
+}
+
+export interface CategoryStat {
+	category: Category;
+	count: number;
+	prices: number[];
+	minPrice: number;
+	maxPrice: number;
+	yearMin: number;
+	yearMax: number;
+	/** Most common makes, most frequent first. */
+	makes: string[];
+	/** Distinct "Make Model" names in stock, newest year first. */
+	models: string[];
 }
 
 export interface InventoryBounds {
@@ -97,6 +113,36 @@ export const seedRepository: InventoryRepository = {
 			)
 			.sort((a, b) => Math.abs(a.price - v.price) - Math.abs(b.price - v.price))
 			.slice(0, limit);
+	},
+	async categoryStats() {
+		const all = listed();
+		return CATEGORIES.map((c) => {
+			const list = all.filter((v) => inCategory(v, c));
+			const prices = list.map((v) => v.price).sort((a, b) => a - b);
+			const years = list.map((v) => v.year);
+			const freq = new Map<string, number>();
+			for (const v of list) freq.set(v.make, (freq.get(v.make) ?? 0) + 1);
+			const makes = [...freq.entries()]
+				.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+				.map(([m]) => m);
+			return {
+				category: c,
+				count: list.length,
+				prices,
+				minPrice: prices[0] ?? 0,
+				maxPrice: prices[prices.length - 1] ?? 0,
+				yearMin: Math.min(...years),
+				yearMax: Math.max(...years),
+				makes,
+				models: [
+					...new Set(
+						[...list]
+							.sort((a, b) => b.year - a.year)
+							.map((v) => `${v.make} ${v.model}`),
+					),
+				],
+			};
+		});
 	},
 	async categoryCounts() {
 		const all = listed();

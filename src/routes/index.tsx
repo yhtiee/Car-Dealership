@@ -2,21 +2,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { Carousel } from "#/components/carousel/carousel";
 import { Reveal } from "#/components/common/reveal";
-import { PaymentCalculator } from "#/components/finance/payment-calculator";
+import { CategoryIndex } from "#/components/home/category-index";
+import { FinanceSection } from "#/components/home/finance-section";
 import { Hero } from "#/components/home/hero";
-import {
-	Categories,
-	Reviews,
-	SellBand,
-	Spotlight,
-	TrustStrip,
-	VisitUs,
-} from "#/components/home/sections";
+import { Reviews, TrustStrip, VisitUs } from "#/components/home/sections";
+import { SellTradeSection } from "#/components/home/sell-trade-section";
 import { SectionHeading } from "#/components/layout/page-header";
-import { Button } from "#/components/ui/button";
 import { VehicleSlide } from "#/components/vehicle/vehicle-slide";
-import { ESTIMATE_FOOTNOTE } from "#/lib/finance";
-import { HERO } from "#/lib/images";
 import { dealerJsonLd, seo } from "#/lib/seo";
 import { getHomeData } from "#/server/inventory.functions";
 
@@ -35,28 +27,18 @@ export const Route = createFileRoute("/")({
 });
 
 function Home() {
-	const { featured, recent, categoryCounts, total, makes, modelsByMake } =
+	const { featured, recent, total, makes, modelsByMake, categoryStats } =
 		Route.useLoaderData();
-	const all = [...featured, ...recent];
-	const priceOf = (stock: string, fallback: number) =>
-		all.find((v) => v.stock === stock)?.price ?? fallback;
-	const spotlightSlug = "2021-porsche-911-turbo-s-stk1041";
 
 	return (
 		<>
-			<Hero
-				options={{ makes, modelsByMake, total }}
-				heroPrice={{
-					dark: priceOf(HERO.dark.stock, 16900),
-					light: priceOf(HERO.light.stock, 164900),
-				}}
-			/>
+			<Hero options={{ makes, modelsByMake, total }} />
 			<TrustStrip />
 
 			<section className="py-20 lg:py-30" aria-labelledby="lineup-h">
 				<Reveal className="container-page">
 					<SectionHeading
-						kicker="Featured"
+						kicker="Featured Vehicles"
 						title="The line-up"
 						id="lineup-h"
 						action={
@@ -76,10 +58,9 @@ function Home() {
 				</Carousel>
 			</section>
 
-			<Categories counts={categoryCounts} />
-			<Spotlight slug={spotlightSlug} />
+			<CategoryIndex stats={categoryStats} total={total} />
 
-			<section className="py-20 lg:py-30" aria-labelledby="recent-h">
+			<section className="pb-20 lg:pb-30" aria-labelledby="recent-h">
 				<Reveal className="container-page">
 					<SectionHeading
 						kicker="Recently added"
@@ -101,42 +82,14 @@ function Home() {
 						<VehicleSlide key={v.id} vehicle={v} />
 					))}
 				</Carousel>
-				<p className="container-page mt-4.5 text-[13px] leading-relaxed text-muted-foreground">
+				{/* <p className="container-page mt-4.5 text-[13px] leading-relaxed text-muted-foreground">
 					{ESTIMATE_FOOTNOTE}
-				</p>
+				</p> */}
 			</section>
 
-			<section className="pb-20 lg:pb-30" aria-labelledby="fin-h">
-				<div className="container-page">
-					<div className="grid gap-9 rounded-[28px] border bg-[radial-gradient(70%_55%_at_100%_0%,var(--brand-soft),transparent_70%),var(--card)] px-5 py-7 shadow-card lg:grid-cols-[5fr_7fr] lg:gap-16 lg:p-16">
-						<Reveal>
-							<p className="kicker">Financing</p>
-							<h2 id="fin-h" className="h-section mt-3.5">
-								See the payment, not the pressure.
-							</h2>
-							<p className="lead mt-4.5 mb-6.5">
-								Play with the numbers here. When you're ready, a two-minute
-								enquiry. No SSN on this site, ever.
-							</p>
-							<div className="flex flex-wrap gap-3">
-								<Button asChild>
-									<Link to="/financing" hash="enquiry">
-										Financing enquiry
-									</Link>
-								</Button>
-								<Button asChild variant="outline">
-									<Link to="/financing">How it works</Link>
-								</Button>
-							</div>
-						</Reveal>
-						<Reveal delay={80}>
-							<PaymentCalculator />
-						</Reveal>
-					</div>
-				</div>
-			</section>
+			<FinanceSection />
 
-			<SellBand />
+			<SellTradeSection />
 			<Reviews />
 			<VisitUs />
 		</>

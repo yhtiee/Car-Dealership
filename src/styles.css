@@ -348,13 +348,13 @@
     background: linear-gradient(180deg, rgb(0 0 0 / 0.62) 0%, rgb(0 0 0 / 0.2) 32%, rgb(0 0 0 / 0) 52%, rgb(0 0 0 / 0) 78%, rgb(0 0 0 / 0.55) 100%);
   }
   [data-theme="light"] .hero-bg::after {
-    background: linear-gradient(180deg, var(--tone) 0%, rgb(243 236 233 / 0.92) 12%, rgb(243 236 233 / 0.7) 30%, rgb(243 236 233 / 0.2) 44%, rgb(243 236 233 / 0) 52%, rgb(243 236 233 / 0) 93%, var(--tone) 100%);
+    background: linear-gradient(180deg, var(--tone) 0%, rgb(243 236 233 / 0.94) 14%, rgb(243 236 233 / 0.86) 34%, rgb(243 236 233 / 0.45) 46%, rgb(243 236 233 / 0) 56%, rgb(243 236 233 / 0) 93%, var(--tone) 100%);
   }
   /* Portrait screens: a wide photo can't fill a tall screen without cutting the car,
      so it sits full-width above the search and fades into the matching background. */
   @media (max-aspect-ratio: 1/1) {
     .hero, [data-theme="light"] .hero { --bgb: 0px; --shift: 0px; }
-    .hero-bg { top: auto; bottom: calc(96px + 62px); }
+    .hero-bg { top: auto; bottom: 24px; }
     .hero-shift { position: relative; inset: auto; translate: none; }
     .hero-bg img {
       position: relative;
@@ -371,6 +371,13 @@
   @media (max-aspect-ratio: 1/1) and (min-width: 1024px) {
     .hero-bg { bottom: 150px; }
   }
+  /* Phones/tablets: the search lives below the hero, so the car sits in the flow right under
+     the buttons (no empty gap) and "Find your next vehicle" shows on the first screen. */
+  @media (max-aspect-ratio: 1/1) and (max-width: 1023px) {
+    .hero { min-height: 0; padding-bottom: 0; }
+    .hero-bg { position: relative; inset: auto; order: 2; margin-top: -8px; }
+    .hero-bg img { width: 100%; margin-left: 0; aspect-ratio: 3 / 2; object-fit: contain; }
+  }
 
   /* ---------- Tesla-style slide: full 3:2 photo, overlay text on a dark fade ---------- */
   .tslide-media::after {
@@ -382,13 +389,21 @@
     background: linear-gradient(0deg, rgb(0 0 0 / 0.78) 0%, rgb(0 0 0 / 0.25) 32%, transparent 50%), linear-gradient(180deg, rgb(0 0 0 / 0.4), transparent 22%);
   }
 
-  /* ---------- Spotlight (dark island) ---------- */
-  .spot-scrim::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(0deg, rgb(0 0 0 / 0.92) 0%, rgb(0 0 0 / 0.5) 45%, rgb(0 0 0 / 0.1) 100%), radial-gradient(70% 60% at 0% 100%, var(--brand-soft), transparent 70%);
+  /* Line illustrations (financing): neutral strokes + gold accents */
+  .ill { --ill-line: color-mix(in oklab, var(--foreground) 42%, transparent); overflow: visible; }
+
+  /* Infinite reviews marquee: the list is rendered twice; moving -50% loops seamlessly */
+  .marquee-track { animation: marquee 60s linear infinite; padding-inline: 10px; }
+  @keyframes marquee { to { transform: translateX(-50%); } } /* 10px padding = half the 20px gap, so -50% is exactly one set */
+  @media (prefers-reduced-motion: reduce) {
+    .marquee { overflow-x: auto; mask-image: none; }
+    .marquee-track { animation: none; padding-inline: 16px; }
+    .marquee-track > [aria-hidden="true"] { display: none; }
   }
+
+  /* Category index: model ticker (two copies, -50% = one loop) */
+  .ticker { animation: marquee 14s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { .ticker { animation: none; } }
 
   /* Hide scrollbars on snap rows */
   .no-scrollbar { scrollbar-width: none; }

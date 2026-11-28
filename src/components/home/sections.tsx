@@ -60,7 +60,7 @@ export function Categories({ counts }: { counts: Record<Category, number> }) {
 		<section className="pb-20 lg:pb-30" aria-labelledby="cat-h">
 			<div className="container-page">
 				<SectionHeading
-					kicker="Shop by category"
+					kicker="Vehicle Categories"
 					title="Pick your lane"
 					id="cat-h"
 				/>
@@ -94,73 +94,6 @@ export function Categories({ counts }: { counts: Record<Category, number> }) {
 						</Reveal>
 					))}
 				</div>
-			</div>
-		</section>
-	);
-}
-
-/** Spotlight: original approved structure (full-bleed photo, story over it). Always a dark island. */
-export function Spotlight({ slug }: { slug: string }) {
-	return (
-		<section
-			className="force-dark spot-scrim relative isolate flex min-h-[640px] items-end overflow-hidden bg-black lg:min-h-[860px]"
-			aria-labelledby="spot-h"
-		>
-			<img
-				src={photoUrl("turbosRear", 2000)}
-				srcSet={`${photoUrl("turbosRear", 1000)} 1000w, ${photoUrl("turbosRear", 2000)} 2000w`}
-				sizes="100vw"
-				alt="Rear of a grey 2021 Porsche 911 Turbo S beaded with rain, light bar glowing"
-				loading="lazy"
-				className="absolute inset-0 size-full object-cover opacity-[0.86]"
-			/>
-			<div className="container-page relative z-[2] w-full pt-24 pb-14 lg:pb-24">
-				<Reveal>
-					<p className="kicker">Spotlight</p>
-					<h2
-						id="spot-h"
-						className="mt-3.5 max-w-[12ch] font-semibold leading-[1.02] tracking-[-0.035em] text-[clamp(40px,6vw,88px)]"
-					>
-						Built for Northwest weather.
-					</h2>
-					<p className="mt-5 mb-7 max-w-[46ch] text-lg leading-relaxed text-text-2">
-						The 2021 911 Turbo S. All-wheel drive, 640 horsepower and one
-						careful owner. Rain on the glass, nothing in the way.
-					</p>
-				</Reveal>
-				<Reveal delay={60}>
-					<dl className="mb-7 grid max-w-[640px] grid-cols-2 gap-px overflow-hidden rounded-[var(--radius)] bg-white/15 md:grid-cols-4">
-						{[
-							["Power", "640 hp"],
-							["Drive", "AWD"],
-							["Mileage", "9,800 mi"],
-							["Price", "$214,900"],
-						].map(([k, v]) => (
-							<div key={k} className="bg-black/55 px-4 py-3.5 backdrop-blur-md">
-								<dt className="text-xs tracking-wide text-muted-foreground">
-									{k}
-								</dt>
-								<dd
-									className={`mt-0.5 text-lg font-semibold tabular-nums ${k === "Price" ? "text-brand" : ""}`}
-								>
-									{v}
-								</dd>
-							</div>
-						))}
-					</dl>
-					<div className="flex flex-wrap gap-3">
-						<Button asChild>
-							<Link to="/vehicle/$slug" params={{ slug }}>
-								See the Turbo S <ArrowRight />
-							</Link>
-						</Button>
-						<Button asChild variant="outline">
-							<Link to="/vehicle/$slug" params={{ slug }} hash="test-drive">
-								Book a test drive
-							</Link>
-						</Button>
-					</div>
-				</Reveal>
 			</div>
 		</section>
 	);
@@ -241,72 +174,81 @@ function Stars({ size = 18 }: { size?: number }) {
 	);
 }
 
-/** Sample reviews until the Google Business Profile is connected (PRD HM-09). */
+const REVIEWS = [
+	{
+		text: "Drove up from Seattle for the Mach 1. It was better than the photos, and the price was the price. Easiest car purchase I've made.",
+		name: "Priya S.",
+	},
+	{
+		text: "No pressure at all. They let me take the 911 out for a proper drive and answered every question without rushing me.",
+		name: "Tom W.",
+	},
+	{
+		text: "Fair number on my trade in twenty minutes. Home in a RAV4 the same day. Paperwork was quick and clearly explained.",
+		name: "Megan R.",
+	},
+	{
+		text: "Bought a classic Mustang sight unseen from out of state. The walkaround video and history report were spot on. It arrived exactly as described.",
+		name: "Daniel K.",
+	},
+	{
+		text: "Honest people. They pointed out a small scratch before I even noticed it and adjusted the price. That's rare.",
+		name: "Alicia M.",
+	},
+	{
+		text: "Financing was simple. They found a payment that worked for us and never once asked for anything we weren't comfortable sharing online.",
+		name: "Jordan & Lee P.",
+	},
+	{
+		text: "Sold my truck to them in a day. Real offer, paid on the spot, and they handled the loan payoff. Couldn't have been easier.",
+		name: "Marcus T.",
+	},
+];
+
+/**
+ * Reviews (mirrors the reference): centred heading, gold rule, subtitle, and an infinite,
+ * smooth marquee of review cards. Pauses on hover/focus; static and swipeable with reduced motion.
+ * Sample reviews until the Google Business Profile is connected (PRD HM-09).
+ */
 export function Reviews() {
-	const quotes = [
-		{
-			text: "No pressure at all. They let me take the 911 out for a proper drive.",
-			name: "Tom W.",
-			place: "Snohomish",
-		},
-		{
-			text: "Fair number on my trade in twenty minutes. Home in a RAV4 the same day.",
-			name: "Megan R.",
-			place: "Everett",
-		},
-	];
+	const row = (hidden: boolean) =>
+		REVIEWS.map((r) => (
+			<li
+				key={`${r.name}-${hidden ? "b" : "a"}`}
+				aria-hidden={hidden || undefined}
+				className="flex w-[300px] flex-none flex-col rounded-2xl border bg-card p-6 shadow-card sm:w-[340px]"
+			>
+				<Stars size={18} />
+				<p className="mt-4 line-clamp-4 text-[15px] leading-relaxed text-text-2">
+					{r.text}
+				</p>
+				<p className="mt-auto pt-5 text-sm font-semibold">{r.name}</p>
+			</li>
+		));
+
 	return (
 		<section className="py-20 lg:py-30" aria-labelledby="rev-h">
-			<div className="container-page">
-				<Reveal className="mb-10 flex flex-wrap items-end justify-between gap-5">
-					<div>
-						<p className="kicker" id="rev-h">
-							Reviews
-						</p>
-						<div className="mt-3.5 flex items-center gap-3.5">
-							<span className="text-[56px] font-semibold leading-none tracking-[-0.04em] tabular-nums">
-								4.9
-							</span>
-							<div>
-								<Stars />
-								<p className="mt-1 text-sm text-muted-foreground">
-									128 Google reviews
-								</p>
-							</div>
-						</div>
-					</div>
-					<p className="inline-flex items-center gap-2 rounded-full border border-dashed border-border-strong px-3.5 py-2 text-[13px] text-text-2">
-						<MessageSquare className="size-4" /> Sample reviews: Google reviews
-						will appear here
-					</p>
-				</Reveal>
-				<Reveal as="div" className="border-l-[3px] border-brand pl-6">
-					<blockquote>
-						<p className="max-w-[24ch] font-medium leading-tight tracking-[-0.03em] text-[clamp(26px,3.2vw,44px)]">
-							"Drove up from Seattle for the Mach 1. It was better than the
-							photos, and the price was the price."
-						</p>
-						<footer className="mt-5 text-[15px] text-muted-foreground">
-							<b className="text-foreground">Priya S.</b> · Seattle
-						</footer>
-					</blockquote>
-				</Reveal>
-				<ul className="mt-12 grid gap-4 md:grid-cols-2">
-					{quotes.map((q, i) => (
-						<Reveal
-							as="li"
-							delay={i * 60}
-							key={q.name}
-							className="rounded-[var(--radius)] border bg-card p-6 shadow-card"
-						>
-							<Stars size={14} />
-							<p className="my-3.5 text-[17px] leading-normal">"{q.text}"</p>
-							<p className="text-sm text-muted-foreground">
-								<b className="font-semibold text-foreground">{q.name}</b> ·{" "}
-								{q.place}
-							</p>
-						</Reveal>
-					))}
+			<Reveal className="container-page text-center">
+				<h2 id="rev-h" className="h-section">
+					What Our Clients Say
+				</h2>
+				<span
+					aria-hidden
+					className="mx-auto mt-5 block h-[3px] w-12 rounded-full bg-brand"
+				/>
+				<p className="lead mx-auto mt-5 max-w-[46ch]">
+					Real experiences from people who bought, sold and traded with us.
+				</p>
+				<p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+					<Stars size={13} /> 4.9 · Sample reviews until Google reviews are
+					connected
+				</p>
+			</Reveal>
+
+			<div className="marquee group relative mt-12 overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]">
+				<ul className="marquee-track flex w-max gap-5 py-2 group-hover:[animation-play-state:paused] group-focus-within:[animation-play-state:paused]">
+					{row(false)}
+					{row(true)}
 				</ul>
 			</div>
 		</section>
