@@ -1,0 +1,393 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/inter";
+@plugin "@tailwindcss/typography";
+
+/* Dark is the default theme. Light is opt-in via <html data-theme="light"> (set server-side from a cookie). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .force-dark, .force-dark *));
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *, .force-light, .force-light *));
+
+/* =========================================================================
+   NOIR · design tokens (approved design: design/noir)
+   Accent: deep cobalt. All pairs meet WCAG 2.2 AA.
+     --acc-d       fill on dark surfaces (buttons/badges), white text 5.9:1
+     --acc-d-text  text/icons on dark surfaces, 8.3:1 on #0A0A0A
+     --acc-l       fill AND text on light surfaces, white text 7.7:1
+   ========================================================================= */
+:root {
+  --acc-d: #2456e8;
+  --acc-d-fg: #ffffff;
+  --acc-d-text: #7ea6ff;
+  --acc-l: #1e44c8;
+  --acc-l-fg: #ffffff;
+  --radius: 0.875rem;
+  --hdr-h: 64px;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (min-width: 1024px) {
+  :root { --hdr-h: 80px; }
+}
+
+/* ---------- Dark (default) + .force-dark islands ---------- */
+:root,
+[data-theme="dark"],
+.force-dark {
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #141414;
+  --card-foreground: #fafafa;
+  --popover: #141414;
+  --popover-foreground: #fafafa;
+  --primary: var(--acc-d);
+  --primary-foreground: var(--acc-d-fg);
+  --primary-hover: color-mix(in oklab, var(--acc-d) 85%, #fff);
+  --secondary: #1c1c1c;
+  --secondary-foreground: #fafafa;
+  --muted: #1c1c1c;
+  --muted-foreground: #a3a3a3;
+  --accent: #262626;
+  --accent-foreground: #fafafa;
+  --destructive: #ef4444;
+  --destructive-foreground: #fafafa;
+  --border: rgb(255 255 255 / 0.1);
+  --border-strong: rgb(255 255 255 / 0.28);
+  --input: #666666;
+  --ring: var(--acc-d-text);
+
+  --brand: var(--acc-d-text);
+  --brand-soft: color-mix(in oklab, var(--acc-d-text) 15%, transparent);
+  --text-2: #d4d4d4;
+  --text-3: #c7c7c7;
+  --surface-hero: #000000;
+  --surface-deep: #050505;
+  --surface-inset: #0a0a0a;
+  --shot-bg: #101010;
+  --hover: rgb(255 255 255 / 0.08);
+  --chip: rgb(255 255 255 / 0.14);
+  --glass: rgb(20 20 20 / 0.72);
+  --glass-border: rgb(255 255 255 / 0.14);
+  --glass-line: rgb(255 255 255 / 0.1);
+  --header-bg: rgb(10 10 10 / 0.82);
+  --bar-bg: rgb(24 24 24 / 0.86);
+  --invert: #fafafa;
+  --invert-foreground: #0a0a0a;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --info: #7dd3fc;
+  --star: #fbbf24;
+  --placeholder: #8f8f8f;
+  --range-track: #3a3a3a;
+  --shadow-card: none;
+  --shadow-float: 0 12px 32px rgb(0 0 0 / 0.45);
+  color-scheme: dark;
+}
+
+/* ---------- Light + .force-light islands ---------- */
+[data-theme="light"],
+.force-light {
+  --background: #fafafa;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --card-foreground: #0a0a0a;
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0a;
+  --primary: var(--acc-l);
+  --primary-foreground: var(--acc-l-fg);
+  --primary-hover: color-mix(in oklab, var(--acc-l) 84%, #000);
+  --secondary: #f0f0f0;
+  --secondary-foreground: #0a0a0a;
+  --muted: #f0f0f0;
+  --muted-foreground: #5c5c5c;
+  --accent: #ebebeb;
+  --accent-foreground: #0a0a0a;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+  --border: rgb(0 0 0 / 0.09);
+  --border-strong: rgb(0 0 0 / 0.24);
+  --input: #8a8a8a;
+  --ring: var(--acc-l);
+
+  --brand: var(--acc-l);
+  --brand-soft: color-mix(in oklab, var(--acc-l) 10%, transparent);
+  --text-2: #3f3f3f;
+  --text-3: #404040;
+  --surface-hero: #fafafa;
+  --surface-deep: #efefef;
+  --surface-inset: #f5f5f5;
+  --shot-bg: #ededed;
+  --hover: rgb(0 0 0 / 0.05);
+  --chip: rgb(0 0 0 / 0.06);
+  --glass: rgb(255 255 255 / 0.84);
+  --glass-border: rgb(0 0 0 / 0.08);
+  --glass-line: rgb(0 0 0 / 0.08);
+  --header-bg: rgb(250 250 250 / 0.86);
+  --bar-bg: rgb(255 255 255 / 0.92);
+  --invert: #0a0a0a;
+  --invert-foreground: #fafafa;
+  --success: #15803d;
+  --warning: #b45309;
+  --info: #0369a1;
+  --star: #d97706;
+  --placeholder: #737373;
+  --range-track: #d4d4d4;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 30px -14px rgb(0 0 0 / 0.16);
+  --shadow-float: 0 12px 32px rgb(0 0 0 / 0.16);
+  color-scheme: light;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-text-2: var(--text-2);
+  --color-text-3: var(--text-3);
+  --color-surface-hero: var(--surface-hero);
+  --color-surface-deep: var(--surface-deep);
+  --color-surface-inset: var(--surface-inset);
+  --color-shot: var(--shot-bg);
+  --color-hover: var(--hover);
+  --color-chip: var(--chip);
+  --color-glass: var(--glass);
+  --color-glass-border: var(--glass-border);
+  --color-glass-line: var(--glass-line);
+  --color-invert: var(--invert);
+  --color-invert-foreground: var(--invert-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-star: var(--star);
+  --color-placeholder: var(--placeholder);
+  --color-acc-d: var(--acc-d);
+  --color-acc-d-text: var(--acc-d-text);
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 6px);
+  --radius-2xl: calc(var(--radius) + 10px);
+  --shadow-card: var(--shadow-card);
+  --shadow-float: var(--shadow-float);
+  --ease-out-expo: var(--ease-out-expo);
+  --spacing-hdr: var(--hdr-h);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/60;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: calc(var(--hdr-h) + 16px);
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv11", "ss01";
+    overflow-x: clip;
+  }
+  .force-dark,
+  .force-light {
+    color: var(--foreground);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  select {
+    appearance: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.28s;
+  animation-timing-function: ease-out;
+}
+
+/* =========================================================================
+   Components that need art-directed CSS (masks, scrims, scroll-snap).
+   Everything else is Tailwind utilities in the components themselves.
+   ========================================================================= */
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-[1360px] px-4 md:px-8 xl:px-10;
+  }
+  .kicker {
+    @apply text-[13px] font-semibold tracking-[0.14em] uppercase text-brand;
+  }
+  .h-display {
+    @apply font-semibold tracking-[-0.045em] leading-[0.98];
+    font-size: clamp(44px, 6.4vw, 96px);
+  }
+  .h-section {
+    @apply font-semibold tracking-[-0.035em] leading-[1.02];
+    font-size: clamp(32px, 4vw, 56px);
+  }
+  .lead {
+    @apply text-lg leading-relaxed text-text-3;
+  }
+
+  /* Vehicle photo frame: never crops the car (contain on a neutral ground). */
+  .shot {
+    @apply relative overflow-hidden bg-shot;
+    aspect-ratio: var(--ar, 3 / 2);
+  }
+  .shot > img {
+    @apply h-full w-full object-contain;
+  }
+
+  /* Range input (payment calculator) */
+  .range {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 28px;
+    background: transparent;
+    cursor: pointer;
+  }
+  .range::-webkit-slider-runnable-track {
+    height: 3px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--primary) var(--fill, 50%), var(--range-track) var(--fill, 50%));
+  }
+  .range::-moz-range-track { height: 3px; background: var(--range-track); }
+  .range::-moz-range-progress { height: 3px; background: var(--primary); }
+  .range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--primary);
+    border: 3px solid var(--background);
+    box-shadow: 0 0 0 1px var(--primary);
+    margin-top: -9.5px;
+  }
+  .range::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--primary);
+    border: 3px solid var(--background);
+  }
+
+  /* Native select chevron */
+  .select-chevron {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A3A3A3' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    background-size: 16px;
+    padding-right: 40px;
+  }
+
+  /* ---------- Home hero: the photo is the background ---------- */
+  .hero {
+    --tone: #000;
+    --pos: 50% 62%;
+    --bgb: 0px;
+    --shift: 0px;
+    @apply relative isolate flex min-h-svh flex-col overflow-hidden pb-24 lg:pb-8;
+    background: var(--tone);
+  }
+  [data-theme="light"] .hero {
+    --tone: #f3ece9;
+    --pos: 50% 100%;
+    --bgb: 118px;
+    --shift: 72px;
+  }
+  .hero-bg {
+    position: absolute;
+    inset: 0 0 var(--bgb) 0;
+    z-index: 0;
+    overflow: hidden;
+  }
+  .hero-shift {
+    position: absolute;
+    inset: 0;
+    translate: 0 var(--shift);
+  }
+  .hero-bg img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--pos);
+  }
+  .hero-bg::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgb(0 0 0 / 0.62) 0%, rgb(0 0 0 / 0.2) 32%, rgb(0 0 0 / 0) 52%, rgb(0 0 0 / 0) 78%, rgb(0 0 0 / 0.55) 100%);
+  }
+  [data-theme="light"] .hero-bg::after {
+    background: linear-gradient(180deg, var(--tone) 0%, rgb(243 236 233 / 0.92) 12%, rgb(243 236 233 / 0.7) 30%, rgb(243 236 233 / 0.2) 44%, rgb(243 236 233 / 0) 52%, rgb(243 236 233 / 0) 93%, var(--tone) 100%);
+  }
+  /* Portrait screens: a wide photo can't fill a tall screen without cutting the car,
+     so it sits full-width above the search and fades into the matching background. */
+  @media (max-aspect-ratio: 1/1) {
+    .hero, [data-theme="light"] .hero { --bgb: 0px; --shift: 0px; }
+    .hero-bg { top: auto; bottom: calc(96px + 62px); }
+    .hero-shift { position: relative; inset: auto; translate: none; }
+    .hero-bg img {
+      position: relative;
+      width: 112%;
+      max-width: none;
+      margin-left: -6%;
+      height: auto;
+      object-fit: fill;
+      mask-image: linear-gradient(180deg, transparent 0, #000 30%, #000 97%, transparent 100%), linear-gradient(90deg, transparent 0, #000 5%, #000 95%, transparent 100%);
+      mask-composite: intersect;
+    }
+    .hero-bg::after { display: none; }
+  }
+  @media (max-aspect-ratio: 1/1) and (min-width: 1024px) {
+    .hero-bg { bottom: 150px; }
+  }
+
+  /* ---------- Tesla-style slide: full 3:2 photo, overlay text on a dark fade ---------- */
+  .tslide-media::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(0deg, rgb(0 0 0 / 0.78) 0%, rgb(0 0 0 / 0.25) 32%, transparent 50%), linear-gradient(180deg, rgb(0 0 0 / 0.4), transparent 22%);
+  }
+
+  /* ---------- Spotlight (dark island) ---------- */
+  .spot-scrim::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(0deg, rgb(0 0 0 / 0.92) 0%, rgb(0 0 0 / 0.5) 45%, rgb(0 0 0 / 0.1) 100%), radial-gradient(70% 60% at 0% 100%, var(--brand-soft), transparent 70%);
+  }
+
+  /* Hide scrollbars on snap rows */
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}

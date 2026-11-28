@@ -1,0 +1,122 @@
+/// <reference types="vite/client" />
+import { TanStackDevtools } from "@tanstack/react-devtools";
+import {
+	createRootRoute,
+	HeadContent,
+	Link,
+	Scripts,
+	useMatches,
+} from "@tanstack/react-router";
+import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
+import { MotionConfig } from "motion/react";
+import type * as React from "react";
+import { MobileActionBar } from "#/components/layout/mobile-action-bar";
+import { SiteFooter } from "#/components/layout/site-footer";
+import { SiteHeader } from "#/components/layout/site-header";
+import { Button } from "#/components/ui/button";
+import { Toaster } from "#/components/ui/sonner";
+import { seo } from "#/lib/seo";
+import { site } from "#/lib/site";
+import { getTheme, ThemeProvider, useThemeState } from "#/lib/theme";
+import appCss from "../styles.css?url";
+
+declare module "@tanstack/react-router" {
+	interface StaticDataRouteOption {
+		/** The route renders its own mobile action bar (e.g. vehicle page → "Availability"). */
+		customMobileBar?: boolean;
+	}
+}
+
+export const Route = createRootRoute({
+	beforeLoad: () => ({ theme: getTheme() }),
+	head: () => {
+		const base = seo({
+			title: `Used Luxury, Classic & Everyday Cars in Everett, WA | ${site.name}`,
+			description: site.tagline,
+		});
+		return {
+			meta: [
+				{ charSet: "utf-8" },
+				{
+					name: "viewport",
+					content: "width=device-width, initial-scale=1, viewport-fit=cover",
+				},
+				{ name: "theme-color", content: "#000000" },
+				{ name: "format-detection", content: "telephone=no" },
+				...base.meta,
+			],
+			links: [
+				{ rel: "stylesheet", href: appCss },
+				{ rel: "preconnect", href: "https://images.unsplash.com" },
+				{ rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+			],
+		};
+	},
+	shellComponent: RootDocument,
+	notFoundComponent: NotFound,
+});
+
+function RootDocument({ children }: { children: React.ReactNode }) {
+	const { theme: initialTheme } = Route.useRouteContext();
+	const theme = useThemeState(initialTheme);
+	const matches = useMatches();
+	const customBar = matches.some((m) => m.staticData?.customMobileBar);
+
+	return (
+		<html lang="en" data-theme={theme.theme} suppressHydrationWarning>
+			<head>
+				<HeadContent />
+			</head>
+			<body>
+				<ThemeProvider value={theme}>
+					<MotionConfig reducedMotion="user">
+						<a
+							href="#main"
+							className="absolute -top-16 left-4 z-[100] rounded-[var(--radius)] bg-primary px-4 py-2.5 text-primary-foreground focus:top-3"
+						>
+							Skip to content
+						</a>
+						<SiteHeader />
+						<main id="main">{children}</main>
+						<SiteFooter />
+						{!customBar && <MobileActionBar />}
+						<Toaster />
+					</MotionConfig>
+				</ThemeProvider>
+				{import.meta.env.DEV && (
+					<TanStackDevtools
+						config={{ position: "bottom-right" }}
+						plugins={[
+							{
+								name: "TanStack Router",
+								render: <TanStackRouterDevtoolsPanel />,
+							},
+						]}
+					/>
+				)}
+				<Scripts />
+			</body>
+		</html>
+	);
+}
+
+function NotFound() {
+	return (
+		<section className="container-page grid min-h-[70svh] place-content-center justify-items-center gap-4 pt-[var(--hdr-h)] text-center">
+			<p className="kicker">404</p>
+			<h1 className="h-section">This one's driven off.</h1>
+			<p className="lead max-w-[42ch]">
+				The page or vehicle you're looking for isn't here any more. It may have
+				sold.
+			</p>
+			<div className="mt-2 flex flex-wrap justify-center gap-3">
+				<Button asChild>
+					<Link to="/inventory">Browse inventory</Link>
+				</Button>
+				<Button asChild variant="outline">
+					<Link to="/">Home</Link>
+				</Button>
+			</div>
+		</section>
+	);
+}

@@ -1,0 +1,88 @@
+import { z } from "zod";
+
+/**
+ * Lead capture (PRD §9). One schema for every enquiry type, validated on the client
+ * (for instant feedback) and again on the server (source of truth).
+ * FS-01: ordinary website forms must never collect SSNs or bank details.
+ */
+export const LEAD_TYPES = [
+	"availability",
+	"test_drive",
+	"offer",
+	"finance",
+	"contact",
+	"sell",
+	"trade",
+] as const;
+export type LeadType = (typeof LEAD_TYPES)[number];
+
+export const LEAD_LABELS: Record<LeadType, string> = {
+	availability: "Check availability",
+	test_drive: "Schedule a test drive",
+	offer: "Make an offer",
+	finance: "Financing enquiry",
+	contact: "Send a message",
+	sell: "Sell your car",
+	trade: "Trade in",
+};
+
+const SSN = /\b\d{3}[- ]?\d{2}[- ]?\d{4}\b/;
+const noSensitive = (v: string) => !SSN.test(v);
+const SENSITIVE_MSG =
+	"Please remove anything that looks like a Social Security number. We never collect it here.";
+
+export const leadSchema = z.object({
+	type: z.enum(LEAD_TYPES),
+	name: z.string().trim().min(2, "Please enter your name.").max(80),
+	phone: z
+		.string()
+		.trim()
+		.refine(
+			(v) => v.replace(/\D/g, "").length >= 10,
+			"Enter a 10-digit phone number.",
+		),
+	email: z.string().trim().email("Enter a valid email."),
+	contactPreference: z.enum(["call", "text", "email"]).default("call"),
+	message: z
+		.string()
+		.trim()
+		.max(1000)
+		.refine(noSensitive, SENSITIVE_MSG)
+		.default(""),
+	consent: z.literal(true, { error: "Please confirm so we can reply." }),
+	smsConsent: z.boolean().default(false),
+	/** Vehicle context is attached automatically on vehicle pages (PRD LD-01). */
+	stock: z.string().max(20).optional(),
+	/** Type-specific extras. */
+	preferredDate: z.string().max(10).optional(),
+	preferredTime: z.string().max(40).optional(),
+	offerAmount: z.coerce.number().int().positive().max(5_000_000).optional(),
+	creditRange: z
+		.enum(["not_sure", "excellent", "good", "fair", "rebuilding"])
+		.optional(),
+	downPayment: z.string().max(40).optional(),
+	subject: z.string().max(60).optional(),
+	/** Finance / offer context (helps the dealership prepare; never sensitive). */
+	monthlyBudget: z.coerce.number().int().positive().max(100_000).optional(),
+	hasTrade: z.boolean().optional(),
+	needsFinance: z.boolean().optional(),
+	/** The customer's own car (sell / trade-in, PRD ST-01..10). Photos go to private storage in Phase 1. */
+	customerVehicle: z
+		.object({
+			vin: z.string().max(17).optional(),
+			year: z.coerce.number().int().min(1900).max(2100),
+			make: z.string().trim().min(1).max(40),
+			model: z.string().trim().min(1).max(60),
+			mileage: z.coerce.number().int().min(0).max(1_000_000),
+			condition: z.enum(["excellent", "good", "fair", "rough"]),
+			flags: z.array(z.string().max(40)).max(10).default([]),
+			askingPrice: z.coerce.number().int().positive().max(5_000_000).optional(),
+			photoCount: z.number().int().min(0).max(15).default(0),
+		})
+		.optional(),
+	/** Honeypot (PRD §12.3). Real people never fill this. */
+	website: z.string().max(0).optional(),
+});
+
+export type LeadInput = z.input<typeof leadSchema>;
+export type Lead = z.output<typeof leadSchema>;

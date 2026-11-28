@@ -1,0 +1,106 @@
+import { ArrowUpRight } from "lucide-react";
+import type * as React from "react";
+import { isFresh, StatusBadge } from "#/components/vehicle/status-badge";
+import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
+import { estimateMonthly } from "#/lib/finance";
+import { miles, money } from "#/lib/format";
+import type { Vehicle } from "#/types/vehicle";
+
+/**
+ * Quiet inventory card: photo first, two lines of text, no buttons.
+ * It is a real link to the canonical vehicle page (crawlable, Ctrl/⌘-click opens a tab),
+ * but a normal click opens the side panel so the shopper keeps their place.
+ */
+export function InventoryCard({
+	vehicle: v,
+	onOpen,
+	priority = false,
+}: {
+	vehicle: Vehicle;
+	onOpen: (v: Vehicle) => void;
+	priority?: boolean;
+}) {
+	const onClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+		if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
+			return;
+		e.preventDefault();
+		onOpen(v);
+	};
+	return (
+		<a
+			href={`/vehicle/${v.slug}`}
+			onClick={onClick}
+			className="group block min-w-0 rounded-[20px] outline-offset-4"
+			aria-label={`${v.fullTitle}, ${money(v.price)}`}
+		>
+			<div className="relative overflow-hidden rounded-[18px] ring-1 ring-border transition-[box-shadow] duration-300 group-hover:ring-border-strong">
+				<VehiclePhoto
+					photo={v.photos[0]}
+					alt=""
+					priority={priority}
+					sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+				/>
+				<StatusBadge
+					vehicle={v}
+					onPhoto
+					hideFresh
+					className="absolute top-3 left-3 z-[2]"
+				/>
+				<span
+					aria-hidden
+					className="absolute right-3 bottom-3 z-[2] grid size-9 translate-y-1 place-items-center rounded-full bg-white text-[#0a0a0a] opacity-0 shadow-lg transition-[opacity,transform] duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+				>
+					<ArrowUpRight className="size-4" />
+				</span>
+			</div>
+			<div className="mt-3.5 flex items-start justify-between gap-4 px-0.5">
+				<div className="min-w-0">
+					<h3 className="truncate text-[17px] font-semibold tracking-[-0.015em] transition-colors group-hover:text-brand">
+						{v.title}
+					</h3>
+					<p className="truncate text-sm text-muted-foreground">
+						{v.trim || v.body}
+					</p>
+				</div>
+				<div className="flex-none text-right tabular-nums">
+					<p className="text-[17px] font-semibold tracking-[-0.015em]">
+						{money(v.price)}
+					</p>
+					<p className="text-[13px] text-muted-foreground">
+						{money(estimateMonthly(v.price))}/mo*
+					</p>
+				</div>
+			</div>
+			<p className="mt-2 truncate px-0.5 text-[13px] text-text-2 tabular-nums">
+				{isFresh(v) && v.status === "available" && (
+					<>
+						<span className="font-semibold text-brand">New this week</span>
+						<Dot />
+					</>
+				)}
+				{miles(v.mileage)}
+				<Dot />
+				{v.drivetrain}
+				<Dot />
+				{v.gearbox}
+				{v.fuel !== "Gasoline" && (
+					<>
+						<Dot />
+						{v.fuel}
+					</>
+				)}
+			</p>
+		</a>
+	);
+}
+
+function Dot() {
+	return (
+		<span
+			aria-hidden
+			className="mx-2 inline-block size-[3px] -translate-y-[3px] rounded-full bg-border-strong"
+		>
+			{" "}
+		</span>
+	);
+}

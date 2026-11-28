@@ -1,0 +1,205 @@
+import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
+import { ArrowRight, Menu, Moon, Phone, Sun } from "lucide-react";
+import { useEffect, useState } from "react";
+import { OpenStatus } from "#/components/common/open-status";
+import { Button } from "#/components/ui/button";
+import {
+	Sheet,
+	SheetClose,
+	SheetContent,
+	SheetDescription,
+	SheetTitle,
+	SheetTrigger,
+} from "#/components/ui/sheet";
+import { primaryNav, site } from "#/lib/site";
+import { type Theme, useTheme } from "#/lib/theme";
+
+export function Brand({ className }: { className?: string }) {
+	return (
+		<Link
+			to="/"
+			className={cn("flex flex-col gap-[5px] leading-none", className)}
+			aria-label={`${site.name}, Everett WA, home`}
+		>
+			<b className="text-[15px] font-bold tracking-[0.3em]">{site.name}</b>
+			<small className="text-[10px] font-medium tracking-[0.34em] text-muted-foreground">
+				EVERETT · WA
+			</small>
+		</Link>
+	);
+}
+
+function useScrolled(threshold = 8) {
+	const [scrolled, setScrolled] = useState(false);
+	useEffect(() => {
+		const on = () => setScrolled(window.scrollY > threshold);
+		on();
+		window.addEventListener("scroll", on, { passive: true });
+		return () => window.removeEventListener("scroll", on);
+	}, [threshold]);
+	return scrolled;
+}
+
+export function ThemeToggle({ className }: { className?: string }) {
+	const { theme, toggle } = useTheme();
+	return (
+		<Button
+			variant="ghost"
+			size="icon"
+			onClick={toggle}
+			className={cn("hover:text-brand", className)}
+			aria-label={
+				theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+			}
+		>
+			{theme === "dark" ? (
+				<Sun className="size-5" />
+			) : (
+				<Moon className="size-5" />
+			)}
+		</Button>
+	);
+}
+
+export function SiteHeader() {
+	const scrolled = useScrolled();
+	return (
+		<header
+			className={cn(
+				"fixed inset-x-0 top-0 z-50 border-b border-transparent transition-colors duration-200",
+				scrolled &&
+					"border-border bg-[var(--header-bg)] backdrop-blur-md backdrop-saturate-150",
+			)}
+		>
+			<div className="container-page flex h-hdr items-center justify-between gap-5">
+				<Brand />
+				<nav
+					aria-label="Primary"
+					className="hidden gap-0.5 text-sm font-medium lg:flex"
+				>
+					{primaryNav.map((n) => (
+						<Link
+							key={n.to}
+							to={n.to}
+							className="relative rounded-full px-3 py-2.5 text-text-2 transition-colors hover:bg-hover hover:text-foreground xl:px-3.5"
+							activeProps={{
+								className:
+									"!text-foreground after:absolute after:inset-x-3 after:bottom-1 after:h-0.5 after:rounded-full after:bg-brand xl:after:inset-x-3.5",
+								"aria-current": "page",
+							}}
+						>
+							{n.label}
+						</Link>
+					))}
+				</nav>
+				<div className="flex items-center gap-1">
+					<a
+						href={`tel:${site.tel}`}
+						className="hidden min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-text-2 hover:text-foreground lg:inline-flex"
+						aria-label={`Call ${site.phone}`}
+					>
+						<Phone className="size-4" />
+						<span className="hidden xl:inline">{site.phone}</span>
+					</a>
+					<ThemeToggle />
+					<Button asChild size="sm" className="ml-1.5 hidden lg:inline-flex">
+						<Link to="/inventory">View inventory</Link>
+					</Button>
+					<Button asChild variant="ghost" size="icon" className="lg:hidden">
+						<a href={`tel:${site.tel}`} aria-label={`Call ${site.phone}`}>
+							<Phone className="size-5" />
+						</a>
+					</Button>
+					<MobileMenu />
+				</div>
+			</div>
+		</header>
+	);
+}
+
+function MobileMenu() {
+	const { theme, setTheme } = useTheme();
+	return (
+		<Sheet>
+			<SheetTrigger asChild>
+				<Button
+					variant="ghost"
+					size="icon"
+					className="lg:hidden"
+					aria-label="Open menu"
+				>
+					<Menu className="size-5" />
+				</Button>
+			</SheetTrigger>
+			<SheetContent
+				side="right"
+				className="w-[min(420px,88vw)] gap-0 bg-[#111] p-0 light:bg-white"
+			>
+				<div className="flex min-h-16 items-center px-6">
+					<SheetTitle asChild>
+						<span>
+							<Brand />
+						</span>
+					</SheetTitle>
+					<SheetDescription className="sr-only">
+						Site navigation
+					</SheetDescription>
+				</div>
+				<nav aria-label="Mobile" className="px-6 pb-4">
+					{[{ to: "/", label: "Home" } as const, ...primaryNav].map((n) => (
+						<SheetClose asChild key={n.to}>
+							<Link
+								to={n.to}
+								activeOptions={{ exact: n.to === "/" }}
+								className="flex items-center justify-between border-b py-3.5 text-[26px] font-semibold tracking-[-0.03em]"
+								activeProps={{
+									className: "text-brand",
+									"aria-current": "page",
+								}}
+							>
+								{n.label}
+								<ArrowRight className="size-5 text-brand" />
+							</Link>
+						</SheetClose>
+					))}
+				</nav>
+				<div className="mt-auto grid gap-2.5 px-6 pt-5 pb-7">
+					<div className="flex items-center justify-between gap-3 border-t pt-3 text-[13px] text-muted-foreground">
+						<span>Appearance</span>
+						<fieldset
+							className="grid grid-cols-2 gap-1 rounded-full border bg-surface-inset p-1"
+							aria-label="Appearance"
+						>
+							{(["dark", "light"] as Theme[]).map((t) => (
+								<button
+									key={t}
+									type="button"
+									aria-pressed={theme === t}
+									onClick={() => setTheme(t)}
+									className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-semibold capitalize aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+								>
+									{t === "dark" ? (
+										<Moon className="size-3.5" />
+									) : (
+										<Sun className="size-3.5" />
+									)}
+									{t}
+								</button>
+							))}
+						</fieldset>
+					</div>
+					<OpenStatus className="my-1" />
+					<Button asChild>
+						<a href={`tel:${site.tel}`}>
+							<Phone /> Call {site.phone}
+						</a>
+					</Button>
+					<Button asChild variant="outline">
+						<a href={`sms:${site.sms}`}>Text us</a>
+					</Button>
+				</div>
+			</SheetContent>
+		</Sheet>
+	);
+}

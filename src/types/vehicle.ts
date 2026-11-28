@@ -1,0 +1,95 @@
+import type { PhotoKey } from "#/lib/images";
+
+/** PRD §10.1 vehicle data model (public-facing subset). */
+export type VehicleStatus =
+	| "available"
+	| "coming_soon"
+	| "reserved"
+	| "pending"
+	| "sold";
+export type Category =
+	| "luxury"
+	| "classic"
+	| "premium"
+	| "economy"
+	| "suv"
+	| "truck";
+export type BodyStyle =
+	| "Sedan"
+	| "Coupe"
+	| "Convertible"
+	| "Hatchback"
+	| "Wagon"
+	| "SUV"
+	| "Pickup";
+export type Drivetrain = "AWD" | "4WD" | "RWD" | "FWD";
+export type FuelType = "Gasoline" | "Electric" | "Hybrid" | "Diesel";
+export type Gearbox = "Automatic" | "Manual";
+export type TitleStatus = "Clean" | "Rebuilt" | "Salvage" | "Buyback";
+
+export interface Vehicle {
+	id: number;
+	stock: string;
+	vin: string;
+	slug: string;
+	year: number;
+	make: string;
+	model: string;
+	trim: string;
+	/** "2018 Porsche 911" */
+	title: string;
+	/** "2018 Porsche 911 GT3" */
+	fullTitle: string;
+	price: number;
+	mileage: number;
+	body: BodyStyle;
+	/** Merchandising category (Luxury, Classic, …). SUV/Truck are also derived from body style. */
+	category: Category;
+	drivetrain: Drivetrain;
+	transmission: string;
+	gearbox: Gearbox;
+	fuel: FuelType;
+	engine: string;
+	economy: string;
+	exteriorColor: string;
+	interiorColor: string;
+	titleStatus: TitleStatus;
+	status: VehicleStatus;
+	/** 1-based order on the homepage line-up, null when not featured. */
+	featuredOrder: number | null;
+	listedAt: string;
+	highlights: string[];
+	/** First photo is the cover. Empty = "Photos coming soon". */
+	photos: PhotoKey[];
+	features: Record<string, string[]>;
+}
+
+export const BODY_STYLES: BodyStyle[] = [
+	"Sedan",
+	"Coupe",
+	"Convertible",
+	"Hatchback",
+	"Wagon",
+	"SUV",
+	"Pickup",
+];
+export const DRIVETRAINS: Drivetrain[] = ["AWD", "4WD", "RWD", "FWD"];
+
+export const CATEGORY_META: Record<
+	Category,
+	{ label: string; blurb: string; photo: PhotoKey }
+> = {
+	luxury: { label: "Luxury", blurb: "Porsche, Range Rover, AMG", photo: "g63" },
+	classic: { label: "Classic", blurb: "Mustang, 911, 190 SL", photo: "belair" },
+	premium: { label: "Premium", blurb: "BMW M, Audi S, Tesla", photo: "m2" },
+	economy: {
+		label: "Economy",
+		blurb: "Civic, Corolla, Camry",
+		photo: "corolla",
+	},
+	suv: { label: "SUVs", blurb: "RAV4, Q8, Expedition", photo: "rav4" },
+	truck: { label: "Trucks", blurb: "F-150, Tacoma, Ram", photo: "raptor" },
+};
+export const CATEGORIES = Object.keys(CATEGORY_META) as Category[];
+
+export const bodyLabel = (b: BodyStyle) => (b === "Pickup" ? "Truck" : b);
