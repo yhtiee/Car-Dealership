@@ -60,8 +60,9 @@ export function dealerJsonLd() {
 		"@context": "https://schema.org",
 		"@type": "AutoDealer",
 		name: site.name,
+		legalName: site.legalName,
 		url: site.url,
-		telephone: site.tel,
+		...(site.tel ? { telephone: site.tel } : {}),
 		email: site.email,
 		address: {
 			"@type": "PostalAddress",

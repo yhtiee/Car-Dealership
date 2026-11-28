@@ -265,7 +265,9 @@ export function SellFlow({
 			const msg =
 				err instanceof Error && /Social Security/.test(err.message)
 					? "Please remove anything that looks like an SSN from your comments."
-					: `Something went wrong. Please call us on ${site.phone}.`;
+					: site.phone
+						? `Something went wrong. Please call us on ${site.phone}.`
+						: "Something went wrong. Please try again or reach out via our contact page.";
 			toast.error(msg);
 		} finally {
 			setSubmitting(false);

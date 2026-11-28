@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { MapPin } from "lucide-react";
 import { useState } from "react";
-import { site } from "#/lib/site";
+import { fullAddress, site } from "#/lib/site";
 
 /**
  * Static map until the visitor asks for the interactive one (keeps Google Maps
@@ -9,9 +9,7 @@ import { site } from "#/lib/site";
  */
 export function MapPlaceholder({ className }: { className?: string }) {
 	const [live, setLive] = useState(false);
-	const q = encodeURIComponent(
-		`${site.address.city}, ${site.address.region} ${site.address.postalCode}`,
-	);
+	const q = encodeURIComponent(fullAddress);
 	return (
 		<div
 			className={cn(
@@ -21,10 +19,10 @@ export function MapPlaceholder({ className }: { className?: string }) {
 		>
 			{live ? (
 				<iframe
-					title={`Map of ${site.address.city}, ${site.address.region}`}
+					title={`Map of ${fullAddress}`}
 					loading="lazy"
 					referrerPolicy="no-referrer-when-downgrade"
-					src={`https://maps.google.com/maps?q=${q}&z=13&output=embed`}
+					src={`https://maps.google.com/maps?q=${q}&z=15&output=embed`}
 					className="absolute inset-0 size-full border-0 grayscale"
 				/>
 			) : (

@@ -306,7 +306,11 @@ export function LeadForm({
 			setReference(res.reference);
 			toast.success("Sent. We'll be in touch shortly.");
 		} catch {
-			toast.error(`Something went wrong. Please call us on ${site.phone}.`);
+			toast.error(
+				site.phone
+					? `Something went wrong. Please call us on ${site.phone}.`
+					: "Something went wrong. Please try again or reach out via our contact page.",
+			);
 		} finally {
 			setSubmitting(false);
 		}

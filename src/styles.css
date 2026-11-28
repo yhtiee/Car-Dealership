@@ -8,18 +8,20 @@
 @custom-variant light (&:where([data-theme="light"], [data-theme="light"] *, .force-light, .force-light *));
 
 /* =========================================================================
-   NOIR · design tokens (approved design: design/noir)
-   Accent: deep cobalt. All pairs meet WCAG 2.2 AA.
-     --acc-d       fill on dark surfaces (buttons/badges), white text 5.9:1
-     --acc-d-text  text/icons on dark surfaces, 8.3:1 on #0A0A0A
-     --acc-l       fill AND text on light surfaces, white text 7.7:1
+   NOIR · design tokens (Auto Royal LLC: black, gold & white)
+   Accent: royal gold. All pairs meet WCAG 2.2 AA+.
+     --acc-d       fill on dark surfaces (buttons/badges), dark text 9.4:1
+     --acc-d-text  text/icons on dark surfaces, 11.4:1 on #0A0A0A
+     --acc-l       text/icons/borders on light surfaces, 5.3:1 on #FFFFFF
+     --acc-l-fill  button fill on light surfaces, dark text 9.4:1
    ========================================================================= */
 :root {
-  --acc-d: #2456e8;
-  --acc-d-fg: #ffffff;
-  --acc-d-text: #7ea6ff;
-  --acc-l: #1e44c8;
-  --acc-l-fg: #ffffff;
+  --acc-d: #d4af37;
+  --acc-d-fg: #0a0a0a;
+  --acc-d-text: #e5c158;
+  --acc-l: #8a6510;
+  --acc-l-fill: #d4af37;
+  --acc-l-fg: #0a0a0a;
   --radius: 0.875rem;
   --hdr-h: 64px;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
@@ -91,9 +93,9 @@
   --card-foreground: #0a0a0a;
   --popover: #ffffff;
   --popover-foreground: #0a0a0a;
-  --primary: var(--acc-l);
+  --primary: var(--acc-l-fill);
   --primary-foreground: var(--acc-l-fg);
-  --primary-hover: color-mix(in oklab, var(--acc-l) 84%, #000);
+  --primary-hover: color-mix(in oklab, var(--acc-l-fill) 88%, #000);
   --secondary: #f0f0f0;
   --secondary-foreground: #0a0a0a;
   --muted: #f0f0f0;
@@ -179,6 +181,7 @@
   --color-star: var(--star);
   --color-placeholder: var(--placeholder);
   --color-acc-d: var(--acc-d);
+  --color-acc-d-fg: var(--acc-d-fg);
   --color-acc-d-text: var(--acc-d-text);
   --radius-sm: calc(var(--radius) - 6px);
   --radius-md: calc(var(--radius) - 4px);

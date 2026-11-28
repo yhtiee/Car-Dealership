@@ -22,7 +22,9 @@ export function Brand({ className }: { className?: string }) {
 			className={cn("flex flex-col gap-[5px] leading-none", className)}
 			aria-label={`${site.name}, Everett WA, home`}
 		>
-			<b className="text-[15px] font-bold tracking-[0.3em]">{site.name}</b>
+			<b className="text-[15px] font-bold uppercase tracking-[0.22em]">
+				{site.name}
+			</b>
 			<small className="text-[10px] font-medium tracking-[0.34em] text-muted-foreground">
 				EVERETT · WA
 			</small>
@@ -94,23 +96,27 @@ export function SiteHeader() {
 					))}
 				</nav>
 				<div className="flex items-center gap-1">
-					<a
-						href={`tel:${site.tel}`}
-						className="hidden min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-text-2 hover:text-foreground lg:inline-flex"
-						aria-label={`Call ${site.phone}`}
-					>
-						<Phone className="size-4" />
-						<span className="hidden xl:inline">{site.phone}</span>
-					</a>
+					{site.tel && site.phone && (
+						<a
+							href={`tel:${site.tel}`}
+							className="hidden min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-text-2 hover:text-foreground lg:inline-flex"
+							aria-label={`Call ${site.phone}`}
+						>
+							<Phone className="size-4" />
+							<span className="hidden xl:inline">{site.phone}</span>
+						</a>
+					)}
 					<ThemeToggle />
 					<Button asChild size="sm" className="ml-1.5 hidden lg:inline-flex">
 						<Link to="/inventory">View inventory</Link>
 					</Button>
-					<Button asChild variant="ghost" size="icon" className="lg:hidden">
-						<a href={`tel:${site.tel}`} aria-label={`Call ${site.phone}`}>
-							<Phone className="size-5" />
-						</a>
-					</Button>
+					{site.tel && site.phone && (
+						<Button asChild variant="ghost" size="icon" className="lg:hidden">
+							<a href={`tel:${site.tel}`} aria-label={`Call ${site.phone}`}>
+								<Phone className="size-5" />
+							</a>
+						</Button>
+					)}
 					<MobileMenu />
 				</div>
 			</div>
@@ -190,14 +196,31 @@ function MobileMenu() {
 						</fieldset>
 					</div>
 					<OpenStatus className="my-1" />
-					<Button asChild>
-						<a href={`tel:${site.tel}`}>
-							<Phone /> Call {site.phone}
-						</a>
-					</Button>
-					<Button asChild variant="outline">
-						<a href={`sms:${site.sms}`}>Text us</a>
-					</Button>
+					{site.tel && site.phone ? (
+						<>
+							<Button asChild>
+								<a href={`tel:${site.tel}`}>
+									<Phone /> Call {site.phone}
+								</a>
+							</Button>
+							{site.sms && (
+								<Button asChild variant="outline">
+									<a href={`sms:${site.sms}`}>Text us</a>
+								</Button>
+							)}
+						</>
+					) : (
+						<>
+							<SheetClose asChild>
+								<Button asChild>
+									<Link to="/contact">Contact us</Link>
+								</Button>
+							</SheetClose>
+							<p className="text-center text-xs text-muted-foreground">
+								Telephone: Pending
+							</p>
+						</>
+					)}
 				</div>
 			</SheetContent>
 		</Sheet>

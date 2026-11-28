@@ -286,17 +286,28 @@ export function VehiclePanel({
 
 						{/* Phones: thumb-reachable actions inside the panel */}
 						{!lead && (
-							<div className="grid grid-cols-[auto_1fr] gap-2 border-t bg-background p-3 md:hidden">
-								<Button
-									asChild
-									variant="outline"
-									size="icon"
-									className="size-[52px]"
-								>
-									<a href={`tel:${site.tel}`} aria-label={`Call ${site.phone}`}>
-										<Phone className="size-5" />
-									</a>
-								</Button>
+							<div
+								className={`grid gap-2 border-t bg-background p-3 md:hidden ${
+									site.tel && site.phone
+										? "grid-cols-[auto_1fr]"
+										: "grid-cols-1"
+								}`}
+							>
+								{site.tel && site.phone && (
+									<Button
+										asChild
+										variant="outline"
+										size="icon"
+										className="size-[52px]"
+									>
+										<a
+											href={`tel:${site.tel}`}
+											aria-label={`Call ${site.phone}`}
+										>
+											<Phone className="size-5" />
+										</a>
+									</Button>
+								)}
 								<Button onClick={() => setLead("availability")}>
 									<Check /> Check availability
 								</Button>

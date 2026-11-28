@@ -1,25 +1,27 @@
 /**
- * Business details. Placeholders until the client supplies real data (PRD §17).
+ * Business details for Auto Royal LLC.
  * In Phase 1 these move to the admin "Site settings" table (PRD §8.7).
  */
 export const site = {
-	name: "DEALERSHIP",
-	legalName: "[Dealership legal name]",
-	tagline: "Luxury, classic and everyday cars in Everett, WA",
-	url: "https://www.example.com",
-	phone: "(425) 555-0100",
-	tel: "+14255550100",
-	sms: "+14255550100",
+	name: "Auto Royal LLC",
+	legalName: "Auto Royal LLC",
+	slogan: "Drive Royal. Drive with Confidence.",
+	tagline:
+		"Drive Royal. Drive with Confidence. Quality pre-owned classic cars, high-end luxury vehicles, premium and everyday cars, SUVs and trucks in Everett, WA.",
+	url: "https://car-dealership-rho.vercel.app",
+	phone: null as string | null,
+	tel: null as string | null,
+	sms: null as string | null,
 	email: "hello@dealership.example",
 	address: {
-		street: "1234 Placeholder Ave",
+		street: "318 SE Everett Mall Way, Suite 101",
 		city: "Everett",
 		region: "WA",
-		postalCode: "98201",
+		postalCode: "98208",
 		country: "US",
 	},
-	geo: { lat: 47.979, lng: -122.2021 },
-	dealerLicence: "[placeholder]",
+	geo: { lat: 47.9096, lng: -122.2268 },
+	dealerLicence: "17836",
 	docFeeMax: "[XXX]",
 	timeZone: "America/Los_Angeles",
 	/** 0 = Sunday. [open, close] in 24h local time, null = closed. */
@@ -31,7 +33,7 @@ export const site = {
 		youtube: "#",
 	},
 	mapsDirections:
-		"https://www.google.com/maps/dir/?api=1&destination=Everett%2C%20WA%2098201",
+		"https://www.google.com/maps/dir/?api=1&destination=318%20SE%20Everett%20Mall%20Way%2C%20Suite%20101%2C%20Everett%2C%20WA%2098208",
 	/** Feature switches (PRD FIN-05/06, §11). */
 	features: {
 		financingApplication: false,

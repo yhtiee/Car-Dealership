@@ -40,11 +40,16 @@ export function SiteFooter() {
 				<div className="grid gap-10 lg:grid-cols-[2fr_1fr_1fr_1fr]">
 					<div>
 						<Brand />
-						<p className="mt-4.5 text-[15px] leading-7 text-text-2">
+						<p className="mt-3 text-sm font-medium text-brand">{site.slogan}</p>
+						<p className="mt-3 text-[15px] leading-7 text-text-2">
 							{fullAddress}
 							<br />
-							<a href={`tel:${site.tel}`}>{site.phone}</a> ·{" "}
-							<a href={`mailto:${site.email}`}>{site.email}</a>
+							{site.tel && site.phone ? (
+								<a href={`tel:${site.tel}`}>{site.phone}</a>
+							) : (
+								<span>Telephone: Pending</span>
+							)}{" "}
+							· <a href={`mailto:${site.email}`}>{site.email}</a>
 						</p>
 						<div className="mt-5 flex gap-2">
 							{SOCIAL.map(({ href, label, Icon }) => (
@@ -129,11 +134,11 @@ export function SiteFooter() {
 						))}
 					</nav>
 					<p>
-						Prices exclude sales tax, title, licence and a documentary service
+						Prices exclude sales tax, title, license and a documentary service
 						fee of up to ${site.docFeeMax}. Payment estimates are illustrations
 						only, not offers of credit. Vehicle data partly from VIN decoding;
-						please verify. WA Dealer Licence #{site.dealerLicence}. ©{" "}
-						{new Date().getFullYear()} {site.name}.
+						please verify. WA Dealer License #{site.dealerLicence}. ©{" "}
+						{new Date().getFullYear()} {site.legalName}.
 					</p>
 				</div>
 			</div>

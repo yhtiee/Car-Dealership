@@ -26,7 +26,7 @@ export const Route = createFileRoute("/contact")({
 	head: () => ({
 		...seo({
 			title: "Contact, Hours & Directions",
-			description: `Call, text or visit our ${site.address.city}, WA dealership. Opening hours, directions and a quick contact form.`,
+			description: `Contact or visit ${site.name} in ${site.address.city}, WA. Opening hours, directions and a quick contact form.`,
 			path: "/contact",
 		}),
 		scripts: [dealerJsonLd()],
@@ -95,12 +95,18 @@ function ContactPage() {
 							<OpenStatus pill />
 							<p className="text-sm text-muted-foreground">
 								Today {today ?? "…"} ·{" "}
-								<a
-									href={`tel:${site.tel}`}
-									className="font-semibold text-foreground hover:text-brand"
-								>
-									{site.phone}
-								</a>
+								{site.tel && site.phone ? (
+									<a
+										href={`tel:${site.tel}`}
+										className="font-semibold text-foreground hover:text-brand"
+									>
+										{site.phone}
+									</a>
+								) : (
+									<span className="font-semibold text-foreground">
+										Telephone: Pending
+									</span>
+								)}
 							</p>
 						</div>
 					</div>
@@ -220,8 +226,9 @@ function ContactPage() {
 										Drop in any time we're open.
 									</h2>
 									<p className="text-text-2">
-										No appointment needed. If you're coming for a specific car,
-										call ahead and we'll have it out front and warmed up.
+										No appointment needed. If you're coming for a specific car,{" "}
+										{site.tel ? "call ahead" : "message us ahead"} and we'll
+										have it out front and warmed up.
 									</p>
 									<HoursTable />
 									<div className="flex flex-wrap gap-3">
@@ -234,11 +241,13 @@ function ContactPage() {
 												<Navigation /> Directions
 											</a>
 										</Button>
-										<Button asChild variant="outline">
-											<a href={`tel:${site.tel}`}>
-												<Phone /> Call ahead
-											</a>
-										</Button>
+										{site.tel && (
+											<Button asChild variant="outline">
+												<a href={`tel:${site.tel}`}>
+													<Phone /> Call ahead
+												</a>
+											</Button>
+										)}
 									</div>
 								</div>
 							)}
@@ -255,15 +264,48 @@ function ContactPage() {
 							{site.address.city}, {site.address.region}{" "}
 							{site.address.postalCode}
 						</address>
-						<div className="mt-6 grid grid-cols-3 gap-2">
+						{!site.tel && (
+							<p className="mt-2.5 text-sm text-muted-foreground">
+								Telephone: Pending
+							</p>
+						)}
+						<div
+							className={cn(
+								"mt-6 grid gap-2",
+								site.tel && site.sms ? "grid-cols-3" : "grid-cols-2",
+							)}
+						>
 							{[
-								{ href: `tel:${site.tel}`, Icon: Phone, l: "Call" },
-								{ href: `sms:${site.sms}`, Icon: MessageSquare, l: "Text" },
+								...(site.tel
+									? [{ href: `tel:${site.tel}`, Icon: Phone, l: "Call" }]
+									: []),
+								...(site.sms
+									? [
+											{
+												href: `sms:${site.sms}`,
+												Icon: MessageSquare,
+												l: "Text",
+											},
+										]
+									: []),
 								{ href: `mailto:${site.email}`, Icon: Mail, l: "Email" },
+								...(!site.tel
+									? [
+											{
+												href: site.mapsDirections,
+												Icon: Navigation,
+												l: "Directions",
+											},
+										]
+									: []),
 							].map(({ href, Icon, l }) => (
 								<a
 									key={l}
 									href={href}
+									target={href.startsWith("http") ? "_blank" : undefined}
+									rel={
+										href.startsWith("http") ? "noopener noreferrer" : undefined
+									}
 									className={cn(
 										"grid justify-items-center gap-1.5 rounded-2xl border px-2 py-3.5 text-sm font-semibold transition-colors hover:border-brand",
 									)}

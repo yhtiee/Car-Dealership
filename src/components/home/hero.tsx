@@ -131,15 +131,16 @@ export function Hero({
 					<p className="kicker">Everett, WA · {options.total} cars in stock</p>
 					<h1
 						id="hero-title"
-						className="mt-4 font-semibold leading-[0.98] tracking-[-0.045em] text-[44px] sm:text-[clamp(44px,5.6vw,84px)] [@media(min-width:1024px)_and_(max-height:800px)]:text-[60px]"
+						className="mt-4 font-semibold leading-[0.98] tracking-[-0.045em] text-[38px] sm:text-[clamp(42px,5.2vw,76px)] [@media(min-width:1024px)_and_(max-height:800px)]:text-[56px]"
 					>
-						Take the long
-						<br className="lg:hidden" />{" "}
-						<span className="text-brand">way home.</span>
+						Drive Royal.
+						<br />
+						<span className="text-brand">Drive with Confidence.</span>
 					</h1>
-					<p className="mt-3.5 mb-5.5 max-w-[34ch] text-base leading-relaxed text-text-2 sm:max-w-[52ch] sm:text-lg dark:text-[#e5e5e5] light:text-[#262626]">
-						Luxury, classic and everyday cars, inspected and honestly priced. A
-						history report with every one.
+					<p className="mt-3.5 mb-5.5 max-w-[34ch] text-base leading-relaxed text-text-2 sm:max-w-[54ch] sm:text-lg dark:text-[#e5e5e5] light:text-[#262626]">
+						Quality pre-owned classic, high-end luxury, premium and everyday
+						cars, SUVs and trucks—inspected and honestly priced, with a history
+						report on every vehicle.
 					</p>
 					<div className="flex w-full max-w-[420px] flex-wrap justify-center gap-3 lg:w-auto lg:max-w-none">
 						<Button asChild className="flex-[1_1_150px] lg:flex-none">

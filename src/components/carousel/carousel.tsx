@@ -87,7 +87,7 @@ export function Carousel({
 	};
 
 	const arrow =
-		"absolute top-[calc(50%-26px)] z-[5] grid size-12 -translate-y-1/2 place-items-center rounded-lg bg-white text-[#0a0a0a] opacity-0 shadow-[0_6px_20px_rgb(0_0_0/0.28)] transition-[opacity,background-color,color] duration-200 hover:bg-acc-d hover:text-white focus-visible:opacity-100 group-hover:opacity-100 disabled:!opacity-0 disabled:pointer-events-none [@media(hover:none)]:hidden";
+		"absolute top-[calc(50%-26px)] z-[5] grid size-12 -translate-y-1/2 place-items-center rounded-lg bg-white text-[#0a0a0a] opacity-0 shadow-[0_6px_20px_rgb(0_0_0/0.28)] transition-[opacity,background-color,color] duration-200 hover:bg-acc-d hover:text-acc-d-fg focus-visible:opacity-100 group-hover:opacity-100 disabled:!opacity-0 disabled:pointer-events-none [@media(hover:none)]:hidden";
 
 	return (
 		<section

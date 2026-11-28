@@ -91,7 +91,7 @@ export function VehicleGallery({
 							type="button"
 							onClick={() => step(-1)}
 							aria-label="Previous photo"
-							className="absolute top-1/2 left-3.5 z-[3] grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition-colors hover:bg-acc-d"
+							className="absolute top-1/2 left-3.5 z-[3] grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition-colors hover:bg-acc-d hover:text-acc-d-fg"
 						>
 							<ChevronLeft className="size-5" />
 						</button>
@@ -99,7 +99,7 @@ export function VehicleGallery({
 							type="button"
 							onClick={() => step(1)}
 							aria-label="Next photo"
-							className="absolute top-1/2 right-3.5 z-[3] grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition-colors hover:bg-acc-d"
+							className="absolute top-1/2 right-3.5 z-[3] grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition-colors hover:bg-acc-d hover:text-acc-d-fg"
 						>
 							<ChevronRight className="size-5" />
 						</button>
@@ -235,18 +235,20 @@ export function LeadActions({
 					? "Apply for financing"
 					: "Financing enquiry"}
 			</Button>
-			<div className="grid grid-cols-2 gap-2.5">
-				<Button asChild size="sm" variant="outline">
-					<a href={`tel:${site.tel}`}>
-						<Phone className="size-4" /> Call
-					</a>
-				</Button>
-				<Button asChild size="sm" variant="outline">
-					<a href={`sms:${site.sms}?&body=${smsBody}`}>
-						<MessageSquare className="size-4" /> Text
-					</a>
-				</Button>
-			</div>
+			{site.tel && site.sms && (
+				<div className="grid grid-cols-2 gap-2.5">
+					<Button asChild size="sm" variant="outline">
+						<a href={`tel:${site.tel}`}>
+							<Phone className="size-4" /> Call
+						</a>
+					</Button>
+					<Button asChild size="sm" variant="outline">
+						<a href={`sms:${site.sms}?&body=${smsBody}`}>
+							<MessageSquare className="size-4" /> Text
+						</a>
+					</Button>
+				</div>
+			)}
 		</div>
 	);
 }

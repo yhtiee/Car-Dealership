@@ -24,9 +24,9 @@ export const Route = createFileRoute("/")({
 	loader: () => getHomeData(),
 	head: () => {
 		const s = seo({
-			title: "Used Luxury, Classic & Everyday Cars in Everett, WA",
+			title: "Quality Pre-Owned Luxury, Classic & Everyday Cars in Everett, WA",
 			description:
-				"Luxury, classic, SUV, truck and everyday used cars in Everett, WA. Posted prices, a history report on every vehicle and no-pressure test drives.",
+				"Drive Royal. Drive with Confidence. Quality pre-owned classic cars, high-end luxury, premium and everyday vehicles, SUVs and trucks in Everett, WA.",
 			path: "/",
 		});
 		return { ...s, scripts: [dealerJsonLd()] };

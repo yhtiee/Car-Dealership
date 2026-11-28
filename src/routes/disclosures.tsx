@@ -41,8 +41,8 @@ export const Route = createFileRoute("/disclosures")({
 				provided; the FTC Buyers Guide displayed on each vehicle forms part of
 				the sales contract.
 			</p>
-			<h2>Dealer licence</h2>
-			<p>Washington Dealer Licence #{site.dealerLicence}.</p>
+			<h2>Dealer license</h2>
+			<p>Washington Dealer License #{site.dealerLicence}.</p>
 		</LegalPage>
 	),
 });

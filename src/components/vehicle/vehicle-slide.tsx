@@ -61,7 +61,7 @@ export function VehicleSlide({
 			className={cn(
 				"flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-card",
 				hero && "md:border-0",
-				"[--primary:var(--acc-d)] [--primary-foreground:#fff] [--primary-hover:color-mix(in_oklab,var(--acc-d)_85%,#fff)]",
+				"[--primary:var(--acc-d)] [--primary-foreground:var(--acc-d-fg)] [--primary-hover:color-mix(in_oklab,var(--acc-d)_85%,#fff)]",
 			)}
 		>
 			<div className="tslide-media relative isolate aspect-[3/2] bg-[#111] text-white">

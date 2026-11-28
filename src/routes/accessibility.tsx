@@ -20,8 +20,11 @@ export const Route = createFileRoute("/accessibility")({
 		>
 			<p>
 				We aim to meet WCAG 2.2 Level AA. If anything on this site is hard to
-				use, call {site.phone} or email [accessibility email] and we'll help
-				directly and fix the issue.
+				use,{" "}
+				{site.phone
+					? `call ${site.phone}`
+					: "send us a message on our contact page"}{" "}
+				or email {site.email} and we'll help directly and fix the issue.
 			</p>
 		</LegalPage>
 	),

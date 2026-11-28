@@ -16,8 +16,7 @@ export const Route = createFileRoute("/about")({
 	head: () =>
 		seo({
 			title: "About Us | Used Car Dealer in Everett, WA",
-			description:
-				"An independent Everett, WA dealership for luxury, classic and everyday cars. Posted prices, inspected cars and no-pressure test drives.",
+			description: `${site.name} in Everett, WA specializes in quality pre-owned classic cars, high-end luxury, premium and everyday vehicles, SUVs and trucks. ${site.slogan}`,
 			path: "/about",
 		}),
 	component: AboutPage,
@@ -69,9 +68,10 @@ function AboutPage() {
 							We only sell cars{" "}
 							<span className="text-brand">we'd drive ourselves.</span>
 						</h1>
-						<p className="lead max-w-[36ch] lg:pb-2">
-							An independent dealership in Everett, Washington. Small enough to
-							know every car on the lot.
+						<p className="lead max-w-[38ch] lg:pb-2">
+							{site.slogan} {site.name} specializes in quality pre-owned
+							classic, high-end luxury, premium and everyday cars, SUVs and
+							trucks in Everett, WA.
 						</p>
 					</div>
 				</div>
@@ -230,7 +230,7 @@ function AboutPage() {
 				</div>
 				<p className="mt-4 text-[13px] text-muted-foreground">
 					Figures in brackets are placeholders for the client to confirm. WA
-					Dealer Licence #{site.dealerLicence}.
+					Dealer License #{site.dealerLicence}.
 				</p>
 			</section>
 		</>
