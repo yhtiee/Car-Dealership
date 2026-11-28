@@ -4,12 +4,13 @@ import {
 	createRootRoute,
 	HeadContent,
 	Link,
+	redirect,
 	Scripts,
 	useMatches,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { MotionConfig } from "motion/react";
-import type * as React from "react";
+import { type ReactNode, useEffect } from "react";
 import { MobileActionBar } from "#/components/layout/mobile-action-bar";
 import { SiteFooter } from "#/components/layout/site-footer";
 import { SiteHeader } from "#/components/layout/site-header";
@@ -28,7 +29,12 @@ declare module "@tanstack/react-router" {
 }
 
 export const Route = createRootRoute({
-	beforeLoad: () => ({ theme: getTheme() }),
+	beforeLoad: ({ location }) => {
+		if (site.features.homeDemoOnly && location.pathname !== "/") {
+			throw redirect({ to: "/" });
+		}
+		return { theme: getTheme() };
+	},
 	head: () => {
 		const base = seo({
 			title: `Used Luxury, Classic & Everyday Cars in Everett, WA | ${site.name}`,
@@ -56,14 +62,55 @@ export const Route = createRootRoute({
 	notFoundComponent: NotFound,
 });
 
-function RootDocument({ children }: { children: React.ReactNode }) {
+function RootDocument({ children }: { children: ReactNode }) {
 	const { theme: initialTheme } = Route.useRouteContext();
 	const theme = useThemeState(initialTheme);
 	const matches = useMatches();
 	const customBar = matches.some((m) => m.staticData?.customMobileBar);
 
+	useEffect(() => {
+		if (!site.features.homeDemoOnly) return;
+		const isBlockedAnchor = (target: EventTarget | null) => {
+			if (!(target instanceof Element)) return false;
+			const anchor = target.closest("a[href]");
+			if (!(anchor instanceof HTMLAnchorElement)) return false;
+			const rawHref = anchor.getAttribute("href");
+			if (!rawHref || rawHref === "#") return true;
+			if (rawHref.startsWith("#")) return false;
+			try {
+				const url = new URL(anchor.href, window.location.origin);
+				return url.origin === window.location.origin && url.pathname !== "/";
+			} catch {
+				return false;
+			}
+		};
+		const blockMouse = (e: MouseEvent) => {
+			if (!isBlockedAnchor(e.target)) return;
+			e.preventDefault();
+			e.stopPropagation();
+		};
+		const blockKey = (e: KeyboardEvent) => {
+			if (e.key !== "Enter" || !isBlockedAnchor(e.target)) return;
+			e.preventDefault();
+			e.stopPropagation();
+		};
+		document.addEventListener("click", blockMouse, true);
+		document.addEventListener("auxclick", blockMouse, true);
+		document.addEventListener("keydown", blockKey, true);
+		return () => {
+			document.removeEventListener("click", blockMouse, true);
+			document.removeEventListener("auxclick", blockMouse, true);
+			document.removeEventListener("keydown", blockKey, true);
+		};
+	}, []);
+
 	return (
-		<html lang="en" data-theme={theme.theme} suppressHydrationWarning>
+		<html
+			lang="en"
+			data-theme={theme.theme}
+			data-demo-home={site.features.homeDemoOnly ? "true" : undefined}
+			suppressHydrationWarning
+		>
 			<head>
 				<HeadContent />
 			</head>
@@ -110,10 +157,15 @@ function NotFound() {
 				sold.
 			</p>
 			<div className="mt-2 flex flex-wrap justify-center gap-3">
-				<Button asChild>
-					<Link to="/inventory">Browse inventory</Link>
-				</Button>
-				<Button asChild variant="outline">
+				{!site.features.homeDemoOnly && (
+					<Button asChild>
+						<Link to="/inventory">Browse inventory</Link>
+					</Button>
+				)}
+				<Button
+					asChild
+					variant={site.features.homeDemoOnly ? "default" : "outline"}
+				>
 					<Link to="/">Home</Link>
 				</Button>
 			</div>

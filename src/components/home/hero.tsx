@@ -18,6 +18,7 @@ import {
 } from "#/components/ui/sheet";
 import { money } from "#/lib/format";
 import { HERO, photoUrl } from "#/lib/images";
+import { site } from "#/lib/site";
 import { useTheme } from "#/lib/theme";
 import { BODY_STYLES, bodyLabel } from "#/types/vehicle";
 import { inputCls, selectCls } from "../leads/lead-form";
@@ -196,6 +197,7 @@ function HeroSearch({ options }: { options: SearchOptions }) {
 	const submit = (e?: React.FormEvent) => {
 		e?.preventDefault();
 		setOpen(false);
+		if (site.features.homeDemoOnly) return;
 		void navigate({
 			to: "/inventory",
 			search: {
