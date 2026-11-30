@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import {
 	ArrowRight,
 	FileText,
-	MapPin,
 	MessageSquare,
 	Navigation,
 	Star,
@@ -27,15 +26,14 @@ export function TrustStrip() {
 			title: "Transparent pricing",
 			sub: "Posted online, fees shown",
 		},
-		{ Icon: MapPin, title: "Everett, WA", sub: "Snohomish County" },
 	];
 	return (
 		<Reveal className="container-page border-b">
-			<ul className="grid grid-cols-2 lg:grid-cols-4">
+			<ul className="grid sm:grid-cols-3">
 				{items.map(({ Icon, title, sub }, i) => (
 					<li
 						key={title}
-						className={`flex items-center gap-3.5 py-5 lg:border-l lg:px-6 lg:py-8 lg:first:border-l-0 lg:first:pl-0 ${i > 1 ? "border-t lg:border-t-0" : ""}`}
+						className={`flex items-center gap-3.5 py-5 sm:border-l sm:px-6 lg:py-8 sm:first:border-l-0 sm:first:pl-0 ${i > 0 ? "border-t sm:border-t-0" : ""}`}
 					>
 						<span className="grid size-10 flex-none place-items-center rounded-full bg-brand-soft text-brand">
 							<Icon className="size-[18px]" />
@@ -227,7 +225,7 @@ export function Reviews() {
 		));
 
 	return (
-		<section className="py-20 lg:py-30" aria-labelledby="rev-h">
+		<section className="section" aria-labelledby="rev-h">
 			<Reveal className="container-page text-center">
 				<h2 id="rev-h" className="h-section">
 					What Our Clients Say
@@ -245,7 +243,7 @@ export function Reviews() {
 				</p>
 			</Reveal>
 
-			<div className="marquee group relative mt-12 overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]">
+			<div className="marquee group relative mt-10 overflow-hidden lg:mt-14 [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]">
 				<ul className="marquee-track flex w-max gap-5 py-2 group-hover:[animation-play-state:paused] group-focus-within:[animation-play-state:paused]">
 					{row(false)}
 					{row(true)}
@@ -257,7 +255,7 @@ export function Reviews() {
 
 export function VisitUs() {
 	return (
-		<section className="pb-20 lg:pb-30" aria-labelledby="visit-h">
+		<section className="section" aria-labelledby="visit-h">
 			<div className="container-page grid gap-4 lg:grid-cols-[7fr_5fr] lg:gap-5">
 				<Reveal>
 					<MapPlaceholder className="aspect-[4/3] lg:aspect-auto lg:h-full lg:min-h-[520px]" />

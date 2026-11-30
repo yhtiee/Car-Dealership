@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Search } from "lucide-react";
+import { ArrowRight, FileText, Search, Star, Tag } from "lucide-react";
 import {
 	motion,
 	useMotionTemplate,
@@ -9,6 +9,8 @@ import {
 	useTransform,
 } from "motion/react";
 import { useEffect, useState } from "react";
+import { BrandCarousel } from "#/components/home/brand-carousel";
+import { QuoteDialog } from "#/components/leads/quote-dialog";
 import { Button } from "#/components/ui/button";
 import {
 	Select,
@@ -29,6 +31,27 @@ export interface SearchOptions {
 	total: number;
 }
 
+const HERO_FEATURES = [
+	{
+		Icon: Star,
+		title: "4.9 Google rating",
+		short: "4.9 rating",
+		sub: "Sample until connected",
+	},
+	{
+		Icon: FileText,
+		title: "History report",
+		short: "History report",
+		sub: "Included with every car",
+	},
+	{
+		Icon: Tag,
+		title: "Transparent pricing",
+		short: "Clear pricing",
+		sub: "Posted online, fees shown",
+	},
+];
+
 const PRICE_STEPS = [
 	15000, 20000, 25000, 30000, 40000, 50000, 75000, 100000, 150000,
 ];
@@ -48,8 +71,8 @@ function useFinePointer() {
 }
 
 /**
- * Home hero (approved): the photo IS the background in both themes; centred copy;
- * the search bar is always on the first screen. Cursor: soft studio light (dark mode)
+ * Home hero: the photo IS the background in both themes (darkened so the copy stays
+ * legible); centred copy, two CTAs, and the brand marquee along the bottom. Cursor: soft studio light (dark mode)
  * and a gentle depth shift between photo and copy (desktop only, reduced-motion safe).
  */
 export function Hero({ options }: { options: SearchOptions }) {
@@ -71,6 +94,7 @@ export function Hero({ options }: { options: SearchOptions }) {
 	const my = useMotionValue(50);
 	const glow = useMotionTemplate`radial-gradient(520px 380px at ${mx}% ${my}%, rgb(255 255 255 / 0.09), transparent 70%)`;
 	const [hover, setHover] = useState(false);
+	const [quoteOpen, setQuoteOpen] = useState(false);
 
 	return (
 		<>
@@ -125,60 +149,107 @@ export function Hero({ options }: { options: SearchOptions }) {
 					className="container-page relative z-[2]"
 					style={interactive ? { x: copyX, y: copyY } : undefined}
 				>
-					<div className="flex flex-col items-center pt-[calc(var(--hdr-h)+28px)] text-center lg:pt-[calc(var(--hdr-h)+36px)] [@media(min-width:1024px)_and_(max-height:800px)]:pt-[calc(var(--hdr-h)+20px)]">
-						<p className="flex items-center gap-3 text-[12px] font-semibold uppercase tracking-[0.22em] text-brand sm:gap-4 sm:text-[13px]">
-							<span
-								aria-hidden
-								className="h-px w-8 bg-current opacity-60 sm:w-12"
-							/>
-							Quality pre-owned vehicles
-							<span
-								aria-hidden
-								className="h-px w-8 bg-current opacity-60 sm:w-12"
-							/>
-						</p>
+					<div className="flex flex-col items-center pt-[calc(var(--hdr-h)+40px)] text-center lg:pt-[calc(var(--hdr-h)+64px)] [@media(min-width:1024px)_and_(max-height:800px)]:pt-[calc(var(--hdr-h)+28px)]">
 						<h1
 							id="hero-title"
-							className="mt-5 font-semibold leading-[0.98] tracking-[-0.045em] text-[38px] sm:text-[clamp(42px,5.2vw,76px)] [@media(min-width:1024px)_and_(max-height:800px)]:text-[56px]"
+							className="max-w-[16ch] font-semibold leading-[1.02] tracking-[-0.045em] text-[38px] sm:text-[clamp(44px,5.4vw,78px)] dark:text-white dark:[text-shadow:0_2px_24px_rgb(0_0_0/0.55)] [@media(min-width:1024px)_and_(max-height:800px)]:text-[56px]"
 						>
-							Drive Royal.
-							<br />
-							<span className="text-brand">Drive with Confidence.</span>
+							Trusted Auto Dealer in{" "}
+							<span className="text-brand">Everett, WA</span>
 						</h1>
-						<p className="mt-4 mb-7 max-w-[30ch] text-base leading-snug text-text-2 sm:max-w-none sm:text-lg light:font-medium dark:text-[#e5e5e5] light:text-[#262626]">
-							From everyday essentials to extraordinary automobiles.
+						<p className="mt-5 mb-8 max-w-[46ch] text-base leading-relaxed sm:text-lg light:font-medium light:text-[#262626] dark:text-white dark:[text-shadow:0_1px_12px_rgb(0_0_0/0.8)]">
+							Specializing in quality used cars, including high-end luxury cars,
+							affordable cars, SUVs and trucks.
 						</p>
 						<div className="flex w-full max-w-[420px] flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-center lg:w-auto lg:max-w-none">
 							<Button
 								asChild
 								className="w-full sm:w-auto sm:flex-[1_1_150px] lg:flex-none"
 							>
-								<Link to="/inventory">
-									View inventory <ArrowRight />
+								<Link to="/financing">
+									Financing application <ArrowRight />
 								</Link>
 							</Button>
 							<Button
-								asChild
 								variant="outline"
-								className="w-full border-[var(--acc-d)] backdrop-blur-md hover:border-[var(--acc-d)] hover:bg-[color-mix(in_oklab,var(--acc-d)_14%,transparent)] sm:w-auto sm:flex-[1_1_150px] lg:flex-none light:bg-white/80 dark:bg-black/30"
+								onClick={() => setQuoteOpen(true)}
+								className="w-full border-[var(--acc-d)] backdrop-blur-md hover:border-[var(--acc-d)] hover:bg-[color-mix(in_oklab,var(--acc-d)_14%,transparent)] sm:w-auto sm:flex-[1_1_150px] lg:flex-none light:bg-white/80 dark:bg-black/40"
 							>
-								<Link to="/contact">Get in touch</Link>
+								Get a free car quote
 							</Button>
 						</div>
 					</div>
+					{/* White text on a dark glass bar in both themes, so it reads over any photo.
+					    Phones: three equal columns (icon over title); sm and up: one row with sub-lines. */}
+					<ul className="mx-auto mt-8 grid w-full max-w-[420px] grid-cols-3 divide-x divide-white/15 rounded-2xl border border-white/15 bg-black/55 py-3 text-white backdrop-blur-md sm:flex sm:w-fit sm:max-w-none sm:justify-center sm:gap-x-8 sm:divide-x-0 sm:rounded-full sm:px-7 sm:py-3">
+						{HERO_FEATURES.map(({ Icon, title, short, sub }) => (
+							<li
+								key={title}
+								className="flex flex-col items-center gap-1.5 px-2 text-center sm:flex-row sm:gap-2.5 sm:px-0 sm:text-left"
+							>
+								<span className="grid size-8 flex-none place-items-center rounded-full bg-acc-d/20 text-acc-d-text">
+									<Icon className="size-4" />
+								</span>
+								<span className="leading-tight">
+									<b className="block text-[12px] font-semibold text-white sm:text-[14px]">
+										<span className="sm:hidden">{short}</span>
+										<span className="hidden sm:inline">{title}</span>
+									</b>
+									<span className="hidden text-[12px] text-white/75 sm:block">
+										{sub}
+									</span>
+								</span>
+							</li>
+						))}
+					</ul>
 				</motion.div>
 
-				<div className="container-page relative z-[3] mt-auto hidden lg:block">
-					<HeroSearch options={options} layout="bar" />
+				<div className="hero-brands relative z-[3] mt-auto pt-10">
+					<BrandCarousel />
 				</div>
 			</section>
-			<section
-				className="container-page pt-10 pb-4 lg:hidden"
-				aria-label="Find your next vehicle"
-			>
-				<HeroSearch options={options} layout="stack" />
-			</section>
+			<QuoteDialog
+				open={quoteOpen}
+				onOpenChange={setQuoteOpen}
+				makes={options.makes}
+			/>
 		</>
+	);
+}
+
+/** "Find your next vehicle": glass bar on laptops and up, 2x2 grid on phones/tablets. */
+export function VehicleSearch({ options }: { options: SearchOptions }) {
+	return (
+		<section
+			aria-labelledby="search-h"
+			className="band relative isolate overflow-hidden border-y bg-surface-deep"
+		>
+			<div
+				aria-hidden
+				className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_70%_at_50%_0%,color-mix(in_oklab,var(--acc-d)_18%,transparent),transparent_70%)]"
+			/>
+			<div className="container-page">
+				<div className="section-head">
+					<h2
+						id="search-h"
+						className="font-semibold leading-[1] tracking-[-0.045em] text-[40px] sm:text-[clamp(48px,6vw,88px)]"
+					>
+						Find the Best
+						<span className="block text-brand">Used Car Deals</span>
+					</h2>
+					<p className="lead mx-auto mt-5 max-w-[46ch]">
+						Filter by make, model, budget and body style to see what's on our
+						lot today.
+					</p>
+				</div>
+				<div className="hidden lg:block">
+					<HeroSearch options={options} layout="bar" />
+				</div>
+				<div className="mx-auto max-w-[560px] rounded-[var(--radius)] border bg-card p-5 shadow-float sm:p-7 lg:hidden">
+					<HeroSearch options={options} layout="stack" />
+				</div>
+			</div>
+		</section>
 	);
 }
 
@@ -343,31 +414,21 @@ function HeroSearch({
 		</>
 	);
 
-	const heading = (
-		<h2
-			className={
-				layout === "bar"
-					? "mb-3 text-[15px] font-semibold tracking-[-0.01em]"
-					: "mb-5 text-[26px] font-semibold leading-tight tracking-[-0.025em]"
-			}
-		>
-			Find your next vehicle
-		</h2>
-	);
-
 	if (layout === "bar") {
 		return (
 			<div className="mx-auto max-w-[1180px]">
-				{heading}
 				{/* biome-ignore lint/a11y/useSemanticElements: role=search on a form is the widely supported search landmark */}
 				<form
 					role="search"
-					aria-label="Find your next vehicle"
+					aria-label="Search used cars"
 					onSubmit={submit}
-					className="grid grid-cols-[repeat(4,minmax(0,1fr))_auto] items-center rounded-[22px] border border-glass-border bg-glass p-2 shadow-float backdrop-blur-xl [&>div:nth-child(4)]:border-r-0"
+					className="grid grid-cols-[repeat(4,minmax(0,1fr))_auto] items-center rounded-[24px] border border-glass-border bg-card p-3 shadow-float backdrop-blur-xl [&>div:nth-child(4)]:border-r-0"
 				>
 					{fields}
-					<Button type="submit" className="ml-2 min-h-14 rounded-2xl px-7">
+					<Button
+						type="submit"
+						className="ml-2 min-h-16 rounded-2xl px-8 text-base"
+					>
 						<Search /> Search inventory
 					</Button>
 				</form>
@@ -377,11 +438,10 @@ function HeroSearch({
 
 	return (
 		<div>
-			{heading}
 			{/* biome-ignore lint/a11y/useSemanticElements: role=search on a form is the widely supported search landmark */}
 			<form
 				role="search"
-				aria-label="Find your next vehicle"
+				aria-label="Search used cars"
 				onSubmit={submit}
 				className="grid gap-4"
 			>

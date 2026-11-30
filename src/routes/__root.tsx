@@ -54,7 +54,14 @@ export const Route = createRootRoute({
 			links: [
 				{ rel: "stylesheet", href: appCss },
 				{ rel: "preconnect", href: "https://images.unsplash.com" },
-				{ rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+				{ rel: "icon", href: "/favicon.ico", sizes: "48x48" },
+				{
+					rel: "icon",
+					href: "/brand/icon-192.png",
+					type: "image/png",
+					sizes: "192x192",
+				},
+				{ rel: "apple-touch-icon", href: "/brand/apple-touch-icon.png" },
 			],
 		};
 	},

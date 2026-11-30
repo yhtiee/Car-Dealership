@@ -9,6 +9,7 @@ export function seo({
 	description,
 	path = "/",
 	image,
+	imageAlt,
 	type = "website",
 	noindex = false,
 }: {
@@ -16,6 +17,7 @@ export function seo({
 	description: string;
 	path?: string;
 	image?: string;
+	imageAlt?: string;
 	type?: "website" | "article" | "product";
 	noindex?: boolean;
 }) {
@@ -42,7 +44,14 @@ export function seo({
 					{ property: "og:image", content: image },
 					{ property: "og:image:width", content: "1200" },
 					{ property: "og:image:height", content: "630" },
+					{ property: "og:image:type", content: "image/jpeg" },
 					{ name: "twitter:image", content: image },
+					...(imageAlt
+						? [
+								{ property: "og:image:alt", content: imageAlt },
+								{ name: "twitter:image:alt", content: imageAlt },
+							]
+						: []),
 				]
 			: []),
 		...(noindex ? [{ name: "robots", content: "noindex" }] : []),

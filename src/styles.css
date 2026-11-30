@@ -345,7 +345,10 @@
     inset: 0;
     z-index: 1;
     pointer-events: none;
-    background: linear-gradient(180deg, rgb(0 0 0 / 0.62) 0%, rgb(0 0 0 / 0.2) 32%, rgb(0 0 0 / 0) 52%, rgb(0 0 0 / 0) 78%, rgb(0 0 0 / 0.55) 100%);
+    /* Dark enough everywhere that white copy stays legible over bright paint/headlights. */
+    background:
+      radial-gradient(70% 55% at 50% 28%, rgb(0 0 0 / 0.55), transparent 75%),
+      linear-gradient(180deg, rgb(0 0 0 / 0.82) 0%, rgb(0 0 0 / 0.62) 30%, rgb(0 0 0 / 0.42) 52%, rgb(0 0 0 / 0.38) 70%, rgb(0 0 0 / 0.85) 100%);
   }
   [data-theme="light"] .hero-bg::after {
     background: linear-gradient(180deg, var(--tone) 0%, rgb(243 236 233 / 0.94) 14%, rgb(243 236 233 / 0.86) 34%, rgb(243 236 233 / 0.45) 46%, rgb(243 236 233 / 0) 56%, rgb(243 236 233 / 0) 93%, var(--tone) 100%);
@@ -391,6 +394,36 @@
 
   /* Line illustrations (financing): neutral strokes + gold accents */
   .ill { --ill-line: color-mix(in oklab, var(--foreground) 42%, transparent); overflow: visible; }
+
+  /* Home section rhythm: one padding value everywhere. Two plain sections in a row
+     share it (no doubled gap); coloured bands keep their own padding inside. */
+  .section { @apply py-20 lg:py-28; }
+  .section + .section { @apply pt-0; }
+  .band { @apply py-20 lg:py-28; }
+  .section-head { @apply mx-auto mb-10 max-w-[900px] text-center lg:mb-14; }
+
+  /* Hero brand marquee: two copies of the list, -50% = one loop; pauses on hover */
+  .brand-marquee-view {
+    overflow: hidden;
+    mask-image: linear-gradient(90deg, transparent 0, #000 8%, #000 92%, transparent 100%);
+  }
+  .brand-marquee-track {
+    display: flex;
+    gap: 16px;
+    width: max-content;
+    padding-inline: 8px; /* half the gap, so -50% lands exactly on the second copy */
+    animation: marquee 45s linear infinite;
+  }
+  .brand-marquee-view:hover .brand-marquee-track { animation-play-state: paused; }
+  @media (prefers-reduced-motion: reduce) {
+    .brand-marquee-view { overflow-x: auto; mask-image: none; }
+    .brand-marquee-track { animation: none; }
+    .brand-marquee-track > [aria-hidden="true"] { display: none; }
+  }
+  /* Portrait phones/tablets: the photo sits in the flow, the brands come after it */
+  @media (max-aspect-ratio: 1/1) and (max-width: 1023px) {
+    .hero .hero-brands { order: 3; padding-block: 8px 32px; }
+  }
 
   /* Infinite reviews marquee: the list is rendered twice; moving -50% loops seamlessly */
   .marquee-track { animation: marquee 60s linear infinite; padding-inline: 10px; }

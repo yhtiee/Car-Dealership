@@ -16,18 +16,28 @@ import { primaryNav, site } from "#/lib/site";
 import { type Theme, useTheme } from "#/lib/theme";
 
 export function Brand({ className }: { className?: string }) {
+	const img = "h-8 w-auto sm:h-9";
 	return (
 		<Link
 			to="/"
-			className={cn("flex flex-col gap-[5px] leading-none", className)}
+			className={cn("flex items-center", className)}
 			aria-label={`${site.name}, Everett WA, home`}
 		>
-			<b className="text-[15px] font-bold uppercase tracking-[0.22em]">
-				{site.name}
-			</b>
-			<small className="text-[10px] font-medium tracking-[0.34em] text-muted-foreground">
-				EVERETT · WA
-			</small>
+			{/* Grey wordmark on dark; darkened grey on light so it stays readable. */}
+			<img
+				src="/brand/logo-on-dark.png"
+				alt=""
+				width={854}
+				height={144}
+				className={cn(img, "light:hidden")}
+			/>
+			<img
+				src="/brand/logo-on-light.png"
+				alt=""
+				width={854}
+				height={144}
+				className={cn(img, "hidden light:block")}
+			/>
 		</Link>
 	);
 }

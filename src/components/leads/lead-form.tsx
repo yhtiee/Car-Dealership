@@ -20,7 +20,7 @@ export const selectCls = `${inputCls} select-chevron`;
 type StepId = "when" | "offer" | "situation" | "topic" | "you" | "reach";
 
 /** Every enquiry is a short guided form: one group of questions per step, each with a reason. */
-const STEPS: Record<Exclude<LeadType, "sell" | "trade">, StepId[]> = {
+const STEPS: Record<Exclude<LeadType, "sell" | "trade" | "quote">, StepId[]> = {
 	availability: ["you", "reach"],
 	test_drive: ["when", "you", "reach"],
 	offer: ["offer", "you", "reach"],
@@ -161,7 +161,7 @@ export function LeadForm({
 }) {
 	const uid = useId();
 	const steps: StepId[] =
-		type === "sell" || type === "trade"
+		type === "sell" || type === "trade" || type === "quote"
 			? ["you", "reach"]
 			: type === "contact" && defaultSubject
 				? ["you", "reach"]

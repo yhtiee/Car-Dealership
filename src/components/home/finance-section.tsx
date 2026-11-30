@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Lock } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import type * as React from "react";
 import { Reveal } from "#/components/common/reveal";
 import {
@@ -9,7 +9,6 @@ import {
 	EstimateIllustration,
 	PrivacyIllustration,
 } from "#/components/finance/finance-illustrations";
-import { PaymentCalculator } from "#/components/finance/payment-calculator";
 import { Button } from "#/components/ui/button";
 import { site } from "#/lib/site";
 
@@ -51,22 +50,19 @@ const PROMISES = [
 ];
 
 /**
- * Home financing section, from the client brief: calculator, enquiry form,
- * secure application through an approved provider (switched off until it's live),
- * future lender integrations, and no sensitive data on ordinary forms or email.
+ * Home financing section: centred header, the four steps, then the privacy promises
+ * and a single "Check if you qualify" CTA (the calculator lives on /financing).
  */
 export function FinanceSection() {
 	return (
-		<section className="pb-20 lg:pb-30" aria-labelledby="fin-h">
+		<section className="section" aria-labelledby="fin-h">
 			<div className="container-page">
-				<Reveal className="mb-10 grid gap-4 lg:mb-14 lg:grid-cols-[1fr_auto] lg:items-end">
-					<div>
-						<p className="kicker">Financing</p>
-						<h2 id="fin-h" className="h-section mt-3.5">
-							Financing, made simple.
-						</h2>
-					</div>
-					<p className="lead max-w-[40ch] lg:pb-1.5">
+				<Reveal className="section-head">
+					<p className="kicker mb-4">Financing</p>
+					<h2 id="fin-h" className="h-section">
+						Financing, <span className="text-brand">Made Simple</span>
+					</h2>
+					<p className="lead mx-auto mt-5 max-w-[46ch]">
 						Know your payment first. Apply only when you're ready.
 					</p>
 				</Reveal>
@@ -105,27 +101,14 @@ export function FinanceSection() {
 					))}
 				</ol>
 
-				{/* Calculator + privacy + CTAs */}
-				<div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-					<Reveal className="rounded-[28px] border bg-card p-5 shadow-card sm:p-8 lg:p-10">
-						<div className="mb-6 flex items-baseline justify-between gap-3">
-							<h3 className="text-xl font-semibold tracking-[-0.02em]">
-								Estimate your payment
-							</h3>
-							<span className="text-[13px] text-muted-foreground">Step 01</span>
-						</div>
-						<PaymentCalculator />
-					</Reveal>
-
-					<Reveal
-						delay={80}
-						className="flex flex-col rounded-[28px] border bg-[radial-gradient(80%_60%_at_100%_0%,var(--brand-soft),transparent_70%),var(--card)] p-5 shadow-card sm:p-8 lg:p-10"
-					>
-						<PrivacyIllustration className="h-24 w-44" delay={200} />
-						<h3 className="mt-5 text-2xl font-semibold leading-tight tracking-[-0.025em]">
+				{/* Privacy + CTA */}
+				<Reveal className="mt-5 grid items-center gap-8 rounded-[28px] border bg-[radial-gradient(80%_60%_at_100%_0%,var(--brand-soft),transparent_70%),var(--card)] p-5 shadow-card sm:p-8 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-12 lg:p-10">
+					<PrivacyIllustration className="h-24 w-44" delay={200} />
+					<div>
+						<h3 className="text-2xl font-semibold leading-tight tracking-[-0.025em]">
 							Your details stay protected.
 						</h3>
-						<ul className="mt-5 grid gap-2.5">
+						<ul className="mt-4 grid gap-2.5 sm:grid-cols-2 sm:gap-x-8">
 							{PROMISES.map((p) => (
 								<li
 									key={p}
@@ -138,45 +121,21 @@ export function FinanceSection() {
 									{p}
 								</li>
 							))}
+							<li className="flex items-center gap-3 text-[15px] text-text-2">
+								<span
+									aria-hidden
+									className="size-1.5 flex-none rounded-full bg-brand"
+								/>
+								Bring your own bank pre-approval
+							</li>
 						</ul>
-						<p className="mt-5 text-sm text-muted-foreground">
-							Have a bank or credit union? Bring your pre-approval. We'll work
-							with it.
-						</p>
-
-						<div className="mt-auto grid gap-3 pt-8">
-							<Button asChild>
-								<Link to="/financing" hash="enquiry">
-									Start a financing enquiry <ArrowRight />
-								</Link>
-							</Button>
-							{live ? (
-								<Button asChild variant="outline">
-									<Link to="/financing" hash="apply">
-										<Lock /> Apply securely
-									</Link>
-								</Button>
-							) : (
-								<Button
-									variant="outline"
-									disabled
-									aria-describedby="apply-soon"
-									className="justify-between px-5"
-								>
-									<span className="inline-flex items-center gap-2.5">
-										<Lock /> Apply securely
-									</span>
-									<span
-										id="apply-soon"
-										className="text-xs font-semibold text-muted-foreground"
-									>
-										Coming soon
-									</span>
-								</Button>
-							)}
-						</div>
-					</Reveal>
-				</div>
+					</div>
+					<Button asChild size="lg" className="w-full lg:w-auto">
+						<Link to="/financing" hash="enquiry">
+							Check if you qualify <ArrowRight />
+						</Link>
+					</Button>
+				</Reveal>
 			</div>
 		</section>
 	);

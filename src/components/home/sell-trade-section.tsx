@@ -53,16 +53,15 @@ const PANELS = [
  */
 export function SellTradeSection() {
 	return (
-		<section
-			className="force-light bg-[#f6f1e7] py-20 lg:py-30"
-			aria-labelledby="st-h"
-		>
+		<section className="band force-light bg-[#f6f1e7]" aria-labelledby="st-h">
 			<div className="container-page">
-				<Reveal className="mx-auto mb-10 max-w-[720px] text-center lg:mb-14">
-					<p className="kicker">Sell or trade</p>
-					<h2 id="st-h" className="h-section mt-3.5">
-						Two ways to move <span className="text-brand">your car.</span>
+				<Reveal className="section-head">
+					<h2 id="st-h" className="h-section">
+						Sell or <span className="text-brand">Trade In</span>
 					</h2>
+					<p className="lead mx-auto mt-5 max-w-[46ch]">
+						Trade-in car dealership in Everett, WA.
+					</p>
 				</Reveal>
 
 				<div className="relative flex flex-col gap-4 lg:min-h-[600px] lg:flex-row lg:gap-5">

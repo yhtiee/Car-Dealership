@@ -13,6 +13,7 @@ export const LEAD_TYPES = [
 	"contact",
 	"sell",
 	"trade",
+	"quote",
 ] as const;
 export type LeadType = (typeof LEAD_TYPES)[number];
 
@@ -24,6 +25,7 @@ export const LEAD_LABELS: Record<LeadType, string> = {
 	contact: "Send a message",
 	sell: "Sell your car",
 	trade: "Trade in",
+	quote: "Free car quote",
 };
 
 const SSN = /\b\d{3}[- ]?\d{2}[- ]?\d{4}\b/;
@@ -78,6 +80,18 @@ export const leadSchema = z.object({
 			flags: z.array(z.string().max(40)).max(10).default([]),
 			askingPrice: z.coerce.number().int().positive().max(5_000_000).optional(),
 			photoCount: z.number().int().min(0).max(15).default(0),
+		})
+		.optional(),
+	/** "Get a free car quote": the car the customer is looking for. */
+	wantedVehicle: z
+		.object({
+			make: z.string().trim().max(40).default(""),
+			model: z.string().trim().max(60).default(""),
+			yearMin: z.coerce.number().int().min(1900).max(2100).optional(),
+			bodyStyle: z.string().max(40).optional(),
+			maxBudget: z.string().max(40).optional(),
+			maxMileage: z.string().max(40).optional(),
+			timeframe: z.string().max(40).optional(),
 		})
 		.optional(),
 	/** Honeypot (PRD §12.3). Real people never fill this. */

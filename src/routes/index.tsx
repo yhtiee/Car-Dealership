@@ -1,96 +1,112 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
 import { Carousel } from "#/components/carousel/carousel";
 import { Reveal } from "#/components/common/reveal";
+import {
+	FAQS,
+	Faq,
+	WhatWeDo,
+	WhyAutoRoyal,
+} from "#/components/home/about-sections";
 import { CategoryIndex } from "#/components/home/category-index";
 import { FinanceSection } from "#/components/home/finance-section";
-import { Hero } from "#/components/home/hero";
-import { Reviews, TrustStrip, VisitUs } from "#/components/home/sections";
+import { Hero, VehicleSearch } from "#/components/home/hero";
+import { Reviews, VisitUs } from "#/components/home/sections";
 import { SellTradeSection } from "#/components/home/sell-trade-section";
-import { SectionHeading } from "#/components/layout/page-header";
 import { VehicleSlide } from "#/components/vehicle/vehicle-slide";
-import { dealerJsonLd, seo } from "#/lib/seo";
+import { dealerJsonLd, jsonLd, seo } from "#/lib/seo";
+import { site } from "#/lib/site";
 import { getHomeData } from "#/server/inventory.functions";
 
 export const Route = createFileRoute("/")({
 	loader: () => getHomeData(),
 	head: () => {
 		const s = seo({
-			title: "Quality Pre-Owned Luxury, Classic & Everyday Cars in Everett, WA",
+			title: "Trusted Auto Dealer in Everett, WA",
 			description:
-				"Drive Royal. Drive with Confidence. Quality pre-owned classic cars, high-end luxury, premium and everyday vehicles, SUVs and trucks in Everett, WA.",
+				"Trusted auto dealer in Everett, WA, specializing in quality used cars, including high-end luxury cars, affordable cars, SUVs and trucks.",
 			path: "/",
+			image: `${site.url}/og/home.jpg`,
+			imageAlt:
+				"Auto Royal: Trusted Auto Dealer in Everett, WA. Black Mercedes-Benz CLS in a dark studio.",
 		});
-		return { ...s, scripts: [dealerJsonLd()] };
+		return {
+			...s,
+			scripts: [
+				dealerJsonLd(),
+				jsonLd({
+					"@context": "https://schema.org",
+					"@type": "FAQPage",
+					mainEntity: FAQS.map((f) => ({
+						"@type": "Question",
+						name: f.q,
+						acceptedAnswer: { "@type": "Answer", text: f.a },
+					})),
+				}),
+			],
+		};
 	},
 	component: Home,
 });
 
+/** Featured and just-added cars, alternating, each car once. */
+function mixLineup<T extends { id: string | number }>(a: T[], b: T[]): T[] {
+	const seen = new Set<T["id"]>();
+	const out: T[] = [];
+	for (let i = 0; i < Math.max(a.length, b.length); i++) {
+		for (const v of [a[i], b[i]]) {
+			if (v && !seen.has(v.id)) {
+				seen.add(v.id);
+				out.push(v);
+			}
+		}
+	}
+	return out;
+}
+
 function Home() {
 	const { featured, recent, total, makes, modelsByMake, categoryStats } =
 		Route.useLoaderData();
+	const lineup = mixLineup(featured, recent);
 
 	return (
 		<>
 			<Hero options={{ makes, modelsByMake, total }} />
-			<TrustStrip />
+			<VehicleSearch options={{ makes, modelsByMake, total }} />
 
-			<section className="py-20 lg:py-30" aria-labelledby="lineup-h">
+			<section className="section" aria-labelledby="deals-h">
 				<Reveal className="container-page">
-					<SectionHeading
-						kicker="Featured Vehicles"
-						title="The line-up"
-						id="lineup-h"
-						action={
-							<Link
-								to="/inventory"
-								className="inline-flex items-center gap-2 text-[15px] font-semibold hover:text-brand"
-							>
-								All {total} vehicles <ArrowRight className="size-4" />
-							</Link>
-						}
-					/>
+					<div className="section-head">
+						<p className="kicker mb-4">Featured vehicles</p>
+						<h2 id="deals-h" className="h-section">
+							Best Quality <span className="text-brand">Used Car Deals</span>
+						</h2>
+						<p className="lead mx-auto mt-5 max-w-[58ch]">
+							Drive your dream car for less with the best used car deals, cheap
+							used car deals, luxury used car deals, SUV used car deals and used
+							trucks curated just for you.
+						</p>
+					</div>
 				</Reveal>
-				<Carousel label="Featured line-up" variant="hero">
-					{featured.map((v) => (
-						<VehicleSlide key={v.id} vehicle={v} size="hero" />
-					))}
-				</Carousel>
-			</section>
-
-			<CategoryIndex stats={categoryStats} total={total} />
-
-			<section className="pb-20 lg:pb-30" aria-labelledby="recent-h">
-				<Reveal className="container-page">
-					<SectionHeading
-						kicker="Recently added"
-						title="Fresh in this week"
-						id="recent-h"
-						action={
-							<Link
-								to="/inventory"
-								search={{ sort: "newest" }}
-								className="inline-flex items-center gap-2 text-[15px] font-semibold hover:text-brand"
-							>
-								See what's new <ArrowRight className="size-4" />
-							</Link>
-						}
-					/>
-				</Reveal>
-				<Carousel label="Recently added" variant="cards">
-					{recent.map((v) => (
+				<Carousel
+					label="Featured and just added vehicles"
+					variant="cards"
+					autoplay={5000}
+				>
+					{lineup.map((v) => (
 						<VehicleSlide key={v.id} vehicle={v} />
 					))}
 				</Carousel>
-				{/* <p className="container-page mt-4.5 text-[13px] leading-relaxed text-muted-foreground">
-					{ESTIMATE_FOOTNOTE}
-				</p> */}
 			</section>
+
+			<CategoryIndex stats={categoryStats} />
 
 			<FinanceSection />
 
 			<SellTradeSection />
+			<WhatWeDo />
+			<WhyAutoRoyal />
 			<Reviews />
+			<Faq />
 			<VisitUs />
 		</>
 	);
