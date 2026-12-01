@@ -15,7 +15,11 @@ import { Button } from "#/components/ui/button";
 import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
 import { photoUrl } from "#/lib/images";
 import { site } from "#/lib/site";
-import { CATEGORIES, CATEGORY_META, type Category } from "#/types/vehicle";
+import {
+	CATEGORY_META,
+	type Category,
+	PUBLIC_CATEGORIES,
+} from "#/types/vehicle";
 
 export function TrustStrip() {
 	const items = [
@@ -63,7 +67,7 @@ export function Categories({ counts }: { counts: Record<Category, number> }) {
 					id="cat-h"
 				/>
 				<div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-5">
-					{CATEGORIES.map((c, i) => (
+					{PUBLIC_CATEGORIES.map((c, i) => (
 						<Reveal key={c} delay={i * 40}>
 							<Link
 								to="/inventory"
@@ -174,11 +178,11 @@ function Stars({ size = 18 }: { size?: number }) {
 
 const REVIEWS = [
 	{
-		text: "Drove up from Seattle for the Mach 1. It was better than the photos, and the price was the price. Easiest car purchase I've made.",
+		text: "Drove up from Seattle for the Tacoma. It was better than the photos, and the price was the price. Easiest car purchase I've made.",
 		name: "Priya S.",
 	},
 	{
-		text: "No pressure at all. They let me take the 911 out for a proper drive and answered every question without rushing me.",
+		text: "No pressure at all. They let me take the Camry out for a proper drive and answered every question without rushing me.",
 		name: "Tom W.",
 	},
 	{
@@ -186,7 +190,7 @@ const REVIEWS = [
 		name: "Megan R.",
 	},
 	{
-		text: "Bought a classic Mustang sight unseen from out of state. The walkaround video and history report were spot on. It arrived exactly as described.",
+		text: "Bought a used F-150 sight unseen from out of state. The walkaround video and history report were spot on. It arrived exactly as described.",
 		name: "Daniel K.",
 	},
 	{

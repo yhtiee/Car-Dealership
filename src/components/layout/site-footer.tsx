@@ -72,17 +72,17 @@ export function SiteFooter() {
 						</Link>
 						<Link
 							to="/inventory"
-							search={{ category: "luxury" }}
+							search={{ category: "economy" }}
 							className={linkCls}
 						>
-							Luxury
+							Economy
 						</Link>
 						<Link
 							to="/inventory"
-							search={{ category: "classic" }}
+							search={{ category: "premium" }}
 							className={linkCls}
 						>
-							Classic
+							Premium
 						</Link>
 						<Link
 							to="/inventory"

@@ -11,7 +11,7 @@ const WE_BUY: { label: string; photo: PhotoKey }[] = [
 	{ label: "Commuters", photo: "corolla" },
 	{ label: "SUVs", photo: "rav4" },
 	{ label: "Trucks", photo: "f150" },
-	{ label: "Classics", photo: "mustang67" },
+	{ label: "Sedans", photo: "camry" },
 ];
 
 /** Sell / Trade-in page (approved idea: "guided, not a form"). */
@@ -122,8 +122,8 @@ export function SellTradePage({
 							))}
 						</div>
 						<p className="mt-4 text-[13px] text-muted-foreground">
-							Paid off or not. Running or not. From daily drivers to collector
-							cars.
+							Paid off or not. Running or not. Cars, SUVs and trucks of all
+							makes and models.
 						</p>
 					</Reveal>
 

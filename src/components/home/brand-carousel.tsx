@@ -9,7 +9,6 @@ import {
 	siJeep,
 	siKia,
 	siNissan,
-	siPorsche,
 	siRam,
 	siSubaru,
 	siTesla,
@@ -61,24 +60,23 @@ function LexusMark() {
 }
 
 const BRANDS: Brand[] = [
-	{ name: "Mercedes-Benz", Mark: MercedesMark },
-	{ name: "BMW", path: siBmw.path },
-	{ name: "Audi", path: siAudi.path },
-	{ name: "Porsche", path: siPorsche.path },
-	{ name: "Lexus", Mark: LexusMark },
-	{ name: "Tesla", path: siTesla.path },
-	{ name: "Cadillac", path: siCadillac.path },
 	{ name: "Toyota", path: siToyota.path },
 	{ name: "Honda", path: siHonda.path },
 	{ name: "Ford", path: siFord.path },
 	{ name: "Chevrolet", path: siChevrolet.path },
-	{ name: "Jeep", path: siJeep.path },
-	{ name: "Ram", path: siRam.path },
-	{ name: "Volkswagen", path: siVolkswagen.path },
 	{ name: "Hyundai", path: siHyundai.path },
 	{ name: "Nissan", path: siNissan.path },
 	{ name: "Kia", path: siKia.path },
 	{ name: "Subaru", path: siSubaru.path },
+	{ name: "Jeep", path: siJeep.path },
+	{ name: "Ram", path: siRam.path },
+	{ name: "Volkswagen", path: siVolkswagen.path },
+	{ name: "Tesla", path: siTesla.path },
+	{ name: "Lexus", Mark: LexusMark },
+	{ name: "BMW", path: siBmw.path },
+	{ name: "Audi", path: siAudi.path },
+	{ name: "Mercedes-Benz", Mark: MercedesMark },
+	{ name: "Cadillac", path: siCadillac.path },
 ];
 
 function BrandTile({ brand }: { brand: Brand }) {

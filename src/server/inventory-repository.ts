@@ -8,7 +8,13 @@ import {
 	PAGE_SIZE,
 	sortVehicles,
 } from "#/lib/inventory-search";
-import { CATEGORIES, type Category, type Vehicle } from "#/types/vehicle";
+import {
+	CATEGORIES,
+	type Category,
+	isPublicCategory,
+	PUBLIC_CATEGORIES,
+	type Vehicle,
+} from "#/types/vehicle";
 
 /**
  * Data access seam. Today: in-memory seed. Next: Postgres (Drizzle) behind the same interface,
@@ -60,14 +66,19 @@ export interface InventoryBounds {
 	milesMax: number;
 }
 
-const listed = () => SEED_VEHICLES.filter(isListed);
+const publicVehicles = () =>
+	SEED_VEHICLES.filter((v) => isPublicCategory(v.category));
+const listed = () => publicVehicles().filter(isListed);
 const uniqSorted = (a: string[]) =>
 	[...new Set(a)].sort((x, y) => x.localeCompare(y));
 
 export const seedRepository: InventoryRepository = {
 	async list(search) {
+		if (search.category && !isPublicCategory(search.category)) {
+			return { items: [], total: 0, page: search.page ?? 1, pageCount: 0 };
+		}
 		const all = sortVehicles(
-			filterVehicles(SEED_VEHICLES, search),
+			filterVehicles(publicVehicles(), search),
 			search.sort,
 		);
 		const page = search.page ?? 1;
@@ -80,11 +91,11 @@ export const seedRepository: InventoryRepository = {
 		};
 	},
 	async bySlug(slug) {
-		return SEED_VEHICLES.find((v) => v.slug === slug) ?? null;
+		return publicVehicles().find((v) => v.slug === slug) ?? null;
 	},
 	async byStock(stock) {
 		return (
-			SEED_VEHICLES.find(
+			publicVehicles().find(
 				(v) => v.stock.toLowerCase() === stock.toLowerCase(),
 			) ?? null
 		);
@@ -116,7 +127,7 @@ export const seedRepository: InventoryRepository = {
 	},
 	async categoryStats() {
 		const all = listed();
-		return CATEGORIES.map((c) => {
+		return PUBLIC_CATEGORIES.map((c) => {
 			const list = all.filter((v) => inCategory(v, c));
 			const prices = list.map((v) => v.price).sort((a, b) => a - b);
 			const years = list.map((v) => v.year);
@@ -165,7 +176,8 @@ export const seedRepository: InventoryRepository = {
 		return listed().length;
 	},
 	async countMatching(search) {
-		return filterVehicles(SEED_VEHICLES, search).length;
+		if (search.category && !isPublicCategory(search.category)) return 0;
+		return filterVehicles(publicVehicles(), search).length;
 	},
 	async bounds() {
 		const all = listed();

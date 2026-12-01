@@ -53,7 +53,7 @@ const HERO_FEATURES = [
 ];
 
 const PRICE_STEPS = [
-	15000, 20000, 25000, 30000, 40000, 50000, 75000, 100000, 150000,
+	10000, 15000, 20000, 25000, 30000, 40000, 50000, 75000,
 ];
 
 function useFinePointer() {
@@ -158,8 +158,8 @@ export function Hero({ options }: { options: SearchOptions }) {
 							<span className="text-brand">Everett, WA</span>
 						</h1>
 						<p className="mt-5 mb-8 max-w-[46ch] text-base leading-relaxed sm:text-lg light:font-medium light:text-[#262626] dark:text-white dark:[text-shadow:0_1px_12px_rgb(0_0_0/0.8)]">
-							Specializing in quality used cars, including high-end luxury cars,
-							affordable cars, SUVs and trucks.
+							Discover quality pre-owned cars, SUVs and trucks at competitive
+							prices. Exceptional service. Exceptional value.
 						</p>
 						<div className="flex w-full max-w-[420px] flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-center lg:w-auto lg:max-w-none">
 							<Button

@@ -7,11 +7,11 @@ export const site = {
 	legalName: "Auto Royal LLC",
 	slogan: "Drive Royal. Drive with Confidence.",
 	tagline:
-		"Drive Royal. Drive with Confidence. Quality pre-owned classic cars, high-end luxury vehicles, premium and everyday cars, SUVs and trucks in Everett, WA.",
+		"Discover quality pre-owned cars, SUVs and trucks at competitive prices. Exceptional service. Exceptional value.",
 	url: "https://car-dealership-rho.vercel.app",
-	phone: null as string | null,
-	tel: null as string | null,
-	sms: null as string | null,
+	phone: "(425) 366-4623" as string | null,
+	tel: "+14253664623" as string | null,
+	sms: "+14253664623" as string | null,
 	email: "hello@dealership.example",
 	address: {
 		street: "318 SE Everett Mall Way, Suite 101",
@@ -25,7 +25,15 @@ export const site = {
 	docFeeMax: "[XXX]",
 	timeZone: "America/Los_Angeles",
 	/** 0 = Sunday. [open, close] in 24h local time, null = closed. */
-	hours: [null, [9, 19], [9, 19], [9, 19], [9, 19], [9, 19], [9, 18]] as const,
+	hours: [
+		null,
+		[10, 16],
+		[10, 16],
+		[10, 16],
+		[10, 16],
+		[10, 16],
+		[10, 16],
+	] as const,
 	social: {
 		facebook: "#",
 		instagram: "#",

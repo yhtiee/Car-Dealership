@@ -46,7 +46,7 @@ const SERVICES = [
 	{
 		Icon: Car,
 		title: "Quality used cars",
-		text: "Luxury, classic, premium and everyday cars, SUVs and trucks, hand-picked and ready to drive.",
+		text: "Reliable everyday cars, premium models, SUVs and trucks, hand-picked and ready to drive.",
 		to: "/inventory",
 	},
 	{
@@ -140,7 +140,7 @@ export function WhatWeDo() {
 const REASONS = [
 	{
 		title: "Hand-picked stock",
-		text: "We only list cars we'd be happy to drive ourselves, from everyday commuters to rare classics.",
+		text: "We only list cars we'd be happy to drive ourselves, from reliable daily commuters to family SUVs and trucks.",
 	},
 	{
 		title: "Prices you can see",
@@ -224,7 +224,7 @@ export function WhyAutoRoyal() {
 /* FAQ                                                                 */
 /* ------------------------------------------------------------------ */
 
-/** "Monday – Friday: 9 AM – 7 PM, Saturday: 9 AM – 6 PM, Sunday: Closed" from site.hours. */
+/** "Monday – Saturday: 10 AM – 4 PM, Sunday: Closed" from site.hours. */
 function hoursSummary(): string {
 	const groups: { from: number; to: number; label: string }[] = [];
 	for (const d of WEEK_ORDER) {

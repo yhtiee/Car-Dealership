@@ -60,10 +60,9 @@ export function CategoryIndex({ stats }: { stats: CategoryStat[] }) {
 						Vehicle <span className="text-brand">Categories</span>
 					</h2>
 					<p className="lead mx-auto mt-5 max-w-[62ch]">
-						We have a range of pre-owned vehicles, including the best used
-						luxury cars, best used classics, best used premium cars, best cheap
-						used cars, best used SUVs and best used trucks for you to choose
-						from.
+						We have a wide range of pre-owned vehicles, including affordable
+						everyday cars, premium models, reliable SUVs and dependable trucks
+						for you to choose from.
 					</p>
 				</Reveal>
 

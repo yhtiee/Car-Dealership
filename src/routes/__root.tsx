@@ -37,7 +37,7 @@ export const Route = createRootRoute({
 	},
 	head: () => {
 		const base = seo({
-			title: `Used Luxury, Classic & Everyday Cars in Everett, WA | ${site.name}`,
+			title: `Used Cars, SUVs & Trucks in Everett, WA | ${site.name}`,
 			description: site.tagline,
 		});
 		return {

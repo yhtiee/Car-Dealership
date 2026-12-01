@@ -16,19 +16,19 @@ export const Route = createFileRoute("/about")({
 	head: () =>
 		seo({
 			title: "About Us | Used Car Dealer in Everett, WA",
-			description: `${site.name} in Everett, WA specializes in quality pre-owned classic cars, high-end luxury, premium and everyday vehicles, SUVs and trucks. ${site.slogan}`,
+			description: `${site.name} in Everett, WA offers quality pre-owned cars, SUVs and trucks at competitive prices. ${site.slogan}`,
 			path: "/about",
 		}),
 	component: AboutPage,
 });
 
 const INSIDE: { photo: PhotoKey; caption: string }[] = [
-	{ photo: "mustang67", caption: "Every car gets a proper once-over" },
+	{ photo: "camry", caption: "Every car gets a proper once-over" },
 	{ photo: "gauge", caption: "Gauges, lights, every switch" },
 	{ photo: "ramInterior", caption: "Detailed before it's photographed" },
-	{ photo: "sl190", caption: "Classics, driven not just displayed" },
-	{ photo: "g911", caption: "Air-cooled and well looked after" },
-	{ photo: "belair", caption: "Restorations we stand behind" },
+	{ photo: "rav4", caption: "Family SUVs inspected and ready" },
+	{ photo: "f150", caption: "Dependable trucks built to work" },
+	{ photo: "corolla", caption: "Clean everyday commuters we stand behind" },
 ];
 
 const NUMBERS = [
@@ -69,17 +69,16 @@ function AboutPage() {
 							<span className="text-brand">we'd drive ourselves.</span>
 						</h1>
 						<p className="lead max-w-[38ch] lg:pb-2">
-							{site.slogan} {site.name} specializes in quality pre-owned
-							classic, high-end luxury, premium and everyday cars, SUVs and
-							trucks in Everett, WA.
+							{site.slogan} {site.name} offers quality pre-owned cars, SUVs and
+							trucks at competitive prices in Everett, WA.
 						</p>
 					</div>
 				</div>
 			</section>
 			<Reveal className="container-page">
 				<VehiclePhoto
-					photo="classics911"
-					alt="A row of classic Porsche 911s parked together"
+					photo="rav4"
+					alt="Quality pre-owned SUV ready for the road"
 					className="rounded-[28px]"
 					sizes="(min-width: 1360px) 1280px, 100vw"
 					priority
@@ -115,9 +114,9 @@ function AboutPage() {
 						</footer>
 					</blockquote>
 					<p className="mt-8 max-w-[56ch] text-lg leading-relaxed text-text-2">
-						[Placeholder story, to be written with the owner.] From a weekend
-						classic to a daily SUV, we post the real price, include the history
-						report and give you the time you need to decide.
+						[Placeholder story, to be written with the owner.] From a reliable
+						daily commuter to a family SUV or truck, we post the real price,
+						include the history report and give you the time you need to decide.
 					</p>
 				</Reveal>
 			</section>

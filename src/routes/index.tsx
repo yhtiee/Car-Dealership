@@ -23,11 +23,11 @@ export const Route = createFileRoute("/")({
 		const s = seo({
 			title: "Trusted Auto Dealer in Everett, WA",
 			description:
-				"Trusted auto dealer in Everett, WA, specializing in quality used cars, including high-end luxury cars, affordable cars, SUVs and trucks.",
+				"Discover quality pre-owned cars, SUVs and trucks at competitive prices. Exceptional service. Exceptional value.",
 			path: "/",
 			image: `${site.url}/og/home.jpg`,
 			imageAlt:
-				"Auto Royal: Trusted Auto Dealer in Everett, WA. Black Mercedes-Benz CLS in a dark studio.",
+				"Auto Royal: Trusted Auto Dealer in Everett, WA. Quality pre-owned cars, SUVs and trucks.",
 		});
 		return {
 			...s,
@@ -81,9 +81,9 @@ function Home() {
 							Best Quality <span className="text-brand">Used Car Deals</span>
 						</h2>
 						<p className="lead mx-auto mt-5 max-w-[58ch]">
-							Drive your dream car for less with the best used car deals, cheap
-							used car deals, luxury used car deals, SUV used car deals and used
-							trucks curated just for you.
+							Drive your next car for less with the best used car deals,
+							affordable used car deals, SUV used car deals and used trucks
+							curated just for you.
 						</p>
 					</div>
 				</Reveal>

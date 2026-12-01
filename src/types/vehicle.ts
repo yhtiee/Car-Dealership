@@ -87,9 +87,17 @@ export const CATEGORY_META: Record<
 		blurb: "Civic, Corolla, Camry",
 		photo: "corolla",
 	},
-	suv: { label: "SUVs", blurb: "RAV4, Q8, Expedition", photo: "rav4" },
+	suv: { label: "SUVs", blurb: "RAV4, CR-V, Expedition", photo: "rav4" },
 	truck: { label: "Trucks", blurb: "F-150, Tacoma, Ram", photo: "raptor" },
 };
 export const CATEGORIES = Object.keys(CATEGORY_META) as Category[];
+
+/** Categories retained in the backend/schema but hidden from the public website until stocked. */
+export const HIDDEN_CATEGORIES: readonly Category[] = ["luxury", "classic"];
+export const PUBLIC_CATEGORIES: Category[] = CATEGORIES.filter(
+	(c) => !HIDDEN_CATEGORIES.includes(c),
+);
+export const isPublicCategory = (c: Category): boolean =>
+	!HIDDEN_CATEGORIES.includes(c);
 
 export const bodyLabel = (b: BodyStyle) => (b === "Pickup" ? "Truck" : b);

@@ -25,8 +25,8 @@ import {
 } from "#/server/inventory.functions";
 import {
 	bodyLabel,
-	CATEGORIES,
 	CATEGORY_META,
+	PUBLIC_CATEGORIES,
 	type Vehicle,
 } from "#/types/vehicle";
 
@@ -40,7 +40,7 @@ export const Route = createFileRoute("/inventory")({
 		const label = c ? `Used ${CATEGORY_META[c].label}` : "Used Car Inventory";
 		return seo({
 			title: `${label} in Everett, WA`,
-			description: `Browse ${c ? CATEGORY_META[c].label.toLowerCase() : "used luxury, classic, premium, economy, SUV and truck"} inventory in Everett, WA. Posted prices and a history report on every vehicle.`,
+			description: `Browse ${c ? CATEGORY_META[c].label.toLowerCase() : "used cars, SUVs and trucks"} inventory in Everett, WA. Posted prices and a history report on every vehicle.`,
 			path: c ? `/inventory?category=${c}` : "/inventory",
 		});
 	},
@@ -199,7 +199,7 @@ function InventoryPage() {
 						aria-label="Categories"
 						className="no-scrollbar -ml-1 flex min-w-0 flex-1 gap-1 overflow-x-auto py-2 pl-1"
 					>
-						{[undefined, ...CATEGORIES].map((c) => {
+						{[undefined, ...PUBLIC_CATEGORIES].map((c) => {
 							const current = search.category === c;
 							return (
 								<Link
