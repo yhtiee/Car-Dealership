@@ -1,0 +1,261 @@
+import type { PhotoKey } from "#/lib/images";
+import type {
+	BodyStyle,
+	Category,
+	Drivetrain,
+	FuelType,
+	Gearbox,
+	TitleStatus,
+	Vehicle,
+	VehicleStatus,
+} from "#/types/vehicle";
+
+export type MediaKind = "photo" | "video";
+
+export interface AdminMediaItem {
+	id: string;
+	kind: MediaKind;
+	/** Seed photo key when originating from Unsplash placeholder inventory. */
+	photoKey?: PhotoKey;
+	/** IndexedDB blob key when uploaded locally by the user. */
+	blobId?: string;
+	/** Direct image/video URL, object URL, or YouTube/Vimeo embed link. */
+	url?: string;
+	/** Optional video link (YouTube/Vimeo) when kind === "video" and not uploaded as a file. */
+	externalVideoUrl?: string;
+	name: string;
+	mimeType?: string;
+	sizeBytes?: number;
+	width?: number;
+	height?: number;
+	addedAt: string;
+}
+
+export interface PriceHistoryEntry {
+	id: string;
+	date: string;
+	previousPrice: number | null;
+	newPrice: number;
+	changedBy: string;
+	note?: string;
+}
+
+export interface AdminVehicle extends Vehicle {
+	/** Custom cover image URL (used on storefront & admin when first photo is uploaded). */
+	coverImageUrl?: string;
+	/** Rich/formatted text description shown on the vehicle page. */
+	description: string;
+	/** Disclosure tags + optional custom disclosure statement. */
+	disclosures: string[];
+	customDisclosure: string;
+	/** Ordered photos & videos. First photo is the cover image. */
+	media: AdminMediaItem[];
+	/** Optional prior price for "Was $X" display. */
+	previousPrice: number | null;
+	callForPrice: boolean;
+	showPaymentEstimate: boolean;
+	priceHistory: PriceHistoryEntry[];
+	/** False = Draft (not visible on public storefront). */
+	published: boolean;
+	/** True = Archived (removed from active and sold working lists). */
+	archived: boolean;
+	soldAt: string | null;
+	soldPrice: number | null;
+	/** Internal-only dealer fields (never shown publicly). */
+	acquisitionCost: number | null;
+	acquisitionSource: string;
+	internalNotes: string;
+	/** True when VIN check-digit validation was intentionally overridden (pre-1981 classics). */
+	classicVinOverride?: boolean;
+	/** Field names last auto-filled by the VIN decoder (cleared once manually edited). */
+	decodedFields?: string[];
+	updatedAt: string;
+}
+
+export interface AdminSession {
+	email: string;
+	name: string;
+	role: "Owner";
+	authenticatedAt: string;
+	lastActivityAt: string;
+	trustedDevice: boolean;
+	sessionTimeoutMinutes: number;
+}
+
+export type AuditAction =
+	| "login"
+	| "logout"
+	| "profile_updated"
+	| "password_changed"
+	| "mfa_updated"
+	| "vehicle_created"
+	| "vehicle_updated"
+	| "price_changed"
+	| "status_changed"
+	| "featured_changed"
+	| "vehicle_archived"
+	| "vehicle_restored"
+	| "vehicle_deleted"
+	| "inventory_exported"
+	| "backup_created"
+	| "backup_restored";
+
+export interface AuditLogEntry {
+	id: string;
+	timestamp: string;
+	actor: string;
+	action: AuditAction;
+	vehicleId?: number;
+	vehicleTitle?: string;
+	summary: string;
+}
+
+export interface BackupRecord {
+	id: string;
+	timestamp: string;
+	type: "csv_export" | "json_backup" | "json_restore";
+	scope: string;
+	recordCount: number;
+	actor: string;
+	filename: string;
+}
+
+export interface DecodedVehicleSpecs {
+	vin: string;
+	year?: number;
+	make?: string;
+	model?: string;
+	trim?: string;
+	body?: BodyStyle;
+	category?: Category;
+	drivetrain?: Drivetrain;
+	transmission?: string;
+	gearbox?: Gearbox;
+	fuel?: FuelType;
+	engine?: string;
+	economy?: string;
+	provider: string;
+	matchedSample: boolean;
+}
+
+export interface VehicleDraftInput {
+	vin: string;
+	classicVinOverride?: boolean;
+	stock: string;
+	year: number;
+	make: string;
+	model: string;
+	trim: string;
+	price: number;
+	previousPrice: number | null;
+	callForPrice: boolean;
+	showPaymentEstimate: boolean;
+	mileage: number;
+	body: BodyStyle;
+	category: Category;
+	drivetrain: Drivetrain;
+	transmission: string;
+	gearbox: Gearbox;
+	fuel: FuelType;
+	engine: string;
+	economy: string;
+	exteriorColor: string;
+	interiorColor: string;
+	titleStatus: TitleStatus;
+	status: VehicleStatus;
+	featuredOrder: number | null;
+	published: boolean;
+	highlights: string[];
+	description: string;
+	disclosures: string[];
+	customDisclosure: string;
+	features: Record<string, string[]>;
+	media: AdminMediaItem[];
+	acquisitionCost: number | null;
+	acquisitionSource: string;
+	internalNotes: string;
+	decodedFields?: string[];
+}
+
+export const DISCLOSURE_PRESETS = [
+	"As-Is — No Dealer Warranty",
+	"Rebuilt / Salvage History",
+	"Prior Accident Reported",
+	"Mileage Not Actual (TMU)",
+	"Out-of-State Title",
+	"Manufacturer Buyback",
+] as const;
+
+export const FEATURE_GROUPS: Record<string, string[]> = {
+	Safety: [
+		"Backup camera",
+		"Blind-spot monitoring",
+		"Adaptive cruise control",
+		"Lane keeping assist",
+		"Automatic emergency braking",
+		"Parking sensors",
+	],
+	Interior: [
+		"Heated front seats",
+		"Leather upholstery",
+		"Power driver seat",
+		"Dual-zone climate control",
+		"Sunroof / Moonroof",
+		"Keyless entry & push start",
+	],
+	Technology: [
+		"Apple CarPlay & Android Auto",
+		"Bluetooth audio",
+		"Navigation system",
+		"Premium sound system",
+		"Wireless charging",
+		"Remote start",
+	],
+	Exterior: [
+		"LED headlights",
+		"Alloy wheels",
+		"Power liftgate",
+		"Tow package",
+		"Roof rails",
+		"Tinted glass",
+	],
+};
+
+export const STATUS_OPTIONS: {
+	value: VehicleStatus;
+	label: string;
+	shortLabel: string;
+	publicRule: string;
+}[] = [
+	{
+		value: "available",
+		label: "Available",
+		shortLabel: "Available",
+		publicRule: "Visible on storefront and eligible for homepage featuring.",
+	},
+	{
+		value: "coming_soon",
+		label: "Coming Soon",
+		shortLabel: "Coming Soon",
+		publicRule: "Visible with a 'Coming soon' badge while in reconditioning.",
+	},
+	{
+		value: "reserved",
+		label: "Reserved",
+		shortLabel: "Reserved",
+		publicRule: "Visible with a 'Reserved' badge while held by deposit.",
+	},
+	{
+		value: "pending",
+		label: "Pending",
+		shortLabel: "Pending",
+		publicRule: "Visible with a 'Sale pending' badge during paperwork/funding.",
+	},
+	{
+		value: "sold",
+		label: "Sold",
+		shortLabel: "Sold",
+		publicRule:
+			"Removed from active inventory and homepage lineup immediately.",
+	},
+];

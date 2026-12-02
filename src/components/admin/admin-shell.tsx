@@ -1,0 +1,386 @@
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { cn } from "cn";
+import {
+	BarChart3,
+	Car,
+	DatabaseBackup,
+	ExternalLink,
+	LogOut,
+	Menu,
+	Moon,
+	Plus,
+	Settings,
+	ShieldAlert,
+	ShieldCheck,
+	Star,
+	Sun,
+} from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "#/components/ui/button";
+import { Separator } from "#/components/ui/separator";
+import {
+	Sheet,
+	SheetContent,
+	SheetHeader,
+	SheetTitle,
+	SheetTrigger,
+} from "#/components/ui/sheet";
+import {
+	ADMIN_PROFILE_SYNC_EVENT,
+	clearAdminSession,
+	getOwnerProfile,
+} from "#/lib/admin/auth";
+import { useAdminInventory } from "#/lib/admin/store";
+import { useTheme } from "#/lib/theme";
+import type { AdminSession } from "#/types/admin";
+
+const NAV_ITEMS = [
+	{
+		to: "/admin/inventory" as const,
+		label: "Inventory",
+		shortLabel: "Inventory",
+		icon: Car,
+	},
+	{
+		to: "/admin/analytics" as const,
+		label: "Analytics",
+		shortLabel: "Analytics",
+		icon: BarChart3,
+	},
+	{
+		to: "/admin/featured" as const,
+		label: "Featured",
+		shortLabel: "Featured",
+		icon: Star,
+	},
+	{
+		to: "/admin/backup" as const,
+		label: "Export & Backup",
+		shortLabel: "Backup",
+		icon: DatabaseBackup,
+	},
+	{
+		to: "/admin/settings" as const,
+		label: "Settings",
+		shortLabel: "Settings",
+		icon: Settings,
+	},
+];
+
+function pageTitleFor(pathname: string): string {
+	if (pathname.startsWith("/admin/inventory/new")) return "Add Vehicle";
+	if (pathname.startsWith("/admin/inventory/")) return "Edit Vehicle";
+	if (pathname.startsWith("/admin/inventory")) return "Inventory";
+	if (pathname.startsWith("/admin/analytics")) return "Analytics";
+	if (pathname.startsWith("/admin/featured")) return "Homepage Featured";
+	if (pathname.startsWith("/admin/backup")) return "Export & Backup";
+	if (pathname.startsWith("/admin/settings")) return "Settings";
+	return "Admin";
+}
+
+export function AdminShell({
+	session,
+	children,
+}: {
+	session: AdminSession;
+	children: ReactNode;
+}) {
+	const location = useLocation();
+	const navigate = useNavigate();
+	const { theme, toggle } = useTheme();
+	const { vehicles, logEvent } = useAdminInventory();
+	const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+	const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
+
+	useEffect(() => {
+		const sync = () => setTwoFactorEnabled(getOwnerProfile().twoFactorEnabled);
+		sync();
+		window.addEventListener(ADMIN_PROFILE_SYNC_EVENT, sync);
+		return () => window.removeEventListener(ADMIN_PROFILE_SYNC_EVENT, sync);
+	}, []);
+
+	const activeCount = vehicles.filter(
+		(v) => !v.archived && v.published && v.status !== "sold",
+	).length;
+	const featuredCount = vehicles.filter(
+		(v) =>
+			!v.archived &&
+			v.published &&
+			v.status !== "sold" &&
+			v.featuredOrder !== null,
+	).length;
+
+	const isActive = (to: string) => {
+		if (to === "/admin/inventory") {
+			return location.pathname.startsWith("/admin/inventory");
+		}
+		return location.pathname.startsWith(to);
+	};
+
+	const handleSignOut = () => {
+		logEvent("logout", `Signed out (${session.email})`);
+		clearAdminSession();
+		toast.success("Signed out");
+		navigate({ to: "/admin/login" });
+	};
+
+	const sidebarContent = (
+		<div className="flex h-full flex-col font-sans">
+			{/* Brand header matching homepage */}
+			<div className="flex h-15 items-center justify-between gap-2 px-4">
+				<Link
+					to="/admin/inventory"
+					onClick={() => setMobileMenuOpen(false)}
+					className="flex min-w-0 items-center gap-2"
+				>
+					<img
+						src="/brand/logo-on-dark.png"
+						alt="Auto Royal"
+						className="h-6 w-auto light:hidden"
+					/>
+					<img
+						src="/brand/logo-on-light.png"
+						alt="Auto Royal"
+						className="hidden h-6 w-auto light:block"
+					/>
+				</Link>
+				<span className="rounded-md border px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+					Admin
+				</span>
+			</div>
+
+			<Separator />
+
+			{/* Primary action */}
+			<div className="p-3">
+				<Button
+					asChild
+					size="admin"
+					className="w-full justify-start"
+					onClick={() => setMobileMenuOpen(false)}
+				>
+					<Link to="/admin/inventory/new">
+						<Plus className="size-4" />
+						Add vehicle
+					</Link>
+				</Button>
+			</div>
+
+			{/* Navigation */}
+			<nav
+				className="flex-1 space-y-1 px-2.5 py-1"
+				aria-label="Admin navigation"
+			>
+				{NAV_ITEMS.map((item) => {
+					const Icon = item.icon;
+					const active = isActive(item.to);
+					const count =
+						item.to === "/admin/inventory"
+							? activeCount
+							: item.to === "/admin/featured"
+								? featuredCount
+								: null;
+
+					return (
+						<Link
+							key={item.to}
+							to={item.to}
+							onClick={() => setMobileMenuOpen(false)}
+							className={cn(
+								"flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+								active
+									? "bg-muted text-foreground"
+									: "text-text-2 hover:bg-muted/60 hover:text-foreground",
+							)}
+						>
+							<Icon
+								className={cn("size-4 shrink-0", active && "text-brand")}
+								aria-hidden
+							/>
+							<span className="flex-1 truncate">{item.label}</span>
+							{count !== null && (
+								<span className="text-xs font-medium tabular-nums text-muted-foreground">
+									{count}
+								</span>
+							)}
+						</Link>
+					);
+				})}
+			</nav>
+
+			{/* Footer utilities */}
+			<div className="space-y-1 border-t p-2.5">
+				<Link
+					to="/"
+					onClick={() => setMobileMenuOpen(false)}
+					className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-text-2 transition-colors hover:bg-muted/60 hover:text-foreground"
+				>
+					<span>View homepage</span>
+					<ExternalLink className="size-3.5" aria-hidden />
+				</Link>
+				<button
+					type="button"
+					onClick={toggle}
+					className="flex w-full items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-text-2 transition-colors hover:bg-muted/60 hover:text-foreground"
+				>
+					<span>{theme === "dark" ? "Light theme" : "Dark theme"}</span>
+					{theme === "dark" ? (
+						<Sun className="size-4" aria-hidden />
+					) : (
+						<Moon className="size-4" aria-hidden />
+					)}
+				</button>
+
+				<Separator className="my-1.5" />
+
+				<Link
+					to="/admin/settings"
+					onClick={() => setMobileMenuOpen(false)}
+					className="block rounded-md px-3 py-2 transition-colors hover:bg-muted/60"
+				>
+					<div className="flex items-center justify-between gap-2">
+						<span className="truncate text-sm font-medium text-foreground">
+							{session.name}
+						</span>
+						{twoFactorEnabled ? (
+							<span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-success">
+								<ShieldCheck className="size-3.5" aria-hidden />
+								2FA
+							</span>
+						) : (
+							<span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-warning">
+								<ShieldAlert className="size-3.5" aria-hidden />
+								2FA Off
+							</span>
+						)}
+					</div>
+					<p className="mt-0.5 truncate text-xs text-muted-foreground">
+						{session.email}
+					</p>
+				</Link>
+
+				<button
+					type="button"
+					onClick={handleSignOut}
+					className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-destructive"
+				>
+					<LogOut className="size-4" aria-hidden />
+					<span>Sign out</span>
+				</button>
+			</div>
+		</div>
+	);
+
+	const showHeaderAddBtn = !location.pathname.startsWith(
+		"/admin/inventory/new",
+	);
+
+	return (
+		<div className="flex min-h-svh bg-background font-sans text-foreground">
+			{/* Desktop sidebar */}
+			<aside className="sticky top-0 hidden h-svh w-60 shrink-0 border-r bg-card lg:block">
+				{sidebarContent}
+			</aside>
+
+			{/* Main workspace column */}
+			<div className="flex min-w-0 flex-1 flex-col">
+				{/* Sticky top header */}
+				<header className="sticky top-0 z-30 flex h-15 items-center justify-between gap-3 border-b bg-background/90 px-4 backdrop-blur-sm lg:px-6">
+					<div className="flex min-w-0 items-center gap-2.5">
+						<Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+							<SheetTrigger asChild>
+								<Button
+									type="button"
+									variant="ghost"
+									size="admin-icon"
+									className="lg:hidden"
+									aria-label="Open menu"
+								>
+									<Menu className="size-5" />
+								</Button>
+							</SheetTrigger>
+							<SheetContent side="left" className="w-64 p-0">
+								<SheetHeader className="sr-only">
+									<SheetTitle>Admin Navigation</SheetTitle>
+								</SheetHeader>
+								{sidebarContent}
+							</SheetContent>
+						</Sheet>
+						<h1 className="truncate text-lg font-semibold tracking-[-0.02em]">
+							{pageTitleFor(location.pathname)}
+						</h1>
+					</div>
+
+					<div className="flex items-center gap-2">
+						<Button
+							type="button"
+							variant="ghost"
+							size="admin-icon"
+							onClick={toggle}
+							className="lg:hidden"
+							aria-label="Toggle theme"
+						>
+							{theme === "dark" ? (
+								<Sun className="size-4" />
+							) : (
+								<Moon className="size-4" />
+							)}
+						</Button>
+						{showHeaderAddBtn && (
+							<Button asChild size="admin-sm" className="lg:hidden">
+								<Link to="/admin/inventory/new">
+									<Plus className="size-4" />
+									Add
+								</Link>
+							</Button>
+						)}
+						<Button
+							asChild
+							variant="outline"
+							size="admin-sm"
+							className="hidden lg:inline-flex"
+						>
+							<Link to="/">
+								Homepage
+								<ExternalLink className="size-3.5" />
+							</Link>
+						</Button>
+					</div>
+				</header>
+
+				{/* Page content */}
+				<main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-5 pb-24 lg:px-6 lg:py-6 lg:pb-10">
+					{children}
+				</main>
+			</div>
+
+			{/* Mobile bottom nav (thumb-reachable) */}
+			<nav
+				aria-label="Mobile admin navigation"
+				className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 backdrop-blur-md lg:hidden"
+				style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+			>
+				<div className="grid grid-cols-5">
+					{NAV_ITEMS.map((item) => {
+						const Icon = item.icon;
+						const active = isActive(item.to);
+						return (
+							<Link
+								key={item.to}
+								to={item.to}
+								className={cn(
+									"flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors",
+									active ? "text-brand" : "text-muted-foreground",
+								)}
+							>
+								<Icon className="size-[18px]" aria-hidden />
+								<span>{item.shortLabel}</span>
+							</Link>
+						);
+					})}
+				</div>
+			</nav>
+		</div>
+	);
+}

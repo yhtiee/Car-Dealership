@@ -18,19 +18,31 @@ import { Button } from "#/components/ui/button";
 import { Toaster } from "#/components/ui/sonner";
 import { seo } from "#/lib/seo";
 import { site } from "#/lib/site";
-import { getTheme, ThemeProvider, useThemeState } from "#/lib/theme";
+import {
+	getTheme,
+	THEME_INIT_SCRIPT,
+	ThemeProvider,
+	useThemeState,
+} from "#/lib/theme";
 import appCss from "../styles.css?url";
 
 declare module "@tanstack/react-router" {
 	interface StaticDataRouteOption {
 		/** The route renders its own mobile action bar (e.g. vehicle page → "Availability"). */
 		customMobileBar?: boolean;
+		/** Admin routes render their own isolated shell (no public header/footer/mobile bar). */
+		isAdmin?: boolean;
 	}
 }
 
 export const Route = createRootRoute({
 	beforeLoad: ({ location }) => {
-		if (site.features.homeDemoOnly && location.pathname !== "/") {
+		const isAdminPath = location.pathname.startsWith("/admin");
+		if (
+			site.features.homeDemoOnly &&
+			location.pathname !== "/" &&
+			!isAdminPath
+		) {
 			throw redirect({ to: "/" });
 		}
 		return { theme: getTheme() };
@@ -74,9 +86,12 @@ function RootDocument({ children }: { children: ReactNode }) {
 	const theme = useThemeState(initialTheme);
 	const matches = useMatches();
 	const customBar = matches.some((m) => m.staticData?.customMobileBar);
+	const isAdmin = matches.some(
+		(m) => m.staticData?.isAdmin || m.pathname.startsWith("/admin"),
+	);
 
 	useEffect(() => {
-		if (!site.features.homeDemoOnly) return;
+		if (!site.features.homeDemoOnly || isAdmin) return;
 		const isBlockedAnchor = (target: EventTarget | null) => {
 			if (!(target instanceof Element)) return false;
 			const anchor = target.closest("a[href]");
@@ -86,6 +101,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 			if (rawHref.startsWith("#")) return false;
 			try {
 				const url = new URL(anchor.href, window.location.origin);
+				if (url.pathname.startsWith("/admin")) return false;
 				return url.origin === window.location.origin && url.pathname !== "/";
 			} catch {
 				return false;
@@ -109,32 +125,47 @@ function RootDocument({ children }: { children: ReactNode }) {
 			document.removeEventListener("auxclick", blockMouse, true);
 			document.removeEventListener("keydown", blockKey, true);
 		};
-	}, []);
+	}, [isAdmin]);
 
 	return (
 		<html
 			lang="en"
 			data-theme={theme.theme}
-			data-demo-home={site.features.homeDemoOnly ? "true" : undefined}
+			data-demo-home={
+				site.features.homeDemoOnly && !isAdmin ? "true" : undefined
+			}
 			suppressHydrationWarning
 		>
 			<head>
 				<HeadContent />
+				<script
+					// biome-ignore lint/security/noDangerouslySetInnerHtml: Static pre-paint device theme detector (no user input)
+					dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+				/>
 			</head>
 			<body>
 				<ThemeProvider value={theme}>
 					<MotionConfig reducedMotion="user">
-						<a
-							href="#main"
-							className="absolute -top-16 left-4 z-[100] rounded-[var(--radius)] bg-primary px-4 py-2.5 text-primary-foreground focus:top-3"
-						>
-							Skip to content
-						</a>
-						<SiteHeader />
-						<main id="main">{children}</main>
-						<SiteFooter />
-						{!customBar && <MobileActionBar />}
-						<Toaster />
+						{isAdmin ? (
+							<>
+								{children}
+								<Toaster />
+							</>
+						) : (
+							<>
+								<a
+									href="#main"
+									className="absolute -top-16 left-4 z-[100] rounded-[var(--radius)] bg-primary px-4 py-2.5 text-primary-foreground focus:top-3"
+								>
+									Skip to content
+								</a>
+								<SiteHeader />
+								<main id="main">{children}</main>
+								<SiteFooter />
+								{!customBar && <MobileActionBar />}
+								<Toaster />
+							</>
+						)}
 					</MotionConfig>
 				</ThemeProvider>
 				{import.meta.env.DEV && (

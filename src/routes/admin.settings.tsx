@@ -1,0 +1,638 @@
+import { createFileRoute } from "@tanstack/react-router";
+import {
+	CheckCircle2,
+	Copy,
+	Eye,
+	EyeOff,
+	KeyRound,
+	Mail,
+	RefreshCw,
+	ShieldAlert,
+	ShieldCheck,
+	User,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { SettingsSkeleton } from "#/components/admin/admin-skeletons";
+import { StepUpMfaDialog } from "#/components/admin/step-up-mfa-dialog";
+import { Badge } from "#/components/ui/badge";
+import { Button } from "#/components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "#/components/ui/card";
+import { Input } from "#/components/ui/input";
+import { Label } from "#/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "#/components/ui/select";
+import { Switch } from "#/components/ui/switch";
+import {
+	ADMIN_PROFILE_SYNC_EVENT,
+	type AdminOwnerProfile,
+	changeOwnerPassword,
+	getOwnerProfile,
+	MIN_PASSWORD_LENGTH,
+	regenerateBackupCodes,
+	updateOwnerProfile,
+} from "#/lib/admin/auth";
+import { useAdminInventory } from "#/lib/admin/store";
+
+export const Route = createFileRoute("/admin/settings")({
+	staticData: { isAdmin: true },
+	head: () => ({
+		meta: [
+			{ title: "Settings — Auto Royal Admin" },
+			{ name: "robots", content: "noindex, nofollow" },
+		],
+	}),
+	component: AdminSettingsPage,
+});
+
+function AdminSettingsPage() {
+	const { hydrated, logEvent } = useAdminInventory();
+
+	const [profile, setProfile] = useState<AdminOwnerProfile>(() =>
+		getOwnerProfile(),
+	);
+
+	// Profile form state
+	const [name, setName] = useState(profile.name);
+	const [email, setEmail] = useState(profile.email);
+	const [twoFactorEmail, setTwoFactorEmail] = useState(profile.twoFactorEmail);
+	const [timeoutMinutes, setTimeoutMinutes] = useState(
+		String(profile.sessionTimeoutMinutes),
+	);
+
+	// Password form state
+	const [currentPw, setCurrentPw] = useState("");
+	const [newPw, setNewPw] = useState("");
+	const [confirmPw, setConfirmPw] = useState("");
+	const [showCurrentPw, setShowCurrentPw] = useState(false);
+	const [showNewPw, setShowNewPw] = useState(false);
+	const [pwError, setPwError] = useState<string | null>(null);
+
+	// 2FA UI state
+	const [showBackupCodes, setShowBackupCodes] = useState(false);
+	const [mfaAction, setMfaAction] = useState<
+		null | "enable" | "disable" | "regenerate"
+	>(null);
+
+	useEffect(() => {
+		const sync = () => {
+			const fresh = getOwnerProfile();
+			setProfile(fresh);
+			setName(fresh.name);
+			setEmail(fresh.email);
+			setTwoFactorEmail(fresh.twoFactorEmail);
+			setTimeoutMinutes(String(fresh.sessionTimeoutMinutes));
+		};
+		sync();
+		window.addEventListener(ADMIN_PROFILE_SYNC_EVENT, sync);
+		return () => window.removeEventListener(ADMIN_PROFILE_SYNC_EVENT, sync);
+	}, []);
+
+	const profileDirty =
+		name.trim() !== profile.name ||
+		email.trim().toLowerCase() !== profile.email;
+
+	const twoFactorSettingsDirty =
+		twoFactorEmail.trim().toLowerCase() !== profile.twoFactorEmail ||
+		Number(timeoutMinutes) !== profile.sessionTimeoutMinutes;
+
+	const handleSaveProfile = (e: React.FormEvent) => {
+		e.preventDefault();
+		const cleanName = name.trim();
+		const cleanEmail = email.trim().toLowerCase();
+		if (!cleanName) {
+			toast.error("Enter the owner name");
+			return;
+		}
+		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+			toast.error("Enter a valid email address");
+			return;
+		}
+		const updated = updateOwnerProfile({
+			name: cleanName,
+			email: cleanEmail,
+		});
+		setProfile(updated);
+		logEvent(
+			"profile_updated",
+			`Updated owner profile (${updated.name}, ${updated.email})`,
+		);
+		toast.success("Owner details updated");
+	};
+
+	const handleChangePassword = (e: React.FormEvent) => {
+		e.preventDefault();
+		setPwError(null);
+		if (newPw !== confirmPw) {
+			setPwError("New password and confirmation do not match.");
+			return;
+		}
+		const res = changeOwnerPassword(currentPw, newPw);
+		if (!res.ok) {
+			setPwError(res.error);
+			return;
+		}
+		setProfile(res.profile);
+		setCurrentPw("");
+		setNewPw("");
+		setConfirmPw("");
+		logEvent("password_changed", "Updated admin account password");
+		toast.success("Password updated. Use your new password on next sign-in.");
+	};
+
+	const handleSaveSecurityPrefs = (e: React.FormEvent) => {
+		e.preventDefault();
+		const cleanMfaEmail = twoFactorEmail.trim().toLowerCase();
+		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanMfaEmail)) {
+			toast.error("Enter a valid 2FA delivery email");
+			return;
+		}
+		const updated = updateOwnerProfile({
+			twoFactorEmail: cleanMfaEmail,
+			sessionTimeoutMinutes: Number(timeoutMinutes) || 30,
+		});
+		setProfile(updated);
+		logEvent(
+			"mfa_updated",
+			`Updated 2FA delivery email (${updated.twoFactorEmail}) & ${updated.sessionTimeoutMinutes}m timeout`,
+		);
+		toast.success("Security settings saved");
+	};
+
+	const handleCopyBackupCodes = () => {
+		const text = profile.backupCodes.join("\n");
+		navigator.clipboard?.writeText(text).then(
+			() => toast.success("Backup codes copied to clipboard"),
+			() => toast.info("Copy failed — select codes manually"),
+		);
+	};
+
+	const hasMinLen = newPw.length >= MIN_PASSWORD_LENGTH;
+	const hasLetterAndNum = /[A-Za-z]/.test(newPw) && /\d/.test(newPw);
+
+	if (!hydrated) {
+		return <SettingsSkeleton />;
+	}
+
+	return (
+		<div className="space-y-6">
+			{/* Top row: Owner Details + Password side by side matching Backup / Analytics grid */}
+			<div className="grid gap-5 lg:grid-cols-2">
+				{/* 1. Owner Profile */}
+				<Card className="flex flex-col gap-0 py-0 shadow-none">
+					<CardHeader className="flex-row flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
+						<div>
+							<CardTitle className="flex items-center gap-2 text-base">
+								<User className="size-4 text-brand" />
+								Owner details
+							</CardTitle>
+							<CardDescription className="mt-1 text-sm">
+								Displayed in the admin sidebar, audit logs, and export records.
+							</CardDescription>
+						</div>
+						<Badge variant="secondary" className="rounded-md text-xs">
+							Role: Owner
+						</Badge>
+					</CardHeader>
+					<CardContent className="flex flex-1 flex-col p-5">
+						<form
+							onSubmit={handleSaveProfile}
+							className="flex flex-1 flex-col justify-between gap-4"
+						>
+							<div className="space-y-4">
+								<div className="space-y-1.5">
+									<Label htmlFor="owner-name" className="text-sm">
+										Full name
+									</Label>
+									<Input
+										id="owner-name"
+										value={name}
+										onChange={(e) => setName(e.target.value)}
+										placeholder="e.g. Jordan Rivera"
+									/>
+								</div>
+								<div className="space-y-1.5">
+									<Label htmlFor="owner-email" className="text-sm">
+										Email address
+									</Label>
+									<Input
+										id="owner-email"
+										type="email"
+										value={email}
+										onChange={(e) => setEmail(e.target.value)}
+										placeholder="owner@autoroyal.example"
+									/>
+								</div>
+							</div>
+
+							<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+								<p className="text-xs text-muted-foreground tabular-nums">
+									Updated {new Date(profile.updatedAt).toLocaleDateString()}
+								</p>
+								<Button type="submit" size="admin" disabled={!profileDirty}>
+									Save owner details
+								</Button>
+							</div>
+						</form>
+					</CardContent>
+				</Card>
+
+				{/* 2. Password Update */}
+				<Card className="flex flex-col gap-0 py-0 shadow-none">
+					<CardHeader className="border-b px-5 py-4">
+						<CardTitle className="flex items-center gap-2 text-base">
+							<KeyRound className="size-4 text-brand" />
+							Password
+						</CardTitle>
+						<CardDescription className="mt-1 text-sm">
+							Use at least {MIN_PASSWORD_LENGTH} characters including a letter
+							and a number.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="flex flex-1 flex-col p-5">
+						<form
+							onSubmit={handleChangePassword}
+							className="flex flex-1 flex-col justify-between gap-4"
+						>
+							<div className="space-y-4">
+								<div className="space-y-1.5">
+									<Label htmlFor="pw-current" className="text-sm">
+										Current password
+									</Label>
+									<div className="relative">
+										<Input
+											id="pw-current"
+											type={showCurrentPw ? "text" : "password"}
+											value={currentPw}
+											onChange={(e) => {
+												setCurrentPw(e.target.value);
+												setPwError(null);
+											}}
+											placeholder="Enter current password"
+											className="pr-10"
+											required
+										/>
+										<button
+											type="button"
+											onClick={() => setShowCurrentPw((s) => !s)}
+											className="absolute inset-y-0 right-0 grid w-9 place-items-center text-muted-foreground hover:text-foreground"
+											aria-label={
+												showCurrentPw ? "Hide password" : "Show password"
+											}
+										>
+											{showCurrentPw ? (
+												<EyeOff className="size-4" />
+											) : (
+												<Eye className="size-4" />
+											)}
+										</button>
+									</div>
+								</div>
+
+								<div className="grid gap-4 sm:grid-cols-2">
+									<div className="space-y-1.5">
+										<Label htmlFor="pw-new" className="text-sm">
+											New password
+										</Label>
+										<div className="relative">
+											<Input
+												id="pw-new"
+												type={showNewPw ? "text" : "password"}
+												value={newPw}
+												onChange={(e) => {
+													setNewPw(e.target.value);
+													setPwError(null);
+												}}
+												placeholder="Min 12 characters"
+												className="pr-10"
+												required
+											/>
+											<button
+												type="button"
+												onClick={() => setShowNewPw((s) => !s)}
+												className="absolute inset-y-0 right-0 grid w-9 place-items-center text-muted-foreground hover:text-foreground"
+												aria-label={
+													showNewPw ? "Hide password" : "Show password"
+												}
+											>
+												{showNewPw ? (
+													<EyeOff className="size-4" />
+												) : (
+													<Eye className="size-4" />
+												)}
+											</button>
+										</div>
+									</div>
+
+									<div className="space-y-1.5">
+										<Label htmlFor="pw-confirm" className="text-sm">
+											Confirm password
+										</Label>
+										<Input
+											id="pw-confirm"
+											type={showNewPw ? "text" : "password"}
+											value={confirmPw}
+											onChange={(e) => {
+												setConfirmPw(e.target.value);
+												setPwError(null);
+											}}
+											placeholder="Re-enter password"
+											required
+										/>
+									</div>
+								</div>
+
+								{newPw.length > 0 && (
+									<div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+										<span
+											className={
+												hasMinLen ? "text-success" : "text-muted-foreground"
+											}
+										>
+											{hasMinLen ? "✓" : "○"} {MIN_PASSWORD_LENGTH}+ characters
+										</span>
+										<span
+											className={
+												hasLetterAndNum
+													? "text-success"
+													: "text-muted-foreground"
+											}
+										>
+											{hasLetterAndNum ? "✓" : "○"} Letter & number
+										</span>
+										<span
+											className={
+												confirmPw.length > 0 && newPw === confirmPw
+													? "text-success"
+													: "text-muted-foreground"
+											}
+										>
+											{confirmPw.length > 0 && newPw === confirmPw ? "✓" : "○"}{" "}
+											Match
+										</span>
+									</div>
+								)}
+
+								{pwError && (
+									<div
+										role="alert"
+										className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
+									>
+										{pwError}
+									</div>
+								)}
+							</div>
+
+							<div className="flex justify-end border-t pt-4">
+								<Button
+									type="submit"
+									size="admin"
+									disabled={!currentPw || !newPw || !confirmPw}
+								>
+									Update password
+								</Button>
+							</div>
+						</form>
+					</CardContent>
+				</Card>
+			</div>
+
+			{/* 3. Two-Factor Authentication (Email 2FA) — full width with balanced 2-column interior */}
+			<Card className="gap-0 py-0 shadow-none">
+				<CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+					<div>
+						<CardTitle className="flex items-center gap-2 text-base">
+							{profile.twoFactorEnabled ? (
+								<ShieldCheck className="size-4 text-success" />
+							) : (
+								<ShieldAlert className="size-4 text-warning" />
+							)}
+							Two-Factor Authentication (Email 2FA)
+						</CardTitle>
+						<CardDescription className="mt-1 text-sm">
+							Require a 6-digit email security code whenever signing in or
+							performing sensitive actions.
+						</CardDescription>
+					</div>
+					<span
+						className={
+							profile.twoFactorEnabled
+								? "inline-flex items-center gap-1.5 rounded-md border border-success/30 bg-success/10 px-2.5 py-1 text-xs font-semibold text-success"
+								: "inline-flex items-center gap-1.5 rounded-md border border-warning/30 bg-warning/10 px-2.5 py-1 text-xs font-semibold text-warning"
+						}
+					>
+						<span className="size-1.5 rounded-full bg-current" />
+						{profile.twoFactorEnabled ? "Enabled" : "Disabled"}
+					</span>
+				</CardHeader>
+
+				<CardContent className="grid gap-6 p-5 lg:grid-cols-2">
+					{/* Left column: Toggle + Verification email + Session timeout */}
+					<div className="space-y-4">
+						<div className="flex items-center justify-between gap-4 rounded-lg border bg-muted/30 p-4">
+							<div className="space-y-1">
+								<Label
+									htmlFor="toggle-2fa"
+									className="cursor-pointer text-sm font-semibold"
+								>
+									Require Email 2FA at sign-in
+								</Label>
+								<p className="text-sm text-muted-foreground">
+									{profile.twoFactorEnabled
+										? `Active — codes are delivered to ${profile.twoFactorEmail}.`
+										: "Off — keeping Email 2FA enabled is recommended to protect inventory."}
+								</p>
+							</div>
+							<Switch
+								id="toggle-2fa"
+								checked={profile.twoFactorEnabled}
+								onCheckedChange={(checked) => {
+									setMfaAction(checked ? "enable" : "disable");
+								}}
+							/>
+						</div>
+
+						<form onSubmit={handleSaveSecurityPrefs} className="space-y-4">
+							<div className="grid gap-4 sm:grid-cols-2">
+								<div className="space-y-1.5">
+									<Label htmlFor="mfa-email" className="text-sm">
+										2FA verification email
+									</Label>
+									<div className="relative">
+										<Mail className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+										<Input
+											id="mfa-email"
+											type="email"
+											value={twoFactorEmail}
+											onChange={(e) => setTwoFactorEmail(e.target.value)}
+											className="pl-9"
+										/>
+									</div>
+								</div>
+
+								<div className="space-y-1.5">
+									<Label htmlFor="session-timeout" className="text-sm">
+										Session timeout
+									</Label>
+									<Select
+										value={timeoutMinutes}
+										onValueChange={setTimeoutMinutes}
+									>
+										<SelectTrigger id="session-timeout" className="w-full">
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="15">15 minutes</SelectItem>
+											<SelectItem value="30">30 minutes (default)</SelectItem>
+											<SelectItem value="60">60 minutes</SelectItem>
+										</SelectContent>
+									</Select>
+								</div>
+							</div>
+
+							{twoFactorSettingsDirty && (
+								<div className="flex justify-end">
+									<Button type="submit" size="admin">
+										Save security preferences
+									</Button>
+								</div>
+							)}
+						</form>
+					</div>
+
+					{/* Right column: One-Time Recovery Backup Codes */}
+					<div className="flex flex-col justify-between space-y-4 rounded-lg border bg-muted/20 p-4">
+						<div className="space-y-3">
+							<div className="flex flex-wrap items-start justify-between gap-2">
+								<div>
+									<h3 className="text-sm font-semibold">
+										One-time recovery backup codes
+									</h3>
+									<p className="mt-0.5 text-sm text-muted-foreground">
+										Use any code once if you cannot access{" "}
+										<span className="font-medium text-foreground">
+											{profile.twoFactorEmail}
+										</span>
+										.
+									</p>
+								</div>
+							</div>
+
+							<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2">
+								{profile.backupCodes.map((code) => (
+									<div
+										key={code}
+										className="flex items-center justify-between rounded-md border bg-card px-3 py-2 text-sm font-medium tracking-wider tabular-nums"
+									>
+										<span>{showBackupCodes ? code : "AR-••••-••"}</span>
+										<CheckCircle2 className="size-3.5 text-muted-foreground/50" />
+									</div>
+								))}
+							</div>
+						</div>
+
+						<div className="flex flex-wrap items-center gap-2 border-t pt-3">
+							<Button
+								type="button"
+								variant="outline"
+								size="admin-sm"
+								onClick={() => setShowBackupCodes((v) => !v)}
+							>
+								{showBackupCodes ? (
+									<EyeOff className="size-3.5" />
+								) : (
+									<Eye className="size-3.5" />
+								)}
+								{showBackupCodes ? "Hide codes" : "Show codes"}
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								size="admin-sm"
+								onClick={handleCopyBackupCodes}
+							>
+								<Copy className="size-3.5" />
+								Copy all
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								size="admin-sm"
+								onClick={() => setMfaAction("regenerate")}
+							>
+								<RefreshCw className="size-3.5" />
+								Regenerate
+							</Button>
+						</div>
+					</div>
+				</CardContent>
+			</Card>
+
+			{/* Step-up 2FA Dialog for enabling/disabling 2FA or regenerating backup codes */}
+			<StepUpMfaDialog
+				open={mfaAction !== null}
+				onOpenChange={(open) => {
+					if (!open) setMfaAction(null);
+				}}
+				title={
+					mfaAction === "disable"
+						? "Disable Email 2FA?"
+						: mfaAction === "enable"
+							? "Verify email to enable 2FA"
+							: "Regenerate recovery backup codes"
+				}
+				description={
+					mfaAction === "disable"
+						? "Confirm your identity via email code before turning off Two-Factor Authentication."
+						: mfaAction === "enable"
+							? `Confirm you can receive security codes at ${twoFactorEmail} to activate Email 2FA.`
+							: "Old backup codes will stop working immediately after regeneration."
+				}
+				confirmLabel={
+					mfaAction === "disable"
+						? "Verify & disable 2FA"
+						: mfaAction === "enable"
+							? "Verify & enable 2FA"
+							: "Verify & regenerate"
+				}
+				onVerified={() => {
+					if (mfaAction === "disable") {
+						const next = updateOwnerProfile({ twoFactorEnabled: false });
+						setProfile(next);
+						logEvent("mfa_updated", "Disabled Email 2FA on owner account");
+						toast.warning("Email 2FA disabled");
+					} else if (mfaAction === "enable") {
+						const next = updateOwnerProfile({
+							twoFactorEnabled: true,
+							twoFactorEmail: twoFactorEmail.trim().toLowerCase(),
+						});
+						setProfile(next);
+						logEvent(
+							"mfa_updated",
+							`Enabled Email 2FA (${next.twoFactorEmail})`,
+						);
+						toast.success("Email 2FA enabled");
+					} else if (mfaAction === "regenerate") {
+						const next = regenerateBackupCodes();
+						setProfile(next);
+						setShowBackupCodes(true);
+						logEvent("mfa_updated", "Regenerated 2FA recovery backup codes");
+						toast.success("Generated 5 new backup codes");
+					}
+					setMfaAction(null);
+				}}
+			/>
+		</div>
+	);
+}

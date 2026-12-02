@@ -203,7 +203,8 @@
     scroll-padding-top: calc(var(--hdr-h) + 16px);
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background font-sans text-foreground antialiased;
+    font-family: var(--font-sans);
     font-feature-settings: "cv11", "ss01";
     overflow-x: clip;
   }

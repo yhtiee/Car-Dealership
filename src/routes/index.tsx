@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { Carousel } from "#/components/carousel/carousel";
 import { Reveal } from "#/components/common/reveal";
 import {
@@ -13,6 +14,13 @@ import { Hero, VehicleSearch } from "#/components/home/hero";
 import { Reviews, VisitUs } from "#/components/home/sections";
 import { SellTradeSection } from "#/components/home/sell-trade-section";
 import { VehicleSlide } from "#/components/vehicle/vehicle-slide";
+import {
+	ADMIN_INVENTORY_STORAGE_KEY,
+	ADMIN_SYNC_EVENT,
+	computeHomeDataFromAdmin,
+	readStoredAdminVehicles,
+	type SyncedHomeData,
+} from "#/lib/admin/home-sync";
 import { dealerJsonLd, jsonLd, seo } from "#/lib/seo";
 import { site } from "#/lib/site";
 import { getHomeData } from "#/server/inventory.functions";
@@ -64,8 +72,33 @@ function mixLineup<T extends { id: string | number }>(a: T[], b: T[]): T[] {
 }
 
 function Home() {
+	const initialData = Route.useLoaderData();
+	const [homeData, setHomeData] = useState<SyncedHomeData>(initialData);
+
+	useEffect(() => {
+		const syncFromAdmin = () => {
+			const stored = readStoredAdminVehicles();
+			if (stored) {
+				setHomeData(computeHomeDataFromAdmin(stored));
+			} else {
+				setHomeData(initialData);
+			}
+		};
+		syncFromAdmin();
+
+		const onStorage = (e: StorageEvent) => {
+			if (e.key === ADMIN_INVENTORY_STORAGE_KEY) syncFromAdmin();
+		};
+		window.addEventListener("storage", onStorage);
+		window.addEventListener(ADMIN_SYNC_EVENT, syncFromAdmin);
+		return () => {
+			window.removeEventListener("storage", onStorage);
+			window.removeEventListener(ADMIN_SYNC_EVENT, syncFromAdmin);
+		};
+	}, [initialData]);
+
 	const { featured, recent, total, makes, modelsByMake, categoryStats } =
-		Route.useLoaderData();
+		homeData;
 	const lineup = mixLineup(featured, recent);
 
 	return (
