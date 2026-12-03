@@ -6,25 +6,52 @@ import {
 	Check,
 	ChevronLeft,
 	ChevronRight,
+	Cog,
 	Copy,
+	Expand,
+	ExternalLink,
 	FileText,
 	Fuel,
 	Gauge,
+	Mail,
 	MessageSquare,
+	Palette,
 	Phone,
+	Play,
 	Route as RouteIcon,
 	Settings2,
 	Share2,
+	ShieldAlert,
 	Tag,
+	Video,
+	X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogTitle,
+} from "#/components/ui/dialog";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "#/components/ui/popover";
 import { estimateMonthly } from "#/lib/finance";
 import { miles, money } from "#/lib/format";
+import { resolveVehicleHistoryReport } from "#/lib/history-report";
+import { photoUrl } from "#/lib/images";
 import type { LeadType } from "#/lib/leads";
 import { site } from "#/lib/site";
-import { CATEGORY_META, type Vehicle } from "#/types/vehicle";
+import {
+	CATEGORY_META,
+	type Vehicle,
+	type VehicleGalleryPhoto,
+	type VehicleVideoItem,
+} from "#/types/vehicle";
 import { StatusBadge } from "./status-badge";
 import { VehiclePhoto } from "./vehicle-photo";
 
@@ -34,26 +61,48 @@ import { VehiclePhoto } from "./vehicle-photo";
  */
 
 export function vehicleUrl(v: Pick<Vehicle, "slug">): string {
-	if (typeof window === "undefined") return `/vehicle/${v.slug}`;
+	if (typeof window === "undefined") return `${site.url}/vehicle/${v.slug}`;
 	return `${window.location.origin}/vehicle/${v.slug}`;
+}
+
+export function resolveGalleryPhotos(v: Vehicle): VehicleGalleryPhoto[] {
+	if (v.gallery && v.gallery.length > 0) {
+		return v.gallery;
+	}
+	const out: VehicleGalleryPhoto[] = [];
+	if (v.coverImageUrl) {
+		out.push({ id: "cover", url: v.coverImageUrl });
+	}
+	for (const key of v.photos) {
+		out.push({ id: key, photoKey: key });
+	}
+	return out;
+}
+
+export function primaryVehicleImageUrl(v: Vehicle): string | undefined {
+	if (v.coverImageUrl) return v.coverImageUrl;
+	const first = v.gallery?.[0];
+	if (first?.url) return first.url;
+	if (first?.photoKey) return photoUrl(first.photoKey, 1200);
+	if (v.photos[0]) return photoUrl(v.photos[0], 1200);
+	return undefined;
 }
 
 export async function shareVehicle(v: Vehicle) {
 	const url = vehicleUrl(v);
+	const priceText = v.callForPrice ? "Call for Price" : money(v.price);
 	const data = {
-		title: `${v.fullTitle} · ${money(v.price)}`,
-		text: `Take a look at this ${v.fullTitle}`,
+		title: `${v.fullTitle} · ${priceText}`,
+		text: `Check out this ${v.fullTitle} (${miles(v.mileage)}) at ${site.name}`,
 		url,
 	};
-	if (navigator.share) {
+	if (typeof navigator !== "undefined" && navigator.share) {
 		await navigator.share(data).catch(() => {});
 		return;
 	}
 	await navigator.clipboard?.writeText(url);
-	toast.success("Link copied. Paste it anywhere to share this car.");
+	toast.success("Listing link copied. Paste it anywhere to share this car.");
 }
-
-const PHOTO_NOTES = ["", "Detail shot (placeholder)", "Interior (placeholder)"];
 
 export function VehicleGallery({
 	vehicle: v,
@@ -64,20 +113,46 @@ export function VehicleGallery({
 	sizes?: string;
 	className?: string;
 }) {
-	const photos = v.photos;
+	const photos = useMemo(() => resolveGalleryPhotos(v), [v]);
 	const [i, setI] = useState(0);
-	const step = (d: number) =>
+	const [lightboxOpen, setLightboxOpen] = useState(false);
+
+	// Reset active slide when switching vehicles in the side panel
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset when vehicle changes
+	useEffect(() => {
+		setI(0);
+		setLightboxOpen(false);
+	}, [v.id]);
+
+	const safeIdx = photos.length > 0 ? Math.min(i, photos.length - 1) : 0;
+	const current = photos[safeIdx];
+	const step = (d: number) => {
+		if (photos.length <= 1) return;
 		setI((x) => (x + d + photos.length) % photos.length);
+	};
+
+	useEffect(() => {
+		if (!lightboxOpen || photos.length <= 1) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "ArrowLeft")
+				setI((x) => (x - 1 + photos.length) % photos.length);
+			if (e.key === "ArrowRight") setI((x) => (x + 1) % photos.length);
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [lightboxOpen, photos.length]);
+
 	return (
 		<div className={cn("grid gap-2.5", className)}>
-			<div className="relative overflow-hidden rounded-[20px]">
+			<div className="group relative overflow-hidden rounded-[20px]">
 				<VehiclePhoto
-					photo={photos[i]}
-					alt={`${v.fullTitle}, photo ${i + 1}`}
+					photo={current?.photoKey}
+					src={current?.url}
+					alt={`${v.fullTitle}, photo ${safeIdx + 1}`}
 					priority
 					sizes={sizes}
 				>
-					{i === 0 && (
+					{safeIdx === 0 && (
 						<StatusBadge
 							vehicle={v}
 							onPhoto
@@ -85,6 +160,19 @@ export function VehicleGallery({
 						/>
 					)}
 				</VehiclePhoto>
+
+				{photos.length > 0 && (
+					<button
+						type="button"
+						onClick={() => setLightboxOpen(true)}
+						aria-label="Open large photo viewer"
+						className="absolute top-3.5 right-3.5 z-[3] inline-flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-acc-d hover:text-acc-d-fg"
+					>
+						<Expand className="size-3.5" />
+						<span className="hidden sm:inline">Enlarge</span>
+					</button>
+				)}
+
 				{photos.length > 1 && (
 					<>
 						<button
@@ -104,31 +192,266 @@ export function VehicleGallery({
 							<ChevronRight className="size-5" />
 						</button>
 						<span className="absolute right-3.5 bottom-3.5 z-[3] inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[13px] font-semibold text-white tabular-nums backdrop-blur-md">
-							<Camera className="size-3.5" /> {i + 1} / {photos.length}
+							<Camera className="size-3.5" /> {safeIdx + 1} / {photos.length}
 						</span>
 					</>
 				)}
 			</div>
+
 			{photos.length > 1 && (
-				<div className="no-scrollbar grid auto-cols-[88px] grid-flow-col gap-2 overflow-x-auto md:auto-cols-[112px]">
+				<div className="no-scrollbar grid auto-cols-[88px] grid-flow-col gap-2 overflow-x-auto pb-1 md:auto-cols-[112px]">
 					{photos.map((p, idx) => (
 						<button
-							key={p}
+							key={p.id}
 							type="button"
 							onClick={() => setI(idx)}
 							aria-label={`Show photo ${idx + 1}`}
-							aria-current={idx === i}
+							aria-current={idx === safeIdx}
 							className="overflow-hidden rounded-[10px] opacity-55 transition-opacity hover:opacity-100 aria-[current=true]:opacity-100 aria-[current=true]:ring-2 aria-[current=true]:ring-brand"
 						>
-							<VehiclePhoto photo={p} alt="" sizes="112px" />
+							<VehiclePhoto
+								photo={p.photoKey}
+								src={p.url}
+								alt=""
+								sizes="112px"
+							/>
 						</button>
 					))}
 				</div>
 			)}
-			{PHOTO_NOTES[i] && (
-				<p className="text-xs text-muted-foreground">
-					{PHOTO_NOTES[i]}. Real listings show 25–40 photos of this vehicle.
-				</p>
+
+			{/* Fullscreen Large Photo Lightbox */}
+			<Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
+				<DialogContent
+					showCloseButton={false}
+					className="max-w-[95vw] gap-3 border-white/15 bg-black/95 p-3 text-white sm:max-w-[1100px] sm:p-5"
+				>
+					<div className="flex items-center justify-between gap-3">
+						<div className="min-w-0">
+							<DialogTitle className="truncate text-base font-semibold text-white">
+								{v.fullTitle}
+							</DialogTitle>
+							<DialogDescription className="text-xs text-white/70 tabular-nums">
+								Photo {safeIdx + 1} of {photos.length} · Stock {v.stock}
+							</DialogDescription>
+						</div>
+						<button
+							type="button"
+							onClick={() => setLightboxOpen(false)}
+							aria-label="Close photo gallery"
+							className="grid size-9 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+						>
+							<X className="size-5" />
+						</button>
+					</div>
+
+					<div className="relative overflow-hidden rounded-xl bg-black">
+						<VehiclePhoto
+							photo={current?.photoKey}
+							src={current?.url}
+							alt={`${v.fullTitle}, photo ${safeIdx + 1}`}
+							priority
+							sizes="95vw"
+							className="max-h-[72vh]"
+						/>
+						{photos.length > 1 && (
+							<>
+								<button
+									type="button"
+									onClick={() => step(-1)}
+									aria-label="Previous photo"
+									className="absolute top-1/2 left-3 z-[3] grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/70 text-white backdrop-blur-md transition-colors hover:bg-acc-d hover:text-acc-d-fg"
+								>
+									<ChevronLeft className="size-5" />
+								</button>
+								<button
+									type="button"
+									onClick={() => step(1)}
+									aria-label="Next photo"
+									className="absolute top-1/2 right-3 z-[3] grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/70 text-white backdrop-blur-md transition-colors hover:bg-acc-d hover:text-acc-d-fg"
+								>
+									<ChevronRight className="size-5" />
+								</button>
+							</>
+						)}
+					</div>
+
+					{photos.length > 1 && (
+						<div className="no-scrollbar grid auto-cols-[84px] grid-flow-col gap-2 overflow-x-auto pb-1">
+							{photos.map((p, idx) => (
+								<button
+									key={p.id}
+									type="button"
+									onClick={() => setI(idx)}
+									aria-label={`View photo ${idx + 1}`}
+									aria-current={idx === safeIdx}
+									className="overflow-hidden rounded-lg opacity-50 transition-opacity hover:opacity-100 aria-[current=true]:opacity-100 aria-[current=true]:ring-2 aria-[current=true]:ring-acc-d"
+								>
+									<VehiclePhoto
+										photo={p.photoKey}
+										src={p.url}
+										alt=""
+										sizes="96px"
+									/>
+								</button>
+							))}
+						</div>
+					)}
+				</DialogContent>
+			</Dialog>
+		</div>
+	);
+}
+
+function parseExternalVideoEmbed(rawUrl: string): string | null {
+	try {
+		const parsed = new URL(rawUrl);
+		const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+		if (host === "youtu.be") {
+			const id = parsed.pathname.slice(1).split("/")[0];
+			return id ? `https://www.youtube-nocookie.com/embed/${id}` : null;
+		}
+		if (host === "youtube.com" || host === "m.youtube.com") {
+			const vParam = parsed.searchParams.get("v");
+			if (vParam) return `https://www.youtube-nocookie.com/embed/${vParam}`;
+			const match = parsed.pathname.match(/^\/(embed|shorts)\/([^/?#]+)/);
+			if (match?.[2]) {
+				return `https://www.youtube-nocookie.com/embed/${match[2]}`;
+			}
+		}
+		if (host === "vimeo.com" || host === "player.vimeo.com") {
+			const match = parsed.pathname.match(/\/(\d+)/);
+			if (match?.[1]) {
+				return `https://player.vimeo.com/video/${match[1]}`;
+			}
+		}
+	} catch {
+		return null;
+	}
+	return null;
+}
+
+export function VehicleWalkaround({
+	vehicle: v,
+	onRequestVideo,
+}: {
+	vehicle: Vehicle;
+	onRequestVideo?: () => void;
+}) {
+	const videos: VehicleVideoItem[] = v.videos ?? [];
+	const [activeIdx, setActiveIdx] = useState(0);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset when vehicle changes
+	useEffect(() => {
+		setActiveIdx(0);
+	}, [v.id]);
+
+	if (videos.length === 0) {
+		return (
+			<div className="flex flex-col items-start justify-between gap-4 rounded-2xl border bg-surface-inset p-5 sm:flex-row sm:items-center">
+				<div className="flex items-start gap-3.5">
+					<span className="grid size-11 flex-none place-items-center rounded-[12px] bg-brand-soft text-brand">
+						<Video className="size-5" aria-hidden />
+					</span>
+					<div>
+						<p className="text-[15px] font-semibold text-foreground">
+							Request a personalized walkaround video
+						</p>
+						<p className="mt-0.5 text-sm text-muted-foreground">
+							Want a closer look at the exterior, cabin, or cold start? Our team
+							will film and text you a custom walkaround of this {v.title}.
+						</p>
+					</div>
+				</div>
+				{onRequestVideo && (
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						onClick={onRequestVideo}
+						className="shrink-0"
+					>
+						<Play className="size-3.5" /> Request video
+					</Button>
+				)}
+			</div>
+		);
+	}
+
+	const current = videos[Math.min(activeIdx, videos.length - 1)];
+	const embedUrl = current.externalUrl
+		? parseExternalVideoEmbed(current.externalUrl)
+		: null;
+
+	return (
+		<div className="grid gap-3">
+			<div className="overflow-hidden rounded-[20px] border bg-black">
+				{current.url ? (
+					// biome-ignore lint/a11y/useMediaCaption: Dealer-uploaded vehicle walkaround video without separate caption track
+					<video
+						key={current.id}
+						src={current.url}
+						controls
+						playsInline
+						preload="metadata"
+						className="aspect-video w-full bg-black object-contain"
+					/>
+				) : embedUrl ? (
+					<iframe
+						key={current.id}
+						src={embedUrl}
+						title={current.name || `${v.fullTitle} walkaround video`}
+						className="aspect-video w-full border-0"
+						allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+						allowFullScreen
+					/>
+				) : current.externalUrl ? (
+					<div className="flex items-center justify-between gap-4 bg-surface-inset p-5">
+						<div className="flex items-center gap-3">
+							<span className="grid size-10 place-items-center rounded-lg bg-brand-soft text-brand">
+								<Play className="size-5" />
+							</span>
+							<div>
+								<p className="text-sm font-semibold text-foreground">
+									{current.name || "Vehicle walkaround video"}
+								</p>
+								<p className="text-xs text-muted-foreground">
+									Opens external walkaround video in a new tab
+								</p>
+							</div>
+						</div>
+						<Button asChild variant="outline" size="sm">
+							<a
+								href={current.externalUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								Watch video <ExternalLink className="size-3.5" />
+							</a>
+						</Button>
+					</div>
+				) : null}
+			</div>
+
+			{videos.length > 1 && (
+				<div className="flex flex-wrap gap-2">
+					{videos.map((vid, idx) => (
+						<button
+							key={vid.id}
+							type="button"
+							onClick={() => setActiveIdx(idx)}
+							className={cn(
+								"inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+								idx === activeIdx
+									? "border-brand bg-brand-soft text-brand"
+									: "border-border text-text-2 hover:border-border-strong",
+							)}
+						>
+							<Play className="size-3" />
+							{vid.name || `Walkaround ${idx + 1}`}
+						</button>
+					))}
+				</div>
 			)}
 		</div>
 	);
@@ -146,20 +469,27 @@ export function KeyFacts({
 		{ Icon: RouteIcon, k: "Drivetrain", val: v.drivetrain },
 		{ Icon: Settings2, k: "Transmission", val: v.gearbox },
 		{ Icon: Fuel, k: "Fuel", val: v.fuel },
+		{ Icon: Cog, k: "Engine", val: v.engine || "See specs" },
+		{ Icon: Palette, k: "Exterior", val: v.exteriorColor },
 	];
 	return (
 		<dl
 			className={cn(
-				"grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border bg-border",
+				"grid w-full min-w-0 grid-cols-2 gap-px overflow-hidden rounded-[14px] border bg-border",
 				className,
 			)}
 		>
 			{facts.map(({ Icon, k, val }) => (
-				<div key={k} className="flex items-center gap-2.5 bg-card px-3.5 py-3">
-					<Icon className="size-[18px] text-brand" aria-hidden />
-					<div>
+				<div
+					key={k}
+					className="flex min-w-0 items-center gap-2.5 bg-card px-3 py-3"
+				>
+					<Icon className="size-[18px] shrink-0 text-brand" aria-hidden />
+					<div className="min-w-0">
 						<dt className="text-xs text-muted-foreground">{k}</dt>
-						<dd className="text-[15px] font-semibold tabular-nums">{val}</dd>
+						<dd className="truncate text-[14px] font-semibold tabular-nums">
+							{val}
+						</dd>
 					</div>
 				</div>
 			))}
@@ -174,23 +504,47 @@ export function PriceBlock({
 	vehicle: Vehicle;
 	onEstimate?: () => void;
 }) {
+	const hasDrop =
+		!v.callForPrice &&
+		typeof v.previousPrice === "number" &&
+		v.previousPrice > v.price;
+	const showEstimate =
+		!v.callForPrice && v.showPaymentEstimate !== false && v.price > 0;
+
 	return (
-		<div>
+		<div className="w-full min-w-0">
 			<div className="flex flex-wrap items-end justify-between gap-3">
-				<span className="text-[40px] font-semibold leading-none tracking-[-0.04em] tabular-nums">
-					{money(v.price)}
-				</span>
-				<button
-					type="button"
-					onClick={onEstimate}
-					className="text-sm font-semibold text-brand underline decoration-brand/45 underline-offset-[3px] tabular-nums"
-				>
-					Est. {money(estimateMonthly(v.price))}/mo*
-				</button>
+				<div>
+					<span className="text-[36px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[40px]">
+						{v.callForPrice ? "Call for Price" : money(v.price)}
+					</span>
+					{hasDrop && v.previousPrice && (
+						<div className="mt-1.5 flex items-center gap-2 text-xs tabular-nums">
+							<span className="text-muted-foreground line-through">
+								Was {money(v.previousPrice)}
+							</span>
+							<span className="rounded-full bg-success/15 px-2 py-0.5 font-semibold text-success">
+								Save {money(v.previousPrice - v.price)}
+							</span>
+						</div>
+					)}
+				</div>
+				{showEstimate && (
+					<button
+						type="button"
+						onClick={onEstimate}
+						className="text-sm font-semibold text-brand underline decoration-brand/45 underline-offset-[3px] tabular-nums"
+					>
+						Est. {money(estimateMonthly(v.price))}/mo*
+					</button>
+				)}
 			</div>
 			<p className="mt-1.5 text-xs text-muted-foreground">
-				Plus tax, title, licence and doc fee. *10% down, 72 mo at 7.49% APR, for
-				illustration only.
+				{v.callForPrice
+					? "Contact Auto Royal for current pricing, availability, and financing options."
+					: showEstimate
+						? "Plus tax, title, license and doc fee. *10% down, 72 mo at 7.49% APR, for illustration only."
+						: "Plus tax, title, license and documentary service fee."}
 			</p>
 		</div>
 	);
@@ -205,46 +559,60 @@ export function LeadActions({
 	onLead: (t: LeadType) => void;
 }) {
 	const smsBody = encodeURIComponent(
-		`Hi, I'm interested in the ${v.fullTitle} (${v.stock}).`,
+		`Hi, I'm interested in the ${v.fullTitle} (Stock ${v.stock}): ${vehicleUrl(v)}`,
 	);
 	return (
-		<div className="grid gap-2.5">
-			<Button onClick={() => onLead("availability")}>
-				<Check /> Check availability
+		<div className="grid w-full min-w-0 gap-2.5">
+			<Button onClick={() => onLead("availability")} className="w-full">
+				<Check className="shrink-0" /> Check availability
 			</Button>
-			<div className="grid grid-cols-2 gap-2.5">
+			<div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
 				<Button
 					variant="outline"
-					className="px-3"
+					className="w-full min-w-0 whitespace-normal px-3 text-center text-sm leading-tight"
 					onClick={() => onLead("test_drive")}
 				>
-					<Calendar /> Test drive
+					<Calendar className="size-4 shrink-0" />
+					<span>Schedule test drive</span>
 				</Button>
 				<Button
 					variant="outline"
-					className="px-3"
+					className="w-full min-w-0 whitespace-normal px-3 text-center text-sm leading-tight"
 					onClick={() => onLead("offer")}
 				>
-					<Tag /> Make an offer
+					<Tag className="size-4 shrink-0" />
+					<span>Make an offer</span>
 				</Button>
 			</div>
-			{/* PRD FIN-06: the secure application replaces this once the provider is live. */}
-			<Button variant="secondary" onClick={() => onLead("finance")}>
-				<Calculator />{" "}
-				{site.features.financingApplication
-					? "Apply for financing"
-					: "Financing enquiry"}
-			</Button>
+			{site.features.financingApplication && (
+				<Button
+					variant="secondary"
+					className="w-full"
+					onClick={() => onLead("finance")}
+				>
+					<Calculator className="shrink-0" /> Apply for financing
+				</Button>
+			)}
 			{site.tel && site.sms && (
 				<div className="grid grid-cols-2 gap-2.5">
-					<Button asChild size="sm" variant="outline">
+					<Button
+						asChild
+						size="sm"
+						variant="outline"
+						className="w-full min-w-0"
+					>
 						<a href={`tel:${site.tel}`}>
-							<Phone className="size-4" /> Call
+							<Phone className="size-4 shrink-0" /> Call
 						</a>
 					</Button>
-					<Button asChild size="sm" variant="outline">
+					<Button
+						asChild
+						size="sm"
+						variant="outline"
+						className="w-full min-w-0"
+					>
 						<a href={`sms:${site.sms}?&body=${smsBody}`}>
-							<MessageSquare className="size-4" /> Text
+							<MessageSquare className="size-4 shrink-0" /> Text
 						</a>
 					</Button>
 				</div>
@@ -253,53 +621,237 @@ export function LeadActions({
 	);
 }
 
-export function HistoryReportButton({ vehicle: v }: { vehicle: Vehicle }) {
+export function HistoryReportButton({
+	vehicle: v,
+	onRequestFullReport,
+}: {
+	vehicle: Vehicle;
+	onRequestFullReport?: () => void;
+}) {
+	const report =
+		v.historyReport ??
+		resolveVehicleHistoryReport({ vin: v.vin, stock: v.stock });
+
 	return (
-		<button
-			type="button"
-			onClick={() =>
-				toast.info(
-					`Opens the vehicle history report for ${v.vin} once the CARFAX (or other provider) account is connected.`,
-				)
-			}
-			className="flex w-full items-center gap-3.5 rounded-[14px] border bg-surface-inset px-4 py-3.5 text-left transition-colors hover:border-brand"
-		>
-			<span className="grid size-11 flex-none place-items-center rounded-[10px] bg-brand-soft text-brand">
-				<FileText className="size-[22px]" />
-			</span>
-			<span>
-				<b className="block text-[15px]">Vehicle history report</b>
-				<span className="text-[13px] text-muted-foreground">
-					Free report · provider connects in Phase 1b
+		<div className="flex w-full min-w-0 flex-col gap-1.5">
+			<a
+				href={report.url}
+				target="_blank"
+				rel="noopener noreferrer"
+				className={cn(
+					"flex w-full min-w-0 items-center gap-3 rounded-[14px] border bg-surface-inset px-3.5 py-3 text-left transition-colors hover:border-brand",
+					report.isAuthorizedDealerReport && "border-brand/35",
+				)}
+			>
+				<span className="grid size-10 flex-none place-items-center rounded-[10px] bg-brand-soft text-brand">
+					<FileText className="size-5" />
 				</span>
-			</span>
-			<ChevronRight className="ml-auto size-[18px] text-muted-foreground" />
-		</button>
+				<span className="min-w-0 flex-1">
+					<span className="flex flex-wrap items-center gap-1.5">
+						<b className="text-[15px]">{report.title}</b>
+						{report.isAuthorizedDealerReport && (
+							<span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand">
+								Authorized
+							</span>
+						)}
+					</span>
+					<span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
+						{report.subtitle}
+					</span>
+				</span>
+				<ExternalLink className="ml-auto size-4 flex-none text-muted-foreground" />
+			</a>
+			{!report.isAuthorizedDealerReport && onRequestFullReport && (
+				<button
+					type="button"
+					onClick={onRequestFullReport}
+					className="self-start px-1 text-left text-xs font-medium text-muted-foreground underline underline-offset-4 transition-colors hover:text-brand"
+				>
+					Request complimentary CARFAX / AutoCheck report from Auto Royal
+				</button>
+			)}
+		</div>
 	);
 }
 
 export function ShareButton({
 	vehicle: v,
 	className,
+	variant = "link",
 }: {
 	vehicle: Vehicle;
 	className?: string;
+	variant?: "link" | "icon" | "outline";
 }) {
+	const [copied, setCopied] = useState(false);
+	const url = vehicleUrl(v);
+	const priceText = v.callForPrice ? "Call for Price" : money(v.price);
+	const shareTitle = `${v.fullTitle} · ${priceText} at ${site.name}`;
+	const encodedUrl = encodeURIComponent(url);
+	const encodedText = encodeURIComponent(shareTitle);
+
+	const copyLink = async () => {
+		try {
+			await navigator.clipboard.writeText(url);
+			setCopied(true);
+			toast.success("Unique vehicle link copied to clipboard");
+			setTimeout(() => setCopied(false), 2000);
+		} catch {
+			toast.info(url);
+		}
+	};
+
+	const canNativeShare =
+		typeof navigator !== "undefined" && typeof navigator.share === "function";
+
 	return (
-		<button
-			type="button"
-			onClick={() => shareVehicle(v)}
-			className={cn(
-				"inline-flex items-center gap-2 text-[15px] font-semibold hover:text-brand",
-				className,
-			)}
-		>
-			<Share2 className="size-[18px]" /> Share this vehicle
-		</button>
+		<Popover>
+			<PopoverTrigger asChild>
+				{variant === "icon" ? (
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon"
+						className={className}
+						aria-label="Share this vehicle"
+					>
+						<Share2 className="size-5" />
+					</Button>
+				) : variant === "outline" ? (
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className={className}
+					>
+						<Share2 className="size-4" /> Share listing
+					</Button>
+				) : (
+					<button
+						type="button"
+						className={cn(
+							"inline-flex cursor-pointer items-center gap-2 text-[15px] font-semibold transition-colors hover:text-brand",
+							className,
+						)}
+					>
+						<Share2 className="size-[18px]" /> Share vehicle listing
+					</button>
+				)}
+			</PopoverTrigger>
+			<PopoverContent align="end" className="w-80 p-4">
+				<div className="space-y-3">
+					<div>
+						<p className="text-sm font-semibold text-foreground">
+							Share this vehicle
+						</p>
+						<p className="mt-0.5 text-xs text-muted-foreground">
+							Direct link to the {v.fullTitle} ({v.stock})
+						</p>
+					</div>
+
+					<div className="flex items-center gap-1.5 rounded-lg border bg-surface-inset p-1.5">
+						<input
+							type="text"
+							readOnly
+							value={url}
+							aria-label="Unique vehicle listing URL"
+							onFocus={(e) => e.currentTarget.select()}
+							className="min-w-0 flex-1 bg-transparent px-1.5 font-mono text-xs text-foreground outline-none"
+						/>
+						<Button
+							type="button"
+							size="sm"
+							variant="secondary"
+							onClick={copyLink}
+							className="h-8 shrink-0 px-2.5 text-xs"
+						>
+							{copied ? (
+								<>
+									<Check className="size-3.5 text-success" /> Copied
+								</>
+							) : (
+								<>
+									<Copy className="size-3.5" /> Copy
+								</>
+							)}
+						</Button>
+					</div>
+
+					<div className="grid grid-cols-2 gap-1.5">
+						<Button
+							asChild
+							variant="outline"
+							size="sm"
+							className="h-9 justify-start text-xs"
+						>
+							<a
+								href={`https://wa.me/?text=${encodeURIComponent(`${shareTitle} ${url}`)}`}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								<MessageSquare className="size-3.5" /> WhatsApp
+							</a>
+						</Button>
+						<Button
+							asChild
+							variant="outline"
+							size="sm"
+							className="h-9 justify-start text-xs"
+						>
+							<a
+								href={`https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								<ExternalLink className="size-3.5" /> Facebook
+							</a>
+						</Button>
+						<Button
+							asChild
+							variant="outline"
+							size="sm"
+							className="h-9 justify-start text-xs"
+						>
+							<a
+								href={`https://x.com/intent/tweet?text=${encodedText}&url=${encodedUrl}`}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								<ExternalLink className="size-3.5" /> Share on X
+							</a>
+						</Button>
+						<Button
+							asChild
+							variant="outline"
+							size="sm"
+							className="h-9 justify-start text-xs"
+						>
+							<a
+								href={`mailto:?subject=${encodedText}&body=${encodeURIComponent(`Take a look at this vehicle at ${site.name}:\n\n${v.fullTitle} (${priceText})\n${url}`)}`}
+							>
+								<Mail className="size-3.5" /> Email
+							</a>
+						</Button>
+					</div>
+
+					{canNativeShare && (
+						<Button
+							type="button"
+							variant="secondary"
+							size="sm"
+							onClick={() => shareVehicle(v)}
+							className="h-9 w-full text-xs"
+						>
+							<Share2 className="size-3.5" /> More sharing options…
+						</Button>
+					)}
+				</div>
+			</PopoverContent>
+		</Popover>
 	);
 }
 
-/** Title block: status + category chips, title, trim and stock. */
+/** Title block: status + category chips, year/make/model, trim, stock & copyable VIN. */
 export function VehicleHeading({
 	vehicle: v,
 	as: H = "h1",
@@ -308,44 +860,82 @@ export function VehicleHeading({
 	as?: "h1" | "h2";
 }) {
 	return (
-		<div>
+		<div className="w-full min-w-0">
 			<div className="mb-3 flex flex-wrap gap-2">
 				<StatusBadge vehicle={v} showAvailable />
 				<span className="rounded-full bg-chip px-2.5 py-1 text-xs font-semibold">
 					{CATEGORY_META[v.category].label}
 				</span>
 			</div>
-			<H className="text-[clamp(28px,3vw,40px)] font-semibold leading-[1.05] tracking-[-0.035em]">
-				{v.title}
+			<H className="text-[clamp(26px,2.8vw,38px)] font-semibold leading-[1.06] tracking-[-0.035em]">
+				{v.year} {v.make} {v.model}
 			</H>
-			<p className="mt-1.5 text-muted-foreground">
-				{v.trim || v.body} · Stock {v.stock}
-			</p>
+			<div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted-foreground">
+				<span>{v.trim || v.body}</span>
+				<span>·</span>
+				<span className="tabular-nums">Stock {v.stock}</span>
+				{v.vin && (
+					<>
+						<span>·</span>
+						<button
+							type="button"
+							onClick={() =>
+								navigator.clipboard
+									?.writeText(v.vin)
+									.then(() => toast.success(`Copied VIN ${v.vin}`))
+							}
+							className="inline-flex cursor-pointer items-center gap-1 font-mono text-xs text-muted-foreground transition-colors hover:text-brand"
+							title="Click to copy VIN"
+						>
+							VIN {v.vin} <Copy className="size-3" />
+						</button>
+					</>
+				)}
+			</div>
 		</div>
 	);
 }
 
 export function VehicleOverview({ vehicle: v }: { vehicle: Vehicle }) {
-	const classic = v.category === "classic";
+	const paragraphs = useMemo(() => {
+		const raw = v.description?.trim();
+		if (raw) {
+			return raw
+				.split(/\n{2,}/)
+				.map((p) => p.trim())
+				.filter(Boolean);
+		}
+		const classic = v.category === "classic";
+		return [
+			`${v.fullTitle} in ${v.exteriorColor} over ${v.interiorColor}. Powered by a ${v.engine} paired with ${v.transmission} and ${v.drivetrain}. ${
+				classic
+					? "A properly sorted classic that's ready to be driven and enjoyed."
+					: `Well maintained with ${miles(v.mileage)} and inspected by our team in Everett, WA.`
+			}`,
+			"Every vehicle we offer comes with transparent pricing, a vehicle history check, and available walkaround videos on request.",
+		];
+	}, [v]);
+
 	return (
-		<div className="grid max-w-[68ch] gap-3.5 text-[17px] leading-relaxed text-text-2">
-			<p>
-				{v.fullTitle} in {v.exteriorColor.toLowerCase()} over{" "}
-				{v.interiorColor.toLowerCase()}. {v.engine} with a{" "}
-				{v.transmission.replace(/Automatic/, "automatic")} and {v.drivetrain}.{" "}
-				{classic
-					? "A properly sorted classic that's ready to be driven and enjoyed, not just looked at."
-					: `Well kept, with ${miles(v.mileage)} on the clock and the options that matter.`}
-			</p>
-			<p>
-				Every car we sell is inspected by our team, comes with a vehicle history
-				report and a posted price. Come and see it in Everett, or ask us for a
-				walkaround video.
-			</p>
-			<p className="text-xs text-muted-foreground">
-				Placeholder description generated from the listing data. The owner edits
-				this in the dashboard.
-			</p>
+		<div className="grid max-w-[68ch] gap-4">
+			{v.highlights.length > 0 && (
+				<ul className="flex flex-wrap gap-2">
+					{v.highlights.map((h) => (
+						<li
+							key={h}
+							className="inline-flex items-center gap-1.5 rounded-full border bg-surface-inset px-3 py-1 text-xs font-medium text-foreground"
+						>
+							<Check className="size-3.5 text-brand" aria-hidden />
+							{h}
+						</li>
+					))}
+				</ul>
+			)}
+			<div className="grid gap-3.5 text-[16px] leading-relaxed text-text-2 sm:text-[17px]">
+				{paragraphs.map((p) => (
+					<p key={p}>{p}</p>
+				))}
+			</div>
 		</div>
 	);
 }
@@ -361,16 +951,16 @@ export function VehicleSpecs({
 		["Year", String(v.year)],
 		["Make", v.make],
 		["Model", v.model],
-		["Trim", v.trim || "n/a"],
+		["Trim", v.trim || "Standard"],
 		["Body style", v.body === "Pickup" ? "Pickup truck" : v.body],
 		["Mileage", `${miles(v.mileage)} (actual)`],
-		["Engine", v.engine],
-		["Transmission", v.transmission],
+		["Engine", v.engine || "—"],
+		["Transmission", v.transmission || v.gearbox],
 		["Drivetrain", v.drivetrain],
 		["Fuel type", v.fuel],
-		["Economy", v.economy],
-		["Exterior colour", v.exteriorColor],
-		["Interior", v.interiorColor],
+		["Fuel economy", v.economy || "—"],
+		["Exterior color", v.exteriorColor],
+		["Interior color", v.interiorColor],
 		["Title status", v.titleStatus],
 		["Stock number", v.stock],
 	];
@@ -384,26 +974,34 @@ export function VehicleSpecs({
 			{specs.map(([k, val]) => (
 				<div
 					key={k}
-					className="flex justify-between gap-4 border-b py-3.5 text-[15px]"
+					className="flex min-w-0 items-baseline justify-between gap-4 border-b py-3.5 text-[15px]"
 				>
-					<dt className="text-muted-foreground">{k}</dt>
-					<dd className="text-right font-semibold">{val}</dd>
+					<dt className="shrink-0 text-muted-foreground">{k}</dt>
+					<dd className="min-w-0 break-words text-right font-semibold">
+						{val}
+					</dd>
 				</div>
 			))}
-			<div className="flex justify-between gap-4 border-b py-3.5 text-[15px]">
-				<dt className="text-muted-foreground">VIN</dt>
-				<dd>
-					<button
-						type="button"
-						className="inline-flex items-center gap-1.5 font-mono text-sm font-semibold hover:text-brand"
-						onClick={() =>
-							navigator.clipboard
-								?.writeText(v.vin)
-								.then(() => toast.success(`Copied ${v.vin}`))
-						}
-					>
-						{v.vin} <Copy className="size-3.5" />
-					</button>
+			<div className="flex min-w-0 items-baseline justify-between gap-4 border-b py-3.5 text-[15px]">
+				<dt className="shrink-0 text-muted-foreground">VIN</dt>
+				<dd className="min-w-0 text-right">
+					{v.vin ? (
+						<button
+							type="button"
+							className="inline-flex max-w-full cursor-pointer items-center gap-1.5 break-all font-mono text-sm font-semibold hover:text-brand"
+							onClick={() =>
+								navigator.clipboard
+									?.writeText(v.vin)
+									.then(() => toast.success(`Copied ${v.vin}`))
+							}
+						>
+							{v.vin} <Copy className="size-3.5" />
+						</button>
+					) : (
+						<span className="font-semibold text-muted-foreground">
+							Available on request
+						</span>
+					)}
 				</dd>
 			</div>
 		</dl>
@@ -411,9 +1009,20 @@ export function VehicleSpecs({
 }
 
 export function VehicleFeatures({ vehicle: v }: { vehicle: Vehicle }) {
+	const groups = Object.entries(v.features ?? {}).filter(
+		([, items]) => Array.isArray(items) && items.length > 0,
+	);
+	if (groups.length === 0) {
+		return (
+			<p className="text-sm text-muted-foreground">
+				Full equipment list is being finalized. Contact us for the complete
+				window sticker and option sheet for Stock {v.stock}.
+			</p>
+		);
+	}
 	return (
-		<div className="grid gap-6 sm:grid-cols-3">
-			{Object.entries(v.features).map(([group, items]) => (
+		<div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+			{groups.map(([group, items]) => (
 				<div key={group}>
 					<h3 className="mb-2.5 text-[13px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
 						{group}
@@ -435,11 +1044,43 @@ export function VehicleFeatures({ vehicle: v }: { vehicle: Vehicle }) {
 }
 
 export function VehicleDisclosures({ vehicle: v }: { vehicle: Vehicle }) {
+	const isCleanTitle = v.titleStatus === "Clean";
+	const extraDisclosures = (v.disclosures ?? []).filter(Boolean);
+	const customNote = v.customDisclosure?.trim();
+
 	return (
-		<div className="grid gap-2.5 rounded-2xl border bg-surface-inset p-5 text-sm leading-relaxed text-text-2 [&_b]:text-foreground">
+		<div className="grid gap-3 rounded-2xl border bg-surface-inset p-5 text-sm leading-relaxed text-text-2 [&_b]:text-foreground">
+			{(!isCleanTitle || extraDisclosures.length > 0 || customNote) && (
+				<div className="rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-foreground">
+					<div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-warning">
+						<ShieldAlert className="size-4 shrink-0" />
+						Vehicle-Specific Disclosures
+					</div>
+					{extraDisclosures.length > 0 && (
+						<div className="mt-2 flex flex-wrap gap-1.5">
+							{extraDisclosures.map((tag) => (
+								<span
+									key={tag}
+									className="rounded-md border border-warning/30 bg-background/70 px-2 py-0.5 text-xs font-medium text-foreground"
+								>
+									{tag}
+								</span>
+							))}
+						</div>
+					)}
+					{customNote && (
+						<p className="mt-2 text-sm leading-relaxed text-foreground/90">
+							{customNote}
+						</p>
+					)}
+				</div>
+			)}
+
 			<p>
-				<b>Title:</b> {v.titleStatus} Washington title. No branded-title history
-				reported.
+				<b>Title status:</b>{" "}
+				{isCleanTitle
+					? "Clean Washington title. No branded-title history reported."
+					: `${v.titleStatus} title. This vehicle carries a ${v.titleStatus.toLowerCase()} title brand — please review full title and inspection documentation prior to purchase.`}
 			</p>
 			<p>
 				<b>Warranty:</b> Sold as-is unless a written warranty is provided. The
@@ -447,13 +1088,14 @@ export function VehicleDisclosures({ vehicle: v }: { vehicle: Vehicle }) {
 				sales contract.
 			</p>
 			<p>
-				<b>Price:</b> Excludes sales tax, title, licence and a documentary
-				service fee of up to ${site.docFeeMax}. Payment estimates are not an
-				offer of credit.
+				<b>Price:</b> Excludes sales tax, title, license and a documentary
+				service fee of up to ${site.docFeeMax}. Payment estimates are for
+				illustration only and are not an offer of credit.
 			</p>
 			<p>
-				<b>Data:</b> Specifications are partly from VIN decoding and are
-				believed accurate; please verify before purchase.
+				<b>Specifications:</b> Equipment and specifications are partially
+				populated from NHTSA VIN decoding and believed accurate; please verify
+				features and mileage with our team before purchase.
 			</p>
 		</div>
 	);

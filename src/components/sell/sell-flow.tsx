@@ -14,8 +14,15 @@ import { AnimatePresence, motion } from "motion/react";
 import type * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { inputCls, selectCls } from "#/components/leads/lead-form";
+import { inputCls, selectTriggerCls } from "#/components/leads/lead-form";
 import { Button } from "#/components/ui/button";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "#/components/ui/select";
 import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
 import { money } from "#/lib/format";
 import { leadSchema } from "#/lib/leads";
@@ -439,17 +446,21 @@ export function SellFlow({
 										<label htmlFor="sf-year" className={label}>
 											Year
 										</label>
-										<select
-											id="sf-year"
-											className={selectCls}
-											value={year}
-											onChange={(e) => setYear(e.target.value)}
+										<Select
+											value={year || undefined}
+											onValueChange={(val) => setYear(val)}
 										>
-											<option value="">Year</option>
-											{YEARS.map((y) => (
-												<option key={y}>{y}</option>
-											))}
-										</select>
+											<SelectTrigger id="sf-year" className={selectTriggerCls}>
+												<SelectValue placeholder="Year" />
+											</SelectTrigger>
+											<SelectContent>
+												{YEARS.map((y) => (
+													<SelectItem key={y} value={String(y)}>
+														{y}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
 										{err("year")}
 									</div>
 									<div className="grid gap-1.5">

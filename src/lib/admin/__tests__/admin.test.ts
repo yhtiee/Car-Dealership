@@ -10,6 +10,10 @@ import {
 import { computeHomeDataFromAdmin } from "#/lib/admin/home-sync";
 import { mapNhtsaResult, normaliseMakeName } from "#/lib/admin/nhtsa-mapper";
 import {
+	DEFAULT_HISTORY_REPORT_CONFIG,
+	resolveVehicleHistoryReport,
+} from "#/lib/history-report";
+import {
 	deriveMediaFunctionSecret,
 	generateRecoveryBackupCodes,
 	generateSecureOtp,
@@ -167,5 +171,89 @@ describe("CSV export & JSON backup round-trip", () => {
 			expect(parsed.data.vehicles.length).toBe(vehicles.length);
 		}
 		expect(parseBackupJson('{"bad":true}').ok).toBe(false);
+	});
+});
+
+describe("CARFAX & approved vehicle history report resolver", () => {
+	it("builds authorized CARFAX dealer URLs when CARFAX is connected", () => {
+		const report = resolveVehicleHistoryReport(
+			{ vin: "1FTFW1E84MFA00001", stock: "STK1059" },
+			{
+				...DEFAULT_HISTORY_REPORT_CONFIG,
+				enabled: true,
+				provider: "carfax",
+				dealerId: "789012",
+				partnerCode: "AR_DEALER",
+			},
+		);
+		expect(report.isAuthorizedDealerReport).toBe(true);
+		expect(report.provider).toBe("carfax");
+		expect(report.title).toBe("CARFAX Vehicle History Report");
+		expect(report.url).toContain("carfax.com/VehicleHistory/p/Report.cfx");
+		expect(report.url).toContain("partner=AR_DEALER");
+		expect(report.url).toContain("vin=1FTFW1E84MFA00001");
+	});
+
+	it("supports AutoCheck, custom URL templates, and per-vehicle direct link overrides", () => {
+		const autoCheck = resolveVehicleHistoryReport(
+			{ vin: "5YJYGDEE4MF000003", stock: "STK1059" },
+			{
+				...DEFAULT_HISTORY_REPORT_CONFIG,
+				enabled: true,
+				provider: "autocheck",
+				dealerId: "AC9901",
+			},
+		);
+		expect(autoCheck.provider).toBe("autocheck");
+		expect(autoCheck.url).toContain("siteID=AC9901");
+
+		const custom = resolveVehicleHistoryReport(
+			{ vin: "5YJYGDEE4MF000003", stock: "STK1059" },
+			{
+				...DEFAULT_HISTORY_REPORT_CONFIG,
+				enabled: true,
+				provider: "custom",
+				providerName: "Bumper Pro",
+				dealerId: "D42",
+				urlTemplate:
+					"https://reports.bumper.example/vhr?dealer={dealerId}&vin={vin}&stock={stock}",
+			},
+		);
+		expect(custom.title).toBe("Bumper Pro Vehicle History Report");
+		expect(custom.url).toBe(
+			"https://reports.bumper.example/vhr?dealer=D42&vin=5YJYGDEE4MF000003&stock=STK1059",
+		);
+
+		const override = resolveVehicleHistoryReport(
+			{
+				vin: "5YJYGDEE4MF000003",
+				stock: "STK1059",
+				historyReportUrl:
+					"https://www.carfax.com/VehicleHistory/ar20/custom-token-123",
+			},
+			DEFAULT_HISTORY_REPORT_CONFIG,
+		);
+		expect(override.isAuthorizedDealerReport).toBe(true);
+		expect(override.source).toBe("vehicle_override");
+		expect(override.provider).toBe("carfax");
+		expect(override.url).toBe(
+			"https://www.carfax.com/VehicleHistory/ar20/custom-token-123",
+		);
+	});
+
+	it("rejects unsafe URLs and falls back to free NHTSA recall lookup when disconnected", () => {
+		const fallback = resolveVehicleHistoryReport(
+			{
+				vin: "1FTFW1E84MFA00001",
+				stock: "STK1059",
+				historyReportUrl: "javascript:alert(1)",
+			},
+			DEFAULT_HISTORY_REPORT_CONFIG,
+		);
+		expect(fallback.isAuthorizedDealerReport).toBe(false);
+		expect(fallback.source).toBe("nhtsa_fallback");
+		expect(fallback.url).toBe(
+			"https://www.nhtsa.gov/recalls?vin=1FTFW1E84MFA00001",
+		);
 	});
 });

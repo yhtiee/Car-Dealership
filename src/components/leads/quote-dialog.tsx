@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { Check, Loader2 } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { inputCls, selectCls } from "#/components/leads/lead-form";
+import { inputCls, selectTriggerCls } from "#/components/leads/lead-form";
 import { Button } from "#/components/ui/button";
 import {
 	Dialog,
@@ -11,6 +11,13 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "#/components/ui/dialog";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "#/components/ui/select";
 import { leadSchema } from "#/lib/leads";
 import { submitLead } from "#/server/leads.functions";
 import { BODY_STYLES, bodyLabel } from "#/types/vehicle";
@@ -233,19 +240,27 @@ export function QuoteDialog({
 										<label htmlFor={id("body")} className={label}>
 											Body style
 										</label>
-										<select
-											id={id("body")}
-											className={selectCls}
-											value={v.bodyStyle}
-											onChange={(e) => set("bodyStyle", e.target.value)}
+										<Select
+											value={v.bodyStyle || "__any__"}
+											onValueChange={(val) =>
+												set("bodyStyle", val === "__any__" ? "" : val)
+											}
 										>
-											<option value="">Any body style</option>
-											{BODY_STYLES.map((b) => (
-												<option key={b} value={b}>
-													{bodyLabel(b)}
-												</option>
-											))}
-										</select>
+											<SelectTrigger
+												id={id("body")}
+												className={selectTriggerCls}
+											>
+												<SelectValue placeholder="Any body style" />
+											</SelectTrigger>
+											<SelectContent>
+												<SelectItem value="__any__">Any body style</SelectItem>
+												{BODY_STYLES.map((b) => (
+													<SelectItem key={b} value={b}>
+														{bodyLabel(b)}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
 									</div>
 									<div className="grid gap-1.5">
 										<label htmlFor={id("year")} className={label}>
@@ -269,46 +284,70 @@ export function QuoteDialog({
 										<label htmlFor={id("budget")} className={label}>
 											Budget
 										</label>
-										<select
-											id={id("budget")}
-											className={selectCls}
+										<Select
 											value={v.maxBudget}
-											onChange={(e) => set("maxBudget", e.target.value)}
+											onValueChange={(val) => set("maxBudget", val)}
 										>
-											{BUDGETS.map((b) => (
-												<option key={b}>{b}</option>
-											))}
-										</select>
+											<SelectTrigger
+												id={id("budget")}
+												className={selectTriggerCls}
+											>
+												<SelectValue placeholder="Budget" />
+											</SelectTrigger>
+											<SelectContent>
+												{BUDGETS.map((b) => (
+													<SelectItem key={b} value={b}>
+														{b}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
 									</div>
 									<div className="grid gap-1.5">
 										<label htmlFor={id("miles")} className={label}>
 											Mileage
 										</label>
-										<select
-											id={id("miles")}
-											className={selectCls}
+										<Select
 											value={v.maxMileage}
-											onChange={(e) => set("maxMileage", e.target.value)}
+											onValueChange={(val) => set("maxMileage", val)}
 										>
-											{MILEAGE.map((m) => (
-												<option key={m}>{m}</option>
-											))}
-										</select>
+											<SelectTrigger
+												id={id("miles")}
+												className={selectTriggerCls}
+											>
+												<SelectValue placeholder="Mileage" />
+											</SelectTrigger>
+											<SelectContent>
+												{MILEAGE.map((m) => (
+													<SelectItem key={m} value={m}>
+														{m}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
 									</div>
 									<div className="grid gap-1.5 sm:col-span-2">
 										<label htmlFor={id("when")} className={label}>
 											When are you looking to buy?
 										</label>
-										<select
-											id={id("when")}
-											className={selectCls}
+										<Select
 											value={v.timeframe}
-											onChange={(e) => set("timeframe", e.target.value)}
+											onValueChange={(val) => set("timeframe", val)}
 										>
-											{TIMEFRAMES.map((t) => (
-												<option key={t}>{t}</option>
-											))}
-										</select>
+											<SelectTrigger
+												id={id("when")}
+												className={selectTriggerCls}
+											>
+												<SelectValue placeholder="Timeframe" />
+											</SelectTrigger>
+											<SelectContent>
+												{TIMEFRAMES.map((t) => (
+													<SelectItem key={t} value={t}>
+														{t}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
 									</div>
 								</div>
 								<div className="flex flex-wrap gap-x-6 gap-y-3">

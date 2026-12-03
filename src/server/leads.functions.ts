@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { leadSchema } from "#/lib/leads";
-import { inventory } from "./inventory-repository";
+import { inventory, recordVehicleEvent } from "./inventory-repository";
 
 /**
  * Receives every website enquiry (PRD §9.2).
@@ -14,6 +14,9 @@ export const submitLead = createServerFn({ method: "POST" })
 	.validator(leadSchema)
 	.handler(async ({ data }) => {
 		const vehicle = data.stock ? await inventory.byStock(data.stock) : null;
+		if (vehicle) {
+			void recordVehicleEvent(vehicle.id, "inquiry");
+		}
 		const lead = {
 			...data,
 			receivedAt: new Date().toISOString(),

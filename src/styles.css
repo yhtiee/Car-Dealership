@@ -443,8 +443,8 @@
   .no-scrollbar { scrollbar-width: none; }
   .no-scrollbar::-webkit-scrollbar { display: none; }
 
-  /* Home-only demo mode: keep page-navigation links visually intact while disabling clicks */
-  [data-demo-home="true"] a[href^="/"]:not([href="/"]),
+  /* Demo mode: keep non-enabled navigation links visually intact while allowing /, /inventory, /vehicle/*, and /admin/* */
+  [data-demo-home="true"] a[href^="/"]:not([href="/"]):not([href="/inventory"]):not([href^="/inventory?"]):not([href^="/inventory/"]):not([href^="/vehicle/"]):not([href="/admin"]):not([href^="/admin/"]),
   [data-demo-home="true"] a[href="#"] {
     pointer-events: none;
     cursor: default;

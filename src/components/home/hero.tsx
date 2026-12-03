@@ -21,7 +21,6 @@ import {
 } from "#/components/ui/select";
 import { money } from "#/lib/format";
 import { HERO, photoUrl } from "#/lib/images";
-import { site } from "#/lib/site";
 import { useTheme } from "#/lib/theme";
 import { BODY_STYLES, bodyLabel } from "#/types/vehicle";
 
@@ -353,7 +352,6 @@ function HeroSearch({
 
 	const submit = (e?: React.FormEvent) => {
 		e?.preventDefault();
-		if (site.features.homeDemoOnly) return;
 		void navigate({
 			to: "/inventory",
 			search: {

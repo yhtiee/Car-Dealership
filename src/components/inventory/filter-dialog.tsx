@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { selectCls } from "#/components/leads/lead-form";
+import { selectTriggerCls } from "#/components/leads/lead-form";
 import { Button } from "#/components/ui/button";
 import {
 	Dialog,
@@ -10,6 +10,13 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from "#/components/ui/dialog";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "#/components/ui/select";
 import { Slider } from "#/components/ui/slider";
 import { money } from "#/lib/format";
 import type { InventoryFilters } from "#/lib/inventory-search";
@@ -168,31 +175,46 @@ export function FilterDialog({
 					</Group>
 
 					<Group title="Make & model" wide>
-						<div className="grid grid-cols-2 gap-2.5">
-							<select
-								aria-label="Make"
-								className={selectCls}
-								value={draft.make ?? ""}
-								onChange={(e) =>
-									set({ make: e.target.value || undefined, model: undefined })
+						<div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+							<Select
+								value={draft.make ?? "__any__"}
+								onValueChange={(val) =>
+									set({
+										make: val === "__any__" ? undefined : val,
+										model: undefined,
+									})
 								}
 							>
-								<option value="">Any make</option>
-								{makes.map((m) => (
-									<option key={m}>{m}</option>
-								))}
-							</select>
-							<select
-								aria-label="Model"
-								className={selectCls}
-								value={draft.model ?? ""}
-								onChange={(e) => set({ model: e.target.value || undefined })}
+								<SelectTrigger aria-label="Make" className={selectTriggerCls}>
+									<SelectValue placeholder="Any make" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="__any__">Any make</SelectItem>
+									{makes.map((m) => (
+										<SelectItem key={m} value={m}>
+											{m}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+							<Select
+								value={draft.model ?? "__any__"}
+								onValueChange={(val) =>
+									set({ model: val === "__any__" ? undefined : val })
+								}
 							>
-								<option value="">Any model</option>
-								{models.map((m) => (
-									<option key={m}>{m}</option>
-								))}
-							</select>
+								<SelectTrigger aria-label="Model" className={selectTriggerCls}>
+									<SelectValue placeholder="Any model" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="__any__">Any model</SelectItem>
+									{models.map((m) => (
+										<SelectItem key={m} value={m}>
+											{m}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
 						</div>
 					</Group>
 

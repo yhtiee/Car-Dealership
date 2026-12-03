@@ -68,3 +68,20 @@ export const legalNav = [
 ] as const;
 
 export const fullAddress = `${site.address.street}, ${site.address.city}, ${site.address.region} ${site.address.postalCode}`;
+
+/**
+ * Determines which routes are active when `site.features.homeDemoOnly` is enabled.
+ * Always permits Home (/), User Inventory (/inventory), Individual Vehicle Listings (/vehicle/*),
+ * and Admin (/admin/*), while keeping secondary informational pages gated until ready.
+ */
+export function isPublicRouteEnabled(pathname: string): boolean {
+	if (!site.features.homeDemoOnly) return true;
+	return (
+		pathname === "/" ||
+		pathname === "/inventory" ||
+		pathname.startsWith("/inventory/") ||
+		pathname.startsWith("/vehicle/") ||
+		pathname === "/admin" ||
+		pathname.startsWith("/admin/")
+	);
+}

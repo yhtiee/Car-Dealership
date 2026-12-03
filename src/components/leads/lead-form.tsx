@@ -4,6 +4,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "#/components/ui/select";
 import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
 import { CREDIT_BANDS } from "#/lib/finance";
 import { money } from "#/lib/format";
@@ -15,7 +22,8 @@ import type { Vehicle } from "#/types/vehicle";
 
 export const inputCls =
 	"min-h-[52px] w-full rounded-[14px] border border-input bg-surface-inset px-4 text-base text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-placeholder focus:border-brand focus:ring-[3px] focus:ring-brand-soft aria-invalid:border-destructive";
-export const selectCls = `${inputCls} select-chevron`;
+export const selectTriggerCls =
+	"h-[52px]! w-full cursor-pointer rounded-[14px] border-input bg-surface-inset! px-4 text-base text-foreground shadow-none hover:bg-surface-inset! focus-visible:border-brand focus-visible:ring-[3px] focus-visible:ring-brand-soft aria-invalid:border-destructive";
 
 type StepId = "when" | "offer" | "situation" | "topic" | "you" | "reach";
 
@@ -149,7 +157,10 @@ export function LeadForm({
 	placement = "page",
 }: {
 	type: LeadType;
-	vehicle?: Pick<Vehicle, "stock" | "fullTitle" | "price" | "photos">;
+	vehicle?: Pick<
+		Vehicle,
+		"stock" | "fullTitle" | "price" | "photos" | "coverImageUrl"
+	>;
 	className?: string;
 	onDone?: () => void;
 	/** Contact form: preselected topic (set by the contact intent tiles). */
@@ -409,6 +420,7 @@ export function LeadForm({
 				<div className="flex items-center gap-3 rounded-[14px] border bg-surface-inset p-2.5">
 					<VehiclePhoto
 						photo={vehicle.photos[0]}
+						src={vehicle.coverImageUrl}
 						alt=""
 						className="w-21 flex-none rounded-lg"
 						sizes="84px"
@@ -497,25 +509,34 @@ export function LeadForm({
 								<label htmlFor={`${uid}-time`} className={label}>
 									Time
 								</label>
-								<select
-									id={`${uid}-time`}
-									className={selectCls}
-									value={v.preferredTime}
-									disabled={slots.closed}
-									onChange={(e) => set("preferredTime", e.target.value)}
-									aria-invalid={!!errors.preferredTime}
+								<Select
+									value={v.preferredTime || undefined}
+									disabled={slots.closed || !v.preferredDate}
+									onValueChange={(val) => set("preferredTime", val)}
 								>
-									<option value="">
-										{slots.closed
-											? `Closed ${DAY_NAMES[new Date(`${v.preferredDate}T12:00:00`).getDay()]}s`
-											: v.preferredDate
-												? "Choose a time"
-												: "Pick a day first"}
-									</option>
-									{slots.slots.map((s) => (
-										<option key={s}>{s}</option>
-									))}
-								</select>
+									<SelectTrigger
+										id={`${uid}-time`}
+										className={selectTriggerCls}
+										aria-invalid={!!errors.preferredTime}
+									>
+										<SelectValue
+											placeholder={
+												slots.closed
+													? `Closed ${DAY_NAMES[new Date(`${v.preferredDate}T12:00:00`).getDay()]}s`
+													: v.preferredDate
+														? "Choose a time"
+														: "Pick a day first"
+											}
+										/>
+									</SelectTrigger>
+									<SelectContent>
+										{slots.slots.map((s) => (
+											<SelectItem key={s} value={s}>
+												{s}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
 								{err("preferredTime")}
 							</div>
 						</div>
@@ -596,16 +617,24 @@ export function LeadForm({
 									<label htmlFor={`${uid}-down`} className={label}>
 										Down payment
 									</label>
-									<select
-										id={`${uid}-down`}
-										className={selectCls}
+									<Select
 										value={v.downPayment}
-										onChange={(e) => set("downPayment", e.target.value)}
+										onValueChange={(val) => set("downPayment", val)}
 									>
-										{DOWN.map((d) => (
-											<option key={d}>{d}</option>
-										))}
-									</select>
+										<SelectTrigger
+											id={`${uid}-down`}
+											className={selectTriggerCls}
+										>
+											<SelectValue placeholder="Down payment" />
+										</SelectTrigger>
+										<SelectContent>
+											{DOWN.map((d) => (
+												<SelectItem key={d} value={d}>
+													{d}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
 								</div>
 							</div>
 							{yesNo("hasTrade", "Trading in a car?")}

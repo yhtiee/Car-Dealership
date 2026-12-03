@@ -9,6 +9,7 @@ import { type PhotoKey, photoSrcSet, photoUrl } from "#/lib/images";
  */
 export function VehiclePhoto({
 	photo,
+	src,
 	alt,
 	ratio = "3 / 2",
 	sizes = "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw",
@@ -16,7 +17,9 @@ export function VehiclePhoto({
 	className,
 	children,
 }: {
-	photo: PhotoKey | null | undefined;
+	photo?: PhotoKey | null | undefined;
+	/** Direct image URL (e.g., Supabase Storage CDN URL) taking precedence over seed photoKey. */
+	src?: string | null | undefined;
 	alt: string;
 	ratio?: string;
 	sizes?: string;
@@ -24,12 +27,21 @@ export function VehiclePhoto({
 	className?: string;
 	children?: React.ReactNode;
 }) {
+	const hasImage = Boolean(src || photo);
 	return (
 		<div
-			className={cn("shot", !photo && "grid place-items-center", className)}
+			className={cn("shot", !hasImage && "grid place-items-center", className)}
 			style={{ "--ar": ratio } as React.CSSProperties}
 		>
-			{photo ? (
+			{src ? (
+				<img
+					src={src}
+					alt={alt}
+					loading={priority ? "eager" : "lazy"}
+					fetchPriority={priority ? "high" : undefined}
+					decoding="async"
+				/>
+			) : photo ? (
 				<img
 					src={photoUrl(photo, 1200)}
 					srcSet={photoSrcSet(photo)}
