@@ -1,5 +1,6 @@
+import { and, asc, desc, eq } from "drizzle-orm";
 import { SEED_VEHICLES } from "#/data/inventory.seed";
-import { isThreeByTwo } from "#/lib/images";
+import { isThreeByTwo, PHOTOS, type PhotoKey } from "#/lib/images";
 import {
 	filterVehicles,
 	type InventorySearch,
@@ -8,17 +9,26 @@ import {
 	PAGE_SIZE,
 	sortVehicles,
 } from "#/lib/inventory-search";
+import { getDb, withDbRetry } from "#/server/db";
+import { vehicleMediaTable, vehiclesTable } from "#/server/db/schema";
+import { hasDatabaseUrl } from "#/server/env";
 import {
+	type BodyStyle,
 	CATEGORIES,
 	type Category,
+	type Drivetrain,
+	type FuelType,
+	type Gearbox,
 	isPublicCategory,
 	PUBLIC_CATEGORIES,
+	type TitleStatus,
 	type Vehicle,
+	type VehicleStatus,
 } from "#/types/vehicle";
 
 /**
- * Data access seam. Today: in-memory seed. Next: Postgres (Drizzle) behind the same interface,
- * fed by the admin inventory system (PRD §8, §16). Server-only: imported from server functions.
+ * Data access seam. Powered by Supabase Postgres (Drizzle) when DATABASE_URL is configured,
+ * with seedRepository fallback for isolated offline unit tests.
  */
 export interface InventoryRepository {
 	list(search: InventorySearch): Promise<{
@@ -66,133 +76,306 @@ export interface InventoryBounds {
 	milesMax: number;
 }
 
-const publicVehicles = () =>
-	SEED_VEHICLES.filter((v) => isPublicCategory(v.category));
-const listed = () => publicVehicles().filter(isListed);
 const uniqSorted = (a: string[]) =>
 	[...new Set(a)].sort((x, y) => x.localeCompare(y));
 
-export const seedRepository: InventoryRepository = {
-	async list(search) {
-		if (search.category && !isPublicCategory(search.category)) {
-			return { items: [], total: 0, page: search.page ?? 1, pageCount: 0 };
-		}
-		const all = sortVehicles(
-			filterVehicles(publicVehicles(), search),
-			search.sort,
-		);
-		const page = search.page ?? 1;
-		// "Load more" pattern: page N returns the first N pages so the grid can grow in place.
-		return {
-			items: all.slice(0, page * PAGE_SIZE),
-			total: all.length,
-			page,
-			pageCount: Math.ceil(all.length / PAGE_SIZE),
-		};
-	},
-	async bySlug(slug) {
-		return publicVehicles().find((v) => v.slug === slug) ?? null;
-	},
-	async byStock(stock) {
-		return (
-			publicVehicles().find(
-				(v) => v.stock.toLowerCase() === stock.toLowerCase(),
-			) ?? null
-		);
-	},
-	async featured() {
-		return listed()
-			.filter((v) => v.featuredOrder !== null)
-			.sort((a, b) => (a.featuredOrder ?? 0) - (b.featuredOrder ?? 0));
-	},
-	async recent(limit) {
-		// Carousels only use 3:2 photos so the slide shows the whole image.
-		return sortVehicles(
-			listed().filter(
-				(v) => v.featuredOrder === null && isThreeByTwo(v.photos[0]),
-			),
-			"newest",
-		).slice(0, limit);
-	},
-	async similar(v, limit) {
-		return listed()
-			.filter(
-				(x) =>
-					x.id !== v.id &&
-					isThreeByTwo(x.photos[0]) &&
-					(x.category === v.category || x.body === v.body),
+function isPhotoKey(k: string | null | undefined): k is PhotoKey {
+	return Boolean(k && k in PHOTOS);
+}
+
+const PUBLIC_CACHE_TTL_MS = 2_000;
+let cachedPublishedVehicles: { data: Vehicle[]; expiresAt: number } | null =
+	null;
+let inFlightPublishedLoad: Promise<Vehicle[]> | null = null;
+
+/** Call after any Admin write so the homepage immediately reflects DB changes. */
+export function invalidatePublicInventoryCache(): void {
+	cachedPublishedVehicles = null;
+}
+
+async function queryLivePublishedVehicles(): Promise<Vehicle[]> {
+	const db = getDb();
+	const [rows, mediaRows] = await withDbRetry(async () => {
+		const vehicleRows = await db
+			.select()
+			.from(vehiclesTable)
+			.where(
+				and(
+					eq(vehiclesTable.archived, false),
+					eq(vehiclesTable.published, true),
+				),
 			)
-			.sort((a, b) => Math.abs(a.price - v.price) - Math.abs(b.price - v.price))
-			.slice(0, limit);
-	},
-	async categoryStats() {
-		const all = listed();
-		return PUBLIC_CATEGORIES.map((c) => {
-			const list = all.filter((v) => inCategory(v, c));
-			const prices = list.map((v) => v.price).sort((a, b) => a - b);
-			const years = list.map((v) => v.year);
-			const freq = new Map<string, number>();
-			for (const v of list) freq.set(v.make, (freq.get(v.make) ?? 0) + 1);
-			const makes = [...freq.entries()]
-				.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-				.map(([m]) => m);
+			.orderBy(desc(vehiclesTable.listedAt));
+		const photosRows = await db
+			.select()
+			.from(vehicleMediaTable)
+			.where(eq(vehicleMediaTable.kind, "photo"))
+			.orderBy(
+				asc(vehicleMediaTable.sortOrder),
+				asc(vehicleMediaTable.createdAt),
+			);
+		return [vehicleRows, photosRows] as const;
+	});
+
+	const mediaByVehicle = new Map<
+		number,
+		(typeof vehicleMediaTable.$inferSelect)[]
+	>();
+	for (const m of mediaRows) {
+		const list = mediaByVehicle.get(m.vehicleId) ?? [];
+		list.push(m);
+		mediaByVehicle.set(m.vehicleId, list);
+	}
+
+	return rows.map((v) => {
+		const photosMedia = mediaByVehicle.get(v.id) ?? [];
+		const photos: PhotoKey[] = [];
+		for (const m of photosMedia) {
+			if (isPhotoKey(m.photoKey)) photos.push(m.photoKey);
+		}
+		const firstPhoto = photosMedia[0];
+		const coverImageUrl =
+			firstPhoto && !firstPhoto.photoKey && firstPhoto.url
+				? firstPhoto.url
+				: undefined;
+
+		return {
+			id: v.id,
+			stock: v.stock,
+			vin: v.vin,
+			slug: v.slug,
+			year: v.year,
+			make: v.make,
+			model: v.model,
+			trim: v.trim,
+			title: v.title,
+			fullTitle: v.fullTitle,
+			price: v.price,
+			previousPrice: v.previousPrice,
+			callForPrice: v.callForPrice,
+			mileage: v.mileage,
+			body: v.body as BodyStyle,
+			category: v.category as Category,
+			drivetrain: v.drivetrain as Drivetrain,
+			transmission: v.transmission,
+			gearbox: v.gearbox as Gearbox,
+			fuel: v.fuel as FuelType,
+			engine: v.engine,
+			economy: v.economy,
+			exteriorColor: v.exteriorColor,
+			interiorColor: v.interiorColor,
+			titleStatus: v.titleStatus as TitleStatus,
+			status: v.status as VehicleStatus,
+			featuredOrder: v.featuredOrder,
+			listedAt: v.listedAt.toISOString(),
+			highlights: Array.isArray(v.highlights) ? v.highlights : [],
+			photos,
+			coverImageUrl,
+			features: v.features && typeof v.features === "object" ? v.features : {},
+		};
+	});
+}
+
+async function loadLivePublishedVehicles(): Promise<Vehicle[]> {
+	const now = Date.now();
+	if (cachedPublishedVehicles && cachedPublishedVehicles.expiresAt > now) {
+		return cachedPublishedVehicles.data;
+	}
+	if (!inFlightPublishedLoad) {
+		inFlightPublishedLoad = queryLivePublishedVehicles()
+			.then((data) => {
+				cachedPublishedVehicles = {
+					data,
+					expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS,
+				};
+				return data;
+			})
+			.finally(() => {
+				inFlightPublishedLoad = null;
+			});
+	}
+	return inFlightPublishedLoad;
+}
+
+function buildRepository(
+	getAllVehicles: () => Promise<Vehicle[]>,
+): InventoryRepository {
+	const publicVehicles = async () =>
+		(await getAllVehicles()).filter((v) => isPublicCategory(v.category));
+	const listed = async () => (await publicVehicles()).filter(isListed);
+
+	return {
+		async list(search) {
+			if (search.category && !isPublicCategory(search.category)) {
+				return { items: [], total: 0, page: search.page ?? 1, pageCount: 0 };
+			}
+			const all = sortVehicles(
+				filterVehicles(await publicVehicles(), search),
+				search.sort,
+			);
+			const page = search.page ?? 1;
 			return {
-				category: c,
-				count: list.length,
-				prices,
-				minPrice: prices[0] ?? 0,
-				maxPrice: prices[prices.length - 1] ?? 0,
+				items: all.slice(0, page * PAGE_SIZE),
+				total: all.length,
+				page,
+				pageCount: Math.ceil(all.length / PAGE_SIZE),
+			};
+		},
+		async bySlug(slug) {
+			return (await getAllVehicles()).find((v) => v.slug === slug) ?? null;
+		},
+		async byStock(stock) {
+			return (
+				(await getAllVehicles()).find(
+					(v) => v.stock.toLowerCase() === stock.toLowerCase(),
+				) ?? null
+			);
+		},
+		async featured() {
+			// Any published active vehicle explicitly featured by Admin appears in exact order
+			return (await getAllVehicles())
+				.filter((v) => isListed(v) && v.featuredOrder !== null)
+				.sort((a, b) => (a.featuredOrder ?? 0) - (b.featuredOrder ?? 0));
+		},
+		async recent(limit) {
+			return sortVehicles(
+				(await listed()).filter(
+					(v) =>
+						v.featuredOrder === null &&
+						(isThreeByTwo(v.photos[0]) || Boolean(v.coverImageUrl)),
+				),
+				"newest",
+			).slice(0, limit);
+		},
+		async similar(v, limit) {
+			return (await listed())
+				.filter(
+					(x) =>
+						x.id !== v.id &&
+						(isThreeByTwo(x.photos[0]) || Boolean(x.coverImageUrl)) &&
+						(x.category === v.category || x.body === v.body),
+				)
+				.sort(
+					(a, b) => Math.abs(a.price - v.price) - Math.abs(b.price - v.price),
+				)
+				.slice(0, limit);
+		},
+		async categoryStats() {
+			const all = await listed();
+			return PUBLIC_CATEGORIES.map((c) => {
+				const list = all.filter((v) => inCategory(v, c));
+				const prices = list
+					.map((v) => v.price)
+					.filter((p) => p > 0)
+					.sort((a, b) => a - b);
+				const years = list.map((v) => v.year);
+				const freq = new Map<string, number>();
+				for (const v of list) freq.set(v.make, (freq.get(v.make) ?? 0) + 1);
+				const makes = [...freq.entries()]
+					.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+					.map(([m]) => m);
+				return {
+					category: c,
+					count: list.length,
+					prices,
+					minPrice: prices[0] ?? 0,
+					maxPrice: prices[prices.length - 1] ?? 0,
+					yearMin: years.length ? Math.min(...years) : new Date().getFullYear(),
+					yearMax: years.length ? Math.max(...years) : new Date().getFullYear(),
+					makes,
+					models: [
+						...new Set(
+							[...list]
+								.sort((a, b) => b.year - a.year)
+								.map((v) => `${v.make} ${v.model}`),
+						),
+					],
+				};
+			});
+		},
+		async categoryCounts() {
+			const all = await listed();
+			return Object.fromEntries(
+				CATEGORIES.map((c) => [c, all.filter((v) => inCategory(v, c)).length]),
+			) as Record<Category, number>;
+		},
+		async makes() {
+			return uniqSorted((await listed()).map((v) => v.make));
+		},
+		async modelsByMake() {
+			const out: Record<string, string[]> = {};
+			for (const v of await listed()) {
+				out[v.make] = [...(out[v.make] ?? []), v.model];
+			}
+			for (const k of Object.keys(out)) out[k] = uniqSorted(out[k]);
+			return out;
+		},
+		async count() {
+			return (await listed()).length;
+		},
+		async countMatching(search) {
+			if (search.category && !isPublicCategory(search.category)) return 0;
+			return filterVehicles(await publicVehicles(), search).length;
+		},
+		async bounds() {
+			const all = await listed();
+			if (all.length === 0) {
+				return {
+					priceMin: 0,
+					priceMax: 100000,
+					yearMin: 2015,
+					yearMax: new Date().getFullYear(),
+					milesMax: 150000,
+				};
+			}
+			const prices = all.map((v) => v.price);
+			const years = all.map((v) => v.year);
+			const floor = (n: number, step: number) => Math.floor(n / step) * step;
+			const ceil = (n: number, step: number) => Math.ceil(n / step) * step;
+			return {
+				priceMin: floor(Math.min(...prices), 5000),
+				priceMax: ceil(Math.max(...prices), 5000),
 				yearMin: Math.min(...years),
 				yearMax: Math.max(...years),
-				makes,
-				models: [
-					...new Set(
-						[...list]
-							.sort((a, b) => b.year - a.year)
-							.map((v) => `${v.make} ${v.model}`),
-					),
-				],
+				milesMax: ceil(Math.max(...all.map((v) => v.mileage)), 10000),
 			};
-		});
-	},
-	async categoryCounts() {
-		const all = listed();
-		return Object.fromEntries(
-			CATEGORIES.map((c) => [c, all.filter((v) => inCategory(v, c)).length]),
-		) as Record<Category, number>;
-	},
-	async makes() {
-		return uniqSorted(listed().map((v) => v.make));
-	},
-	async modelsByMake() {
-		const out: Record<string, string[]> = {};
-		for (const v of listed()) {
-			out[v.make] = [...(out[v.make] ?? []), v.model];
-		}
-		for (const k of Object.keys(out)) out[k] = uniqSorted(out[k]);
-		return out;
-	},
-	async count() {
-		return listed().length;
-	},
-	async countMatching(search) {
-		if (search.category && !isPublicCategory(search.category)) return 0;
-		return filterVehicles(publicVehicles(), search).length;
-	},
-	async bounds() {
-		const all = listed();
-		const prices = all.map((v) => v.price);
-		const years = all.map((v) => v.year);
-		const floor = (n: number, step: number) => Math.floor(n / step) * step;
-		const ceil = (n: number, step: number) => Math.ceil(n / step) * step;
-		return {
-			priceMin: floor(Math.min(...prices), 5000),
-			priceMax: ceil(Math.max(...prices), 5000),
-			yearMin: Math.min(...years),
-			yearMax: Math.max(...years),
-			milesMax: ceil(Math.max(...all.map((v) => v.mileage)), 10000),
-		};
-	},
-};
+		},
+	};
+}
 
-export const inventory: InventoryRepository = seedRepository;
+export const seedRepository: InventoryRepository = buildRepository(async () =>
+	SEED_VEHICLES.map((v) => ({
+		...v,
+		featuredOrder: isPublicCategory(v.category) ? v.featuredOrder : null,
+	})),
+);
+
+export const postgresRepository: InventoryRepository = buildRepository(
+	loadLivePublishedVehicles,
+);
+
+export const inventory: InventoryRepository = {
+	list: (s) => (hasDatabaseUrl() ? postgresRepository : seedRepository).list(s),
+	bySlug: (slug) =>
+		(hasDatabaseUrl() ? postgresRepository : seedRepository).bySlug(slug),
+	byStock: (stock) =>
+		(hasDatabaseUrl() ? postgresRepository : seedRepository).byStock(stock),
+	featured: () =>
+		(hasDatabaseUrl() ? postgresRepository : seedRepository).featured(),
+	recent: (limit) =>
+		(hasDatabaseUrl() ? postgresRepository : seedRepository).recent(limit),
+	similar: (v, limit) =>
+		(hasDatabaseUrl() ? postgresRepository : seedRepository).similar(v, limit),
+	categoryCounts: () =>
+		(hasDatabaseUrl() ? postgresRepository : seedRepository).categoryCounts(),
+	categoryStats: () =>
+		(hasDatabaseUrl() ? postgresRepository : seedRepository).categoryStats(),
+	makes: () => (hasDatabaseUrl() ? postgresRepository : seedRepository).makes(),
+	modelsByMake: () =>
+		(hasDatabaseUrl() ? postgresRepository : seedRepository).modelsByMake(),
+	count: () => (hasDatabaseUrl() ? postgresRepository : seedRepository).count(),
+	countMatching: (s) =>
+		(hasDatabaseUrl() ? postgresRepository : seedRepository).countMatching(s),
+	bounds: () =>
+		(hasDatabaseUrl() ? postgresRepository : seedRepository).bounds(),
+};

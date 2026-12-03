@@ -1,0 +1,58 @@
+import dotenv from "dotenv";
+import { z } from "zod";
+
+const serverEnvSchema = z.object({
+	DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+	AUTH_SECRET: z.string().min(1, "AUTH_SECRET is required"),
+	SUPABASE_URL: z.string().url("SUPABASE_URL must be a valid URL"),
+	SUPABASE_PUBLISHABLE_KEY: z
+		.string()
+		.min(1, "SUPABASE_PUBLISHABLE_KEY is required"),
+	SUPABASE_BUCKET: z.string().min(1, "SUPABASE_BUCKET is required"),
+	RESEND_API_KEY: z.string().min(1, "RESEND_API_KEY is required"),
+	RESEND_FROM: z
+		.string()
+		.optional()
+		.default("Auto Royal <support@autoroyal.com>"),
+});
+
+export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+let envFileLoaded = false;
+let cachedEnv: ServerEnv | null = null;
+
+function ensureEnvLoaded(): void {
+	if (envFileLoaded) return;
+	envFileLoaded = true;
+	if (!process.env.DATABASE_URL) {
+		dotenv.config({ path: ".env.local", quiet: true });
+		dotenv.config({ path: ".env", quiet: true });
+	}
+}
+
+export function getServerEnv(): ServerEnv {
+	ensureEnvLoaded();
+	if (cachedEnv) return cachedEnv;
+	const parsed = serverEnvSchema.safeParse({
+		DATABASE_URL: process.env.DATABASE_URL,
+		AUTH_SECRET: process.env.AUTH_SECRET,
+		SUPABASE_URL: process.env.SUPABASE_URL,
+		SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+		SUPABASE_BUCKET: process.env.SUPABASE_BUCKET,
+		RESEND_API_KEY: process.env.RESEND_API_KEY,
+		RESEND_FROM: process.env.RESEND_FROM || undefined,
+	});
+	if (!parsed.success) {
+		const issues = parsed.error.issues
+			.map((i) => `${i.path.join(".")}: ${i.message}`)
+			.join("; ");
+		throw new Error(`Invalid server environment configuration: ${issues}`);
+	}
+	cachedEnv = parsed.data;
+	return cachedEnv;
+}
+
+export function hasDatabaseUrl(): boolean {
+	ensureEnvLoaded();
+	return Boolean(process.env.DATABASE_URL?.trim());
+}

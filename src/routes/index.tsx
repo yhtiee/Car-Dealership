@@ -18,6 +18,7 @@ import { site } from "#/lib/site";
 import { getHomeData } from "#/server/inventory.functions";
 
 export const Route = createFileRoute("/")({
+	staleTime: 0,
 	loader: () => getHomeData(),
 	head: () => {
 		const s = seo({

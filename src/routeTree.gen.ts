@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AccessibilityRouteImport } from './routes/accessibility'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DisclosuresRouteImport } from './routes/disclosures'
 import { Route as FinancingRouteImport } from './routes/financing'
@@ -20,7 +21,16 @@ import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
 import { Route as SellYourCarRouteImport } from './routes/sell-your-car'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TradeInRouteImport } from './routes/trade-in'
+import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminAnalyticsRouteImport } from './routes/admin.analytics'
+import { Route as AdminBackupRouteImport } from './routes/admin.backup'
+import { Route as AdminFeaturedRouteImport } from './routes/admin.featured'
+import { Route as AdminLoginRouteImport } from './routes/admin.login'
+import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as VehicleSlugRouteImport } from './routes/vehicle.$slug'
+import { Route as AdminInventoryIndexRouteImport } from './routes/admin.inventory.index'
+import { Route as AdminInventoryIdRouteImport } from './routes/admin.inventory.$id'
+import { Route as AdminInventoryNewRouteImport } from './routes/admin.inventory.new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -35,6 +45,11 @@ const AboutRoute = AboutRouteImport.update({
 const AccessibilityRoute = AccessibilityRouteImport.update({
   id: '/accessibility',
   path: '/accessibility',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ContactRoute = ContactRouteImport.update({
@@ -77,16 +92,62 @@ const TradeInRoute = TradeInRouteImport.update({
   path: '/trade-in',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAnalyticsRoute = AdminAnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminBackupRoute = AdminBackupRouteImport.update({
+  id: '/backup',
+  path: '/backup',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminFeaturedRoute = AdminFeaturedRouteImport.update({
+  id: '/featured',
+  path: '/featured',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminLoginRoute = AdminLoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AdminRoute,
+} as any)
 const VehicleSlugRoute = VehicleSlugRouteImport.update({
   id: '/vehicle/$slug',
   path: '/vehicle/$slug',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminInventoryIndexRoute = AdminInventoryIndexRouteImport.update({
+  id: '/inventory/',
+  path: '/inventory/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminInventoryIdRoute = AdminInventoryIdRouteImport.update({
+  id: '/inventory/$id',
+  path: '/inventory/$id',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminInventoryNewRoute = AdminInventoryNewRouteImport.update({
+  id: '/inventory/new',
+  path: '/inventory/new',
+  getParentRoute: () => AdminRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/accessibility': typeof AccessibilityRoute
+  '/admin': typeof AdminRouteWithChildren
   '/contact': typeof ContactRoute
   '/disclosures': typeof DisclosuresRoute
   '/financing': typeof FinancingRoute
@@ -95,7 +156,16 @@ export interface FileRoutesByFullPath {
   '/sell-your-car': typeof SellYourCarRoute
   '/terms': typeof TermsRoute
   '/trade-in': typeof TradeInRoute
+  '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/backup': typeof AdminBackupRoute
+  '/admin/featured': typeof AdminFeaturedRoute
+  '/admin/login': typeof AdminLoginRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
+  '/admin/': typeof AdminIndexRoute
+  '/admin/inventory/$id': typeof AdminInventoryIdRoute
+  '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/admin/inventory/': typeof AdminInventoryIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -109,13 +179,23 @@ export interface FileRoutesByTo {
   '/sell-your-car': typeof SellYourCarRoute
   '/terms': typeof TermsRoute
   '/trade-in': typeof TradeInRoute
+  '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/backup': typeof AdminBackupRoute
+  '/admin/featured': typeof AdminFeaturedRoute
+  '/admin/login': typeof AdminLoginRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
+  '/admin': typeof AdminIndexRoute
+  '/admin/inventory/$id': typeof AdminInventoryIdRoute
+  '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/admin/inventory': typeof AdminInventoryIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/accessibility': typeof AccessibilityRoute
+  '/admin': typeof AdminRouteWithChildren
   '/contact': typeof ContactRoute
   '/disclosures': typeof DisclosuresRoute
   '/financing': typeof FinancingRoute
@@ -124,7 +204,16 @@ export interface FileRoutesById {
   '/sell-your-car': typeof SellYourCarRoute
   '/terms': typeof TermsRoute
   '/trade-in': typeof TradeInRoute
+  '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/backup': typeof AdminBackupRoute
+  '/admin/featured': typeof AdminFeaturedRoute
+  '/admin/login': typeof AdminLoginRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
+  '/admin/': typeof AdminIndexRoute
+  '/admin/inventory/$id': typeof AdminInventoryIdRoute
+  '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/admin/inventory/': typeof AdminInventoryIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -132,6 +221,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/accessibility'
+    | '/admin'
     | '/contact'
     | '/disclosures'
     | '/financing'
@@ -140,7 +230,16 @@ export interface FileRouteTypes {
     | '/sell-your-car'
     | '/terms'
     | '/trade-in'
+    | '/admin/analytics'
+    | '/admin/backup'
+    | '/admin/featured'
+    | '/admin/login'
+    | '/admin/settings'
     | '/vehicle/$slug'
+    | '/admin/'
+    | '/admin/inventory/$id'
+    | '/admin/inventory/new'
+    | '/admin/inventory/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -154,12 +253,22 @@ export interface FileRouteTypes {
     | '/sell-your-car'
     | '/terms'
     | '/trade-in'
+    | '/admin/analytics'
+    | '/admin/backup'
+    | '/admin/featured'
+    | '/admin/login'
+    | '/admin/settings'
     | '/vehicle/$slug'
+    | '/admin'
+    | '/admin/inventory/$id'
+    | '/admin/inventory/new'
+    | '/admin/inventory'
   id:
     | '__root__'
     | '/'
     | '/about'
     | '/accessibility'
+    | '/admin'
     | '/contact'
     | '/disclosures'
     | '/financing'
@@ -168,13 +277,23 @@ export interface FileRouteTypes {
     | '/sell-your-car'
     | '/terms'
     | '/trade-in'
+    | '/admin/analytics'
+    | '/admin/backup'
+    | '/admin/featured'
+    | '/admin/login'
+    | '/admin/settings'
     | '/vehicle/$slug'
+    | '/admin/'
+    | '/admin/inventory/$id'
+    | '/admin/inventory/new'
+    | '/admin/inventory/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   AccessibilityRoute: typeof AccessibilityRoute
+  AdminRoute: typeof AdminRouteWithChildren
   ContactRoute: typeof ContactRoute
   DisclosuresRoute: typeof DisclosuresRoute
   FinancingRoute: typeof FinancingRoute
@@ -207,6 +326,13 @@ declare module '@tanstack/react-router' {
       path: '/accessibility'
       fullPath: '/accessibility'
       preLoaderRoute: typeof AccessibilityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/contact': {
@@ -265,6 +391,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TradeInRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/analytics': {
+      id: '/admin/analytics'
+      path: '/analytics'
+      fullPath: '/admin/analytics'
+      preLoaderRoute: typeof AdminAnalyticsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/backup': {
+      id: '/admin/backup'
+      path: '/backup'
+      fullPath: '/admin/backup'
+      preLoaderRoute: typeof AdminBackupRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/featured': {
+      id: '/admin/featured'
+      path: '/featured'
+      fullPath: '/admin/featured'
+      preLoaderRoute: typeof AdminFeaturedRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/login': {
+      id: '/admin/login'
+      path: '/login'
+      fullPath: '/admin/login'
+      preLoaderRoute: typeof AdminLoginRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/settings': {
+      id: '/admin/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/vehicle/$slug': {
       id: '/vehicle/$slug'
       path: '/vehicle/$slug'
@@ -272,13 +440,61 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VehicleSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/inventory/': {
+      id: '/admin/inventory/'
+      path: '/inventory'
+      fullPath: '/admin/inventory/'
+      preLoaderRoute: typeof AdminInventoryIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/inventory/$id': {
+      id: '/admin/inventory/$id'
+      path: '/inventory/$id'
+      fullPath: '/admin/inventory/$id'
+      preLoaderRoute: typeof AdminInventoryIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/inventory/new': {
+      id: '/admin/inventory/new'
+      path: '/inventory/new'
+      fullPath: '/admin/inventory/new'
+      preLoaderRoute: typeof AdminInventoryNewRouteImport
+      parentRoute: typeof AdminRoute
+    }
   }
 }
+
+interface AdminRouteChildren {
+  AdminAnalyticsRoute: typeof AdminAnalyticsRoute
+  AdminBackupRoute: typeof AdminBackupRoute
+  AdminFeaturedRoute: typeof AdminFeaturedRoute
+  AdminLoginRoute: typeof AdminLoginRoute
+  AdminSettingsRoute: typeof AdminSettingsRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+  AdminInventoryIdRoute: typeof AdminInventoryIdRoute
+  AdminInventoryNewRoute: typeof AdminInventoryNewRoute
+  AdminInventoryIndexRoute: typeof AdminInventoryIndexRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminAnalyticsRoute: AdminAnalyticsRoute,
+  AdminBackupRoute: AdminBackupRoute,
+  AdminFeaturedRoute: AdminFeaturedRoute,
+  AdminLoginRoute: AdminLoginRoute,
+  AdminSettingsRoute: AdminSettingsRoute,
+  AdminIndexRoute: AdminIndexRoute,
+  AdminInventoryIdRoute: AdminInventoryIdRoute,
+  AdminInventoryNewRoute: AdminInventoryNewRoute,
+  AdminInventoryIndexRoute: AdminInventoryIndexRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   AccessibilityRoute: AccessibilityRoute,
+  AdminRoute: AdminRouteWithChildren,
   ContactRoute: ContactRoute,
   DisclosuresRoute: DisclosuresRoute,
   FinancingRoute: FinancingRoute,

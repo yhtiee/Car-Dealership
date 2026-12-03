@@ -1,0 +1,258 @@
+import {
+	deleteCookie,
+	getCookie,
+	getRequestHeader,
+	setCookie,
+} from "@tanstack/react-start/server";
+import { and, eq, gt, isNull } from "drizzle-orm";
+import { getDb, withDbRetry } from "#/server/db";
+import {
+	adminOtpChallengesTable,
+	adminSessionsTable,
+	adminUsersTable,
+	auditLogsTable,
+} from "#/server/db/schema";
+import type { AuditAction } from "#/types/admin";
+import { generateOpaqueToken, sha256 } from "./crypto";
+
+export const ADMIN_SESSION_COOKIE = "ar_admin_session";
+const THIRTY_DAYS_SECONDS = 30 * 24 * 60 * 60;
+
+export interface AuthenticatedAdmin {
+	sessionId: string;
+	trustedDevice: boolean;
+	authenticatedAt: string;
+	lastActivityAt: string;
+	user: {
+		id: string;
+		name: string;
+		email: string;
+		role: "Owner";
+		twoFactorEnabled: boolean;
+		twoFactorEmail: string;
+		sessionTimeoutMinutes: number;
+		backupCodesRemaining: number;
+		updatedAt: string;
+	};
+}
+
+function parseSessionCookie(
+	raw: string | undefined,
+): { sessionId: string; token: string } | null {
+	if (!raw) return null;
+	const dot = raw.indexOf(".");
+	if (dot <= 0) return null;
+	const sessionId = raw.slice(0, dot);
+	const token = raw.slice(dot + 1);
+	if (!sessionId || !token) return null;
+	return { sessionId, token };
+}
+
+export async function createAdminSessionCookie(
+	user: {
+		id: string;
+		sessionTimeoutMinutes: number;
+	},
+	trustedDevice: boolean,
+): Promise<{ sessionId: string; expiresAt: Date }> {
+	const db = getDb();
+	const rawToken = generateOpaqueToken(32);
+	const tokenHash = sha256(rawToken);
+	const now = new Date();
+	const ttlMs = trustedDevice
+		? THIRTY_DAYS_SECONDS * 1000
+		: Math.max(user.sessionTimeoutMinutes, 30) * 60 * 1000 * 4;
+	const expiresAt = new Date(now.getTime() + ttlMs);
+
+	const userAgent = getRequestHeader("user-agent") ?? null;
+	const ipAddress =
+		getRequestHeader("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+
+	const [created] = await db
+		.insert(adminSessionsTable)
+		.values({
+			userId: user.id,
+			tokenHash,
+			trustedDevice,
+			userAgent,
+			ipAddress,
+			lastActivityAt: now,
+			expiresAt,
+		})
+		.returning({ id: adminSessionsTable.id });
+
+	await db
+		.update(adminUsersTable)
+		.set({ lastLoginAt: now, failedAttempts: 0, lockedUntil: null })
+		.where(eq(adminUsersTable.id, user.id));
+
+	setCookie(ADMIN_SESSION_COOKIE, `${created.id}.${rawToken}`, {
+		httpOnly: true,
+		sameSite: "lax",
+		secure: process.env.NODE_ENV === "production",
+		path: "/",
+		maxAge: trustedDevice ? THIRTY_DAYS_SECONDS : 12 * 60 * 60,
+	});
+
+	return { sessionId: created.id, expiresAt };
+}
+
+export async function getOptionalAdminSession(): Promise<AuthenticatedAdmin | null> {
+	const raw = getCookie(ADMIN_SESSION_COOKIE);
+	const parsed = parseSessionCookie(raw);
+	if (!parsed) return null;
+
+	const db = getDb();
+	const tokenHash = sha256(parsed.token);
+	const rows = await withDbRetry(() =>
+		db
+			.select({
+				session: adminSessionsTable,
+				user: adminUsersTable,
+			})
+			.from(adminSessionsTable)
+			.innerJoin(
+				adminUsersTable,
+				eq(adminSessionsTable.userId, adminUsersTable.id),
+			)
+			.where(
+				and(
+					eq(adminSessionsTable.id, parsed.sessionId),
+					eq(adminSessionsTable.tokenHash, tokenHash),
+				),
+			)
+			.limit(1),
+	);
+
+	if (rows.length === 0) return null;
+	const { session, user } = rows[0];
+
+	const nowMs = Date.now();
+	if (session.expiresAt.getTime() < nowMs) {
+		await db
+			.delete(adminSessionsTable)
+			.where(eq(adminSessionsTable.id, session.id));
+		deleteCookie(ADMIN_SESSION_COOKIE, { path: "/" });
+		return null;
+	}
+
+	const idleLimitMs =
+		(session.trustedDevice ? 30 * 24 * 60 : user.sessionTimeoutMinutes) *
+		60_000;
+	if (nowMs - session.lastActivityAt.getTime() > idleLimitMs) {
+		await db
+			.delete(adminSessionsTable)
+			.where(eq(adminSessionsTable.id, session.id));
+		deleteCookie(ADMIN_SESSION_COOKIE, { path: "/" });
+		return null;
+	}
+
+	// Slide activity timestamp at most once per minute
+	if (nowMs - session.lastActivityAt.getTime() > 60_000) {
+		await db
+			.update(adminSessionsTable)
+			.set({ lastActivityAt: new Date(nowMs) })
+			.where(eq(adminSessionsTable.id, session.id));
+	}
+
+	return {
+		sessionId: session.id,
+		trustedDevice: session.trustedDevice,
+		authenticatedAt: session.createdAt.toISOString(),
+		lastActivityAt: session.lastActivityAt.toISOString(),
+		user: {
+			id: user.id,
+			name: user.name,
+			email: user.email,
+			role: "Owner",
+			twoFactorEnabled: user.twoFactorEnabled,
+			twoFactorEmail: user.twoFactorEmail,
+			sessionTimeoutMinutes: user.sessionTimeoutMinutes,
+			backupCodesRemaining: Array.isArray(user.backupCodeHashes)
+				? user.backupCodeHashes.length
+				: 0,
+			updatedAt: user.updatedAt.toISOString(),
+		},
+	};
+}
+
+export async function requireAdminSession(): Promise<AuthenticatedAdmin> {
+	const auth = await getOptionalAdminSession();
+	if (!auth) {
+		throw new Error("Unauthorized: please sign in to Auto Royal Admin.");
+	}
+	return auth;
+}
+
+export async function revokeCurrentAdminSession(): Promise<string | null> {
+	const raw = getCookie(ADMIN_SESSION_COOKIE);
+	const parsed = parseSessionCookie(raw);
+	let actorEmail: string | null = null;
+	if (parsed) {
+		const auth = await getOptionalAdminSession();
+		actorEmail = auth?.user.email ?? null;
+		const db = getDb();
+		await db
+			.delete(adminSessionsTable)
+			.where(eq(adminSessionsTable.id, parsed.sessionId));
+	}
+	deleteCookie(ADMIN_SESSION_COOKIE, { path: "/" });
+	return actorEmail;
+}
+
+/** Verify and consume a short-lived server-side step-up Email 2FA token. */
+export async function consumeStepUpToken(
+	userId: string,
+	stepUpToken: string | undefined,
+): Promise<boolean> {
+	if (!stepUpToken?.trim()) return false;
+	const db = getDb();
+	const tokenHash = sha256(stepUpToken.trim());
+	const now = new Date();
+	const rows = await db
+		.select({ id: adminOtpChallengesTable.id })
+		.from(adminOtpChallengesTable)
+		.where(
+			and(
+				eq(adminOtpChallengesTable.userId, userId),
+				eq(adminOtpChallengesTable.purpose, "step_up"),
+				eq(adminOtpChallengesTable.stepUpTokenHash, tokenHash),
+				gt(adminOtpChallengesTable.stepUpExpiresAt, now),
+				isNull(adminOtpChallengesTable.consumedAt),
+			),
+		)
+		.limit(1);
+
+	if (rows.length === 0) return false;
+	await db
+		.update(adminOtpChallengesTable)
+		.set({ consumedAt: now })
+		.where(eq(adminOtpChallengesTable.id, rows[0].id));
+	return true;
+}
+
+export async function recordAuditLog({
+	actorEmail,
+	action,
+	vehicleId,
+	vehicleTitle,
+	summary,
+	metadata = {},
+}: {
+	actorEmail: string;
+	action: AuditAction;
+	vehicleId?: number;
+	vehicleTitle?: string;
+	summary: string;
+	metadata?: Record<string, unknown>;
+}): Promise<void> {
+	const db = getDb();
+	await db.insert(auditLogsTable).values({
+		actorEmail,
+		action,
+		vehicleId: vehicleId ?? null,
+		vehicleTitle: vehicleTitle ?? null,
+		summary,
+		metadata,
+	});
+}

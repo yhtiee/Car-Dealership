@@ -1,0 +1,366 @@
+import { Card, CardContent, CardHeader } from "#/components/ui/card";
+import { Skeleton } from "#/components/ui/skeleton";
+
+const KEYS_6 = ["a", "b", "c", "d", "e", "f"];
+const KEYS_5 = ["a", "b", "c", "d", "e"];
+const KEYS_4 = ["a", "b", "c", "d"];
+
+export function AdminSessionSplash() {
+	return (
+		<output
+			aria-live="polite"
+			className="grid min-h-svh place-items-center bg-background px-6"
+		>
+			<div className="flex flex-col items-center gap-4">
+				<div className="animate-pulse">
+					<img
+						src="/brand/logo-on-dark.png"
+						alt="Auto Royal"
+						className="h-9 w-auto light:hidden sm:h-10"
+					/>
+					<img
+						src="/brand/logo-on-light.png"
+						alt="Auto Royal"
+						className="hidden h-9 w-auto light:block sm:h-10"
+					/>
+				</div>
+				<span className="sr-only">Checking admin session</span>
+			</div>
+		</output>
+	);
+}
+
+export function InventorySkeleton() {
+	return (
+		<section
+			className="space-y-5"
+			aria-busy="true"
+			aria-label="Loading inventory"
+		>
+			{/* 6 status tiles */}
+			<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+				{KEYS_6.map((k) => (
+					<div key={k} className="rounded-lg border bg-card px-3.5 py-2.5">
+						<Skeleton className="h-3.5 w-20" />
+						<Skeleton className="mt-2 h-6 w-10" />
+					</div>
+				))}
+			</div>
+
+			{/* Tabs + Add button */}
+			<div className="flex items-center justify-between gap-3">
+				<Skeleton className="h-9 w-72 rounded-lg" />
+				<Skeleton className="hidden h-9 w-32 rounded-md sm:block" />
+			</div>
+
+			{/* Search & filter row */}
+			<div className="flex flex-col gap-2.5 sm:flex-row">
+				<Skeleton className="h-9 flex-1" />
+				<div className="flex gap-2">
+					<Skeleton className="h-9 w-32" />
+					<Skeleton className="h-9 w-32" />
+					<Skeleton className="h-9 w-36" />
+				</div>
+			</div>
+
+			{/* Desktop table skeleton */}
+			<div className="hidden overflow-hidden rounded-lg border bg-card md:block">
+				<div className="border-b bg-muted/30 px-4 py-3">
+					<Skeleton className="h-4 w-full max-w-2xl" />
+				</div>
+				<div className="divide-y">
+					{KEYS_6.map((k) => (
+						<div key={k} className="flex items-center gap-4 px-4 py-3">
+							<Skeleton className="size-4 rounded-sm" />
+							<Skeleton className="aspect-[3/2] w-16 rounded-md" />
+							<div className="flex-1 space-y-2">
+								<Skeleton className="h-4 w-48" />
+								<Skeleton className="h-3.5 w-36" />
+							</div>
+							<Skeleton className="h-5 w-20" />
+							<Skeleton className="h-6 w-24 rounded-md" />
+							<Skeleton className="h-4 w-16" />
+							<Skeleton className="h-4 w-10" />
+							<Skeleton className="size-8 rounded-md" />
+						</div>
+					))}
+				</div>
+				<div className="flex items-center justify-between border-t px-4 py-3">
+					<Skeleton className="h-4 w-40" />
+					<Skeleton className="h-8 w-52" />
+				</div>
+			</div>
+
+			{/* Mobile card skeletons */}
+			<div className="space-y-2.5 md:hidden">
+				{KEYS_4.map((k) => (
+					<div key={k} className="rounded-lg border bg-card p-3.5">
+						<div className="flex items-start gap-3">
+							<Skeleton className="aspect-[3/2] w-20 rounded-md" />
+							<div className="flex-1 space-y-2">
+								<Skeleton className="h-4 w-3/4" />
+								<Skeleton className="h-3.5 w-1/2" />
+							</div>
+						</div>
+						<div className="mt-3 flex items-center justify-between border-t pt-2.5">
+							<Skeleton className="h-5 w-20" />
+							<Skeleton className="h-6 w-24" />
+						</div>
+					</div>
+				))}
+			</div>
+		</section>
+	);
+}
+
+export function AnalyticsSkeleton() {
+	return (
+		<section
+			className="space-y-6"
+			aria-busy="true"
+			aria-label="Loading analytics"
+		>
+			<div className="flex items-center justify-between gap-3">
+				<Skeleton className="h-4 w-72" />
+				<div className="flex gap-2">
+					<Skeleton className="h-9 w-44 rounded-lg" />
+					<Skeleton className="h-9 w-28" />
+				</div>
+			</div>
+
+			<div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+				{KEYS_4.map((k) => (
+					<Card key={k} className="gap-2 py-4 shadow-none">
+						<CardHeader className="px-4 pb-0">
+							<Skeleton className="h-3.5 w-28" />
+						</CardHeader>
+						<CardContent className="space-y-2 px-4">
+							<Skeleton className="h-7 w-32" />
+							<Skeleton className="h-3.5 w-40" />
+						</CardContent>
+					</Card>
+				))}
+			</div>
+
+			<div className="grid gap-5 lg:grid-cols-7">
+				<Card className="gap-0 py-0 shadow-none lg:col-span-4">
+					<CardHeader className="space-y-2 border-b px-5 py-4">
+						<Skeleton className="h-4 w-44" />
+						<Skeleton className="h-3.5 w-64" />
+					</CardHeader>
+					<CardContent className="p-5">
+						<Skeleton className="h-[260px] w-full rounded-md" />
+					</CardContent>
+				</Card>
+				<Card className="gap-0 py-0 shadow-none lg:col-span-3">
+					<CardHeader className="space-y-2 border-b px-5 py-4">
+						<Skeleton className="h-4 w-44" />
+						<Skeleton className="h-3.5 w-52" />
+					</CardHeader>
+					<CardContent className="space-y-4 p-5">
+						<Skeleton className="h-[205px] w-full rounded-md" />
+						<Skeleton className="h-10 w-full" />
+					</CardContent>
+				</Card>
+			</div>
+
+			<div className="grid gap-5 lg:grid-cols-2">
+				{["left", "right"].map((side) => (
+					<Card key={side} className="gap-0 py-0 shadow-none">
+						<CardHeader className="space-y-2 border-b px-5 py-4">
+							<Skeleton className="h-4 w-44" />
+							<Skeleton className="h-3.5 w-64" />
+						</CardHeader>
+						<CardContent className="divide-y p-0">
+							{KEYS_5.map((k) => (
+								<div
+									key={k}
+									className="flex items-center justify-between gap-4 px-5 py-3"
+								>
+									<div className="space-y-1.5">
+										<Skeleton className="h-4 w-44" />
+										<Skeleton className="h-3 w-24" />
+									</div>
+									<Skeleton className="h-4 w-16" />
+								</div>
+							))}
+						</CardContent>
+					</Card>
+				))}
+			</div>
+		</section>
+	);
+}
+
+export function FeaturedSkeleton() {
+	return (
+		<section
+			className="space-y-5"
+			aria-busy="true"
+			aria-label="Loading featured"
+		>
+			<div className="flex items-center justify-between gap-3">
+				<Skeleton className="h-4 w-80" />
+				<div className="flex gap-2">
+					<Skeleton className="h-9 w-32" />
+					<Skeleton className="h-9 w-36" />
+				</div>
+			</div>
+			<Card className="gap-0 py-0 shadow-none">
+				<CardHeader className="space-y-2 border-b px-5 py-4">
+					<Skeleton className="h-5 w-40" />
+					<Skeleton className="h-4 w-72" />
+				</CardHeader>
+				<CardContent className="divide-y p-0">
+					{KEYS_5.map((k) => (
+						<div
+							key={k}
+							className="flex items-center justify-between gap-3 px-5 py-3"
+						>
+							<div className="flex items-center gap-3">
+								<Skeleton className="size-6 rounded-md" />
+								<Skeleton className="aspect-[3/2] w-16 rounded-md" />
+								<div className="space-y-1.5">
+									<Skeleton className="h-4 w-44" />
+									<Skeleton className="h-3.5 w-32" />
+								</div>
+							</div>
+							<div className="flex gap-1">
+								<Skeleton className="size-8" />
+								<Skeleton className="size-8" />
+								<Skeleton className="size-8" />
+							</div>
+						</div>
+					))}
+				</CardContent>
+			</Card>
+		</section>
+	);
+}
+
+export function BackupSkeleton() {
+	return (
+		<section
+			className="space-y-6"
+			aria-busy="true"
+			aria-label="Loading backups"
+		>
+			<div className="grid gap-5 lg:grid-cols-2">
+				{["csv", "json"].map((k) => (
+					<Card key={k} className="gap-0 py-0 shadow-none">
+						<CardHeader className="space-y-2 border-b px-5 py-4">
+							<Skeleton className="h-5 w-48" />
+							<Skeleton className="h-4 w-72" />
+						</CardHeader>
+						<CardContent className="space-y-4 p-5">
+							<div className="grid gap-4 sm:grid-cols-2">
+								<Skeleton className="h-14 w-full" />
+								<Skeleton className="h-14 w-full" />
+							</div>
+							<div className="flex items-center justify-between border-t pt-4">
+								<Skeleton className="h-4 w-32" />
+								<Skeleton className="h-9 w-36" />
+							</div>
+						</CardContent>
+					</Card>
+				))}
+			</div>
+			<Card className="gap-0 py-0 shadow-none">
+				<CardHeader className="space-y-2 border-b px-5 py-4">
+					<Skeleton className="h-5 w-44" />
+					<Skeleton className="h-4 w-64" />
+				</CardHeader>
+				<CardContent className="divide-y p-0">
+					{KEYS_4.map((k) => (
+						<div
+							key={k}
+							className="flex items-center justify-between gap-4 px-5 py-3.5"
+						>
+							<Skeleton className="h-4 w-44" />
+							<Skeleton className="h-5 w-24" />
+							<Skeleton className="h-4 w-36" />
+							<Skeleton className="h-4 w-12" />
+						</div>
+					))}
+				</CardContent>
+			</Card>
+		</section>
+	);
+}
+
+export function SettingsSkeleton() {
+	return (
+		<section
+			className="space-y-6"
+			aria-busy="true"
+			aria-label="Loading settings"
+		>
+			<div className="grid gap-5 lg:grid-cols-2">
+				{["profile", "password"].map((k) => (
+					<Card key={k} className="gap-0 py-0 shadow-none">
+						<CardHeader className="space-y-2 border-b px-5 py-4">
+							<Skeleton className="h-5 w-36" />
+							<Skeleton className="h-4 w-64" />
+						</CardHeader>
+						<CardContent className="space-y-4 p-5">
+							<Skeleton className="h-14 w-full" />
+							<Skeleton className="h-14 w-full" />
+							<div className="flex justify-end border-t pt-4">
+								<Skeleton className="h-9 w-36" />
+							</div>
+						</CardContent>
+					</Card>
+				))}
+			</div>
+			<Card className="gap-0 py-0 shadow-none">
+				<CardHeader className="space-y-2 border-b px-5 py-4">
+					<Skeleton className="h-5 w-64" />
+					<Skeleton className="h-4 w-80" />
+				</CardHeader>
+				<CardContent className="grid gap-6 p-5 lg:grid-cols-2">
+					<div className="space-y-4">
+						<Skeleton className="h-20 w-full rounded-lg" />
+						<div className="grid gap-4 sm:grid-cols-2">
+							<Skeleton className="h-14 w-full" />
+							<Skeleton className="h-14 w-full" />
+						</div>
+					</div>
+					<Skeleton className="h-44 w-full rounded-lg" />
+				</CardContent>
+			</Card>
+		</section>
+	);
+}
+
+export function VehicleEditorSkeleton() {
+	return (
+		<section
+			className="space-y-5"
+			aria-busy="true"
+			aria-label="Loading vehicle editor"
+		>
+			<div className="flex items-center justify-between gap-3">
+				<div className="space-y-2">
+					<Skeleton className="h-6 w-56" />
+					<Skeleton className="h-4 w-44" />
+				</div>
+				<div className="flex gap-2">
+					<Skeleton className="h-9 w-24" />
+					<Skeleton className="h-9 w-32" />
+				</div>
+			</div>
+			<Skeleton className="h-9 w-80 rounded-lg" />
+			<Card className="gap-0 py-0 shadow-none">
+				<CardHeader className="space-y-2 border-b px-5 py-4">
+					<Skeleton className="h-5 w-44" />
+					<Skeleton className="h-4 w-72" />
+				</CardHeader>
+				<CardContent className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+					{KEYS_6.map((k) => (
+						<Skeleton key={k} className="h-14 w-full" />
+					))}
+				</CardContent>
+			</Card>
+		</section>
+	);
+}

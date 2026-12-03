@@ -61,6 +61,12 @@ export interface Vehicle {
 	highlights: string[];
 	/** First photo is the cover. Empty = "Photos coming soon". */
 	photos: PhotoKey[];
+	/** Direct CDN cover URL when uploaded via Supabase Storage. */
+	coverImageUrl?: string;
+	/** Optional prior price for "Was $X" display. */
+	previousPrice?: number | null;
+	/** True when selling price is hidden behind "Call for Price". */
+	callForPrice?: boolean;
 	features: Record<string, string[]>;
 }
 

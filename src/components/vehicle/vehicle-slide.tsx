@@ -16,7 +16,11 @@ export function VehicleSlide({
 	vehicle: v,
 	size = "card",
 }: {
-	vehicle: Vehicle;
+	vehicle: Vehicle & {
+		coverImageUrl?: string;
+		callForPrice?: boolean;
+		previousPrice?: number | null;
+	};
 	size?: "hero" | "card";
 }) {
 	const hero = size === "hero";
@@ -25,6 +29,7 @@ export function VehicleSlide({
 			? bodyLabel(v.body)
 			: `${CATEGORY_META[v.category].label} · ${bodyLabel(v.body)}`;
 	const photo = v.photos[0];
+	const customCover = v.coverImageUrl;
 
 	const actions = (className: string) => (
 		<div className={cn("relative z-[3] gap-2.5", className)}>
@@ -65,20 +70,30 @@ export function VehicleSlide({
 			)}
 		>
 			<div className="tslide-media relative isolate aspect-[3/2] bg-[#111] text-white">
-				{photo && (
+				{customCover ? (
 					<img
-						src={photoUrl(photo, 1400)}
-						srcSet={photoSrcSet(photo, [640, 1000, 1400, 2000])}
-						sizes={
-							hero
-								? "(min-width: 768px) 70vw, 86vw"
-								: "(min-width: 1024px) 29vw, (min-width: 640px) 44vw, 76vw"
-						}
+						src={customCover}
 						alt={`${v.fullTitle}, ${v.exteriorColor}`}
 						loading="lazy"
 						decoding="async"
 						className="absolute inset-0 size-full object-cover"
 					/>
+				) : (
+					photo && (
+						<img
+							src={photoUrl(photo, 1400)}
+							srcSet={photoSrcSet(photo, [640, 1000, 1400, 2000])}
+							sizes={
+								hero
+									? "(min-width: 768px) 70vw, 86vw"
+									: "(min-width: 1024px) 29vw, (min-width: 640px) 44vw, 76vw"
+							}
+							alt={`${v.fullTitle}, ${v.exteriorColor}`}
+							loading="lazy"
+							decoding="async"
+							className="absolute inset-0 size-full object-cover"
+						/>
+					)
 				)}
 				<p
 					className={cn(
@@ -118,16 +133,19 @@ export function VehicleSlide({
 						)}
 					>
 						<span>
-							{money(v.price)} · {miles(v.mileage)}
+							{v.callForPrice ? "Call for Price" : money(v.price)} ·{" "}
+							{miles(v.mileage)}
 						</span>
-						<Link
-							to="/vehicle/$slug"
-							params={{ slug: v.slug }}
-							hash="payment"
-							className="relative z-[3] underline decoration-white/50 underline-offset-4 hover:decoration-acc-d-text"
-						>
-							Est. {money(estimateMonthly(v.price))}/mo*
-						</Link>
+						{!v.callForPrice && v.price > 0 && (
+							<Link
+								to="/vehicle/$slug"
+								params={{ slug: v.slug }}
+								hash="payment"
+								className="relative z-[3] underline decoration-white/50 underline-offset-4 hover:decoration-acc-d-text"
+							>
+								Est. {money(estimateMonthly(v.price))}/mo*
+							</Link>
+						)}
 					</p>
 					{hero && actions("mt-4.5 hidden md:flex")}
 				</div>

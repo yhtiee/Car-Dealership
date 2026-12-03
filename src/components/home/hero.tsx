@@ -52,9 +52,7 @@ const HERO_FEATURES = [
 	},
 ];
 
-const PRICE_STEPS = [
-	10000, 15000, 20000, 25000, 30000, 40000, 50000, 75000,
-];
+const PRICE_STEPS = [10000, 15000, 20000, 25000, 30000, 40000, 50000, 75000];
 
 function useFinePointer() {
 	const [fine, setFine] = useState(false);
