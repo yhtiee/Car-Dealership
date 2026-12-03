@@ -26,16 +26,22 @@ export function InventoryCard({
 		e.preventDefault();
 		onOpen(v);
 	};
+	const priceLabel = v.callForPrice ? "Call for Price" : money(v.price);
+	const hasDrop =
+		!v.callForPrice &&
+		typeof v.previousPrice === "number" &&
+		v.previousPrice > v.price;
 	return (
 		<a
 			href={`/vehicle/${v.slug}`}
 			onClick={onClick}
 			className="group block min-w-0 rounded-[20px] outline-offset-4"
-			aria-label={`${v.fullTitle}, ${money(v.price)}`}
+			aria-label={`${v.fullTitle}, ${priceLabel}`}
 		>
 			<div className="relative overflow-hidden rounded-[18px] ring-1 ring-border transition-[box-shadow] duration-300 group-hover:ring-border-strong">
 				<VehiclePhoto
 					photo={v.photos[0]}
+					src={v.coverImageUrl}
 					alt=""
 					priority={priority}
 					sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
@@ -64,11 +70,21 @@ export function InventoryCard({
 				</div>
 				<div className="flex-none text-right tabular-nums">
 					<p className="text-[17px] font-semibold tracking-[-0.015em]">
-						{money(v.price)}
+						{priceLabel}
 					</p>
-					<p className="text-[13px] text-muted-foreground">
-						{money(estimateMonthly(v.price))}/mo*
-					</p>
+					{hasDrop ? (
+						<p className="text-[12px] text-muted-foreground line-through">
+							Was {money(v.previousPrice ?? 0)}
+						</p>
+					) : (
+						!v.callForPrice &&
+						v.showPaymentEstimate !== false &&
+						v.price > 0 && (
+							<p className="text-[13px] text-muted-foreground">
+								{money(estimateMonthly(v.price))}/mo*
+							</p>
+						)
+					)}
 				</div>
 			</div>
 			<p className="mt-2 truncate px-0.5 text-[13px] text-text-2 tabular-nums">

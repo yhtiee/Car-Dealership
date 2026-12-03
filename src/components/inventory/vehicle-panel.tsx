@@ -4,9 +4,8 @@ import {
 	Check,
 	ChevronLeft,
 	ChevronRight,
-	Maximize2,
+	ExternalLink,
 	Phone,
-	Share2,
 	X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -30,13 +29,14 @@ import {
 	KeyFacts,
 	LeadActions,
 	PriceBlock,
-	shareVehicle,
+	ShareButton,
 	VehicleDisclosures,
 	VehicleFeatures,
 	VehicleGallery,
 	VehicleHeading,
 	VehicleOverview,
 	VehicleSpecs,
+	VehicleWalkaround,
 } from "#/components/vehicle/vehicle-detail";
 import { money } from "#/lib/format";
 import { LEAD_LABELS, type LeadType } from "#/lib/leads";
@@ -105,12 +105,12 @@ export function VehiclePanel({
 			<SheetContent
 				side="right"
 				showCloseButton={false}
-				className="w-full gap-0 border-l bg-background p-0 sm:max-w-none md:w-[min(1080px,94vw)] data-[state=open]:duration-300"
+				className="h-[100dvh] w-full max-w-full gap-0 overflow-hidden border-l bg-background p-0 sm:max-w-none md:w-[min(1240px,96vw)] xl:w-[min(1340px,94vw)] data-[state=open]:duration-300"
 			>
 				{vehicle && (
 					<>
 						{/* Top bar */}
-						<div className="flex min-h-16 items-center gap-2 border-b px-3 sm:px-5">
+						<div className="flex min-h-16 shrink-0 items-center gap-2 border-b px-3 sm:px-6">
 							{lead ? (
 								<Button
 									variant="ghost"
@@ -154,22 +154,18 @@ export function VehiclePanel({
 								Details, price and enquiries for the {vehicle.fullTitle},{" "}
 								{money(vehicle.price)}
 							</SheetDescription>
-							<div className="ml-auto flex items-center gap-1">
+							<div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+								<ShareButton vehicle={vehicle} variant="icon" />
 								<Button
-									variant="ghost"
-									size="icon-sm"
-									onClick={() => shareVehicle(vehicle)}
-									aria-label="Share this car"
+									asChild
+									variant="outline"
+									size="sm"
+									className="h-9 gap-1.5 px-2.5 text-xs font-semibold sm:px-3"
 								>
-									<Share2 className="size-[18px]" />
-								</Button>
-								<Button asChild variant="ghost" size="icon-sm">
-									<Link
-										to="/vehicle/$slug"
-										params={{ slug: vehicle.slug }}
-										aria-label="Open full page"
-									>
-										<Maximize2 className="size-[18px]" />
+									<Link to="/vehicle/$slug" params={{ slug: vehicle.slug }}>
+										<span className="sm:hidden">Full page</span>
+										<span className="hidden sm:inline">Open full page</span>
+										<ExternalLink className="size-3.5" />
 									</Link>
 								</Button>
 								<Button
@@ -185,10 +181,10 @@ export function VehiclePanel({
 
 						<div
 							ref={scrollRef}
-							className="flex-1 overflow-y-auto overscroll-contain"
+							className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
 						>
 							{lead ? (
-								<div className="mx-auto max-w-[560px] px-5 pt-8 sm:px-8 [--form-bg:var(--background)]">
+								<div className="mx-auto max-w-[560px] px-4 pt-6 pb-10 sm:px-8 sm:pt-8 [--form-bg:var(--background)]">
 									<h2 className="mb-6 text-2xl font-semibold tracking-[-0.025em]">
 										{LEAD_LABELS[lead]}
 									</h2>
@@ -201,14 +197,14 @@ export function VehiclePanel({
 									/>
 								</div>
 							) : (
-								<div className="grid gap-8 px-5 pt-5 pb-28 sm:px-8 sm:pt-7 md:pb-10 lg:grid-cols-[minmax(0,1.45fr)_minmax(300px,1fr)] lg:gap-10">
+								<div className="grid gap-8 px-4 pt-5 pb-28 sm:px-6 sm:pt-7 md:px-8 md:pb-12 lg:grid-cols-[minmax(0,1.35fr)_minmax(360px,1fr)] lg:gap-10 xl:grid-cols-[minmax(0,1.45fr)_minmax(400px,1fr)]">
 									<div className="min-w-0">
 										<VehicleGallery
 											vehicle={vehicle}
-											sizes="(min-width: 1024px) 620px, 94vw"
+											sizes="(min-width: 1280px) 720px, (min-width: 1024px) 620px, 96vw"
 										/>
 										{/* On narrow screens the buying column comes right after the photos. */}
-										<div className="mt-7 grid gap-4.5 lg:hidden">
+										<div className="mt-7 flex min-w-0 flex-col gap-4.5 lg:hidden">
 											<BuyColumn
 												vehicle={vehicle}
 												onLead={setLead}
@@ -220,6 +216,15 @@ export function VehiclePanel({
 												Overview
 											</h3>
 											<VehicleOverview vehicle={vehicle} />
+										</div>
+										<div className="mt-8">
+											<h3 className="mb-3 text-lg font-semibold tracking-[-0.02em]">
+												Video walkaround
+											</h3>
+											<VehicleWalkaround
+												vehicle={vehicle}
+												onRequestVideo={() => setLead("availability")}
+											/>
 										</div>
 										<Accordion
 											type="multiple"
@@ -243,21 +248,25 @@ export function VehiclePanel({
 													<VehicleFeatures vehicle={vehicle} />
 												</AccordionContent>
 											</AccordionItem>
-											<AccordionItem
-												value="payment"
-												id="panel-payment"
-												className="scroll-mt-4"
-											>
-												<AccordionTrigger className="py-5 text-base font-semibold hover:no-underline">
-													Estimate your payment
-												</AccordionTrigger>
-												<AccordionContent>
-													<PaymentCalculator
-														key={vehicle.id}
-														initialPrice={vehicle.price}
-													/>
-												</AccordionContent>
-											</AccordionItem>
+											{!vehicle.callForPrice &&
+												vehicle.showPaymentEstimate !== false &&
+												vehicle.price > 0 && (
+													<AccordionItem
+														value="payment"
+														id="panel-payment"
+														className="scroll-mt-4"
+													>
+														<AccordionTrigger className="py-5 text-base font-semibold hover:no-underline">
+															Estimate your payment
+														</AccordionTrigger>
+														<AccordionContent>
+															<PaymentCalculator
+																key={vehicle.id}
+																initialPrice={vehicle.price}
+															/>
+														</AccordionContent>
+													</AccordionItem>
+												)}
 											<AccordionItem value="disclosures">
 												<AccordionTrigger className="py-5 text-base font-semibold hover:no-underline">
 													Disclosures
@@ -269,10 +278,10 @@ export function VehiclePanel({
 										</Accordion>
 									</div>
 									<aside
-										className="hidden lg:block"
+										className="hidden min-w-0 lg:block"
 										aria-label="Price and actions"
 									>
-										<div className="sticky top-0 grid gap-4.5">
+										<div className="sticky top-0 flex min-w-0 flex-col gap-4.5">
 											<BuyColumn
 												vehicle={vehicle}
 												onLead={setLead}
@@ -287,7 +296,7 @@ export function VehiclePanel({
 						{/* Phones: thumb-reachable actions inside the panel */}
 						{!lead && (
 							<div
-								className={`grid gap-2 border-t bg-background p-3 md:hidden ${
+								className={`grid shrink-0 gap-2 border-t bg-background p-3 md:hidden ${
 									site.tel && site.phone
 										? "grid-cols-[auto_1fr]"
 										: "grid-cols-1"
@@ -335,7 +344,21 @@ function BuyColumn({
 			<PriceBlock vehicle={vehicle} onEstimate={onEstimate} />
 			<KeyFacts vehicle={vehicle} />
 			<LeadActions vehicle={vehicle} onLead={onLead} />
-			<HistoryReportButton vehicle={vehicle} />
+			<HistoryReportButton
+				vehicle={vehicle}
+				onRequestFullReport={() => onLead("availability")}
+			/>
+			<div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+				<ShareButton vehicle={vehicle} />
+				<Link
+					to="/vehicle/$slug"
+					params={{ slug: vehicle.slug }}
+					className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline"
+				>
+					Open full page
+					<ExternalLink className="size-3.5" />
+				</Link>
+			</div>
 		</>
 	);
 }

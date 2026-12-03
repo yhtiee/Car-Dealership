@@ -15,6 +15,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { SettingsSkeleton } from "#/components/admin/admin-skeletons";
+import { HistoryReportSettingsCard } from "#/components/admin/history-report-settings-card";
 import { StepUpMfaDialog } from "#/components/admin/step-up-mfa-dialog";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -637,6 +638,9 @@ function AdminSettingsPage() {
 					</div>
 				</CardContent>
 			</Card>
+
+			{/* Vehicle History Report Provider (CARFAX & Approved Providers) */}
+			<HistoryReportSettingsCard />
 
 			{/* Step-up Email 2FA confirmation dialog */}
 			<StepUpMfaDialog

@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { Camera, Star } from "lucide-react";
+import { Camera, ExternalLink, FileCheck2, Star } from "lucide-react";
 import { AdminStatusPill } from "#/components/admin/status-control";
 import { useResolvedMediaUrl } from "#/components/admin/vehicle-thumb";
 import {
@@ -209,6 +209,42 @@ export function PricingStep({
 									onChange({ featuredOrder: v ? 99 : null })
 								}
 							/>
+						</div>
+
+						<div className="space-y-2 border-t pt-4">
+							<div className="flex items-center justify-between gap-2">
+								<Label
+									htmlFor="p-history-url"
+									className="inline-flex items-center gap-1.5 text-xs font-medium"
+								>
+									<FileCheck2 className="size-3.5 text-muted-foreground" />
+									Direct vehicle history report URL (optional)
+								</Label>
+								{draft.historyReportUrl?.trim() && (
+									<a
+										href={draft.historyReportUrl.trim()}
+										target="_blank"
+										rel="noopener noreferrer"
+										className="inline-flex items-center gap-1 text-[11px] font-medium text-brand hover:underline"
+									>
+										Preview
+										<ExternalLink className="size-3" />
+									</a>
+								)}
+							</div>
+							<Input
+								id="p-history-url"
+								type="url"
+								value={draft.historyReportUrl ?? ""}
+								onChange={(e) => onChange({ historyReportUrl: e.target.value })}
+								placeholder="https://www.carfax.com/VehicleHistory/ar20/..."
+								className="font-mono text-xs"
+							/>
+							<p className="text-[11px] text-muted-foreground">
+								Leave blank to automatically use the dealer CARFAX / history
+								provider connected in Settings. Paste a vehicle-specific
+								authorized report link here to override it for this car.
+							</p>
 						</div>
 					</CardContent>
 				</Card>

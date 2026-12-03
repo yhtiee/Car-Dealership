@@ -19,7 +19,7 @@ import { SiteHeader } from "#/components/layout/site-header";
 import { Button } from "#/components/ui/button";
 import { Toaster } from "#/components/ui/sonner";
 import { seo } from "#/lib/seo";
-import { site } from "#/lib/site";
+import { isPublicRouteEnabled, site } from "#/lib/site";
 import {
 	getTheme,
 	THEME_INIT_SCRIPT,
@@ -39,12 +39,7 @@ declare module "@tanstack/react-router" {
 
 export const Route = createRootRoute({
 	beforeLoad: ({ location }) => {
-		const isAdminPath = location.pathname.startsWith("/admin");
-		if (
-			site.features.homeDemoOnly &&
-			location.pathname !== "/" &&
-			!isAdminPath
-		) {
+		if (!isPublicRouteEnabled(location.pathname)) {
 			throw redirect({ to: "/" });
 		}
 		return { theme: getTheme() };
@@ -104,8 +99,8 @@ function RootDocument({ children }: { children: ReactNode }) {
 			if (rawHref.startsWith("#")) return false;
 			try {
 				const url = new URL(anchor.href, window.location.origin);
-				if (url.pathname.startsWith("/admin")) return false;
-				return url.origin === window.location.origin && url.pathname !== "/";
+				if (isPublicRouteEnabled(url.pathname)) return false;
+				return url.origin === window.location.origin;
 			} catch {
 				return false;
 			}
@@ -231,15 +226,10 @@ function NotFound() {
 				sold.
 			</p>
 			<div className="mt-2 flex flex-wrap justify-center gap-3">
-				{!site.features.homeDemoOnly && (
-					<Button asChild>
-						<Link to="/inventory">Browse inventory</Link>
-					</Button>
-				)}
-				<Button
-					asChild
-					variant={site.features.homeDemoOnly ? "default" : "outline"}
-				>
+				<Button asChild>
+					<Link to="/inventory">Browse inventory</Link>
+				</Button>
+				<Button asChild variant="outline">
 					<Link to="/">Home</Link>
 				</Button>
 			</div>

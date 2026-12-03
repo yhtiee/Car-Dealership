@@ -7,6 +7,13 @@ import { InventoryCard } from "#/components/inventory/inventory-card";
 import { VehiclePanel } from "#/components/inventory/vehicle-panel";
 import { Breadcrumbs } from "#/components/layout/page-header";
 import { Button } from "#/components/ui/button";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "#/components/ui/select";
 import { ESTIMATE_FOOTNOTE } from "#/lib/finance";
 import { money } from "#/lib/format";
 import {
@@ -19,6 +26,7 @@ import {
 	type Sort,
 } from "#/lib/inventory-search";
 import { seo } from "#/lib/seo";
+import { site } from "#/lib/site";
 import {
 	getInventoryPage,
 	getVehicleSummary,
@@ -26,11 +34,13 @@ import {
 import {
 	bodyLabel,
 	CATEGORY_META,
+	type Category,
 	PUBLIC_CATEGORIES,
 	type Vehicle,
 } from "#/types/vehicle";
 
 export const Route = createFileRoute("/inventory")({
+	staleTime: 0,
 	validateSearch: inventorySearchSchema,
 	// The open vehicle (?v=) doesn't change the list, so it doesn't refetch it.
 	loaderDeps: ({ search: { v: _v, ...rest } }) => rest,
@@ -194,10 +204,45 @@ function InventoryPage() {
 
 			{/* Sticky toolbar */}
 			<div className="sticky top-hdr z-30 mt-6 border-y bg-[var(--header-bg)] backdrop-blur-md backdrop-saturate-150">
-				<div className="container-page flex min-h-16 items-center gap-3">
+				<div className="container-page flex min-h-16 items-center justify-between gap-2.5 sm:gap-3">
+					{/* Mobile: shadcn Category dropdown instead of pill tabs */}
+					<div className="min-w-0 flex-1 sm:hidden">
+						<Select
+							value={search.category ?? "all"}
+							onValueChange={(val) =>
+								navigate({
+									to: "/inventory",
+									search: (prev) => ({
+										...prev,
+										category: val === "all" ? undefined : (val as Category),
+										page: undefined,
+										v: undefined,
+									}),
+									resetScroll: false,
+								})
+							}
+						>
+							<SelectTrigger
+								aria-label="Vehicle category"
+								className="h-10! w-full cursor-pointer rounded-full border-border-strong bg-card! px-4 text-sm font-semibold shadow-none"
+							>
+								<SelectValue placeholder="All categories" />
+							</SelectTrigger>
+							<SelectContent align="start">
+								<SelectItem value="all">All categories</SelectItem>
+								{PUBLIC_CATEGORIES.map((c) => (
+									<SelectItem key={c} value={c}>
+										{CATEGORY_META[c].label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+
+					{/* Tablet / Desktop: horizontal category pill tabs */}
 					<nav
 						aria-label="Categories"
-						className="no-scrollbar -ml-1 flex min-w-0 flex-1 gap-1 overflow-x-auto py-2 pl-1"
+						className="no-scrollbar -ml-1 hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto py-2 pl-1 sm:flex"
 					>
 						{[undefined, ...PUBLIC_CATEGORIES].map((c) => {
 							const current = search.category === c;
@@ -228,104 +273,115 @@ function InventoryPage() {
 						<button
 							type="button"
 							onClick={() => setFiltersOpen(true)}
-							className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border-strong px-4 text-sm font-semibold transition-colors hover:border-foreground"
+							className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border-strong px-3.5 text-sm font-semibold transition-colors hover:border-foreground sm:gap-2 sm:px-4"
 						>
 							<SlidersHorizontal className="size-4" />
-							<span className="hidden sm:inline">Filters</span>
+							<span>Filters</span>
 							{modalCount > 0 && (
 								<span className="grid size-5 place-items-center rounded-full bg-foreground text-[11px] text-background tabular-nums">
 									{modalCount}
 								</span>
 							)}
 						</button>
-						<label className="relative hidden sm:block">
-							<span className="sr-only">Sort by</span>
-							<select
+						<div className="hidden sm:block">
+							<Select
 								value={search.sort ?? "newest"}
-								onChange={(e) =>
+								onValueChange={(val) =>
 									update({
-										sort:
-											e.target.value === "newest"
-												? undefined
-												: (e.target.value as Sort),
+										sort: val === "newest" ? undefined : (val as Sort),
 									})
 								}
-								className="select-chevron min-h-10 cursor-pointer rounded-full border border-border-strong bg-transparent pl-4 text-sm font-semibold outline-none hover:border-foreground"
 							>
-								{Object.entries(SORT_LABELS).map(([v, l]) => (
-									<option key={v} value={v}>
-										{l}
-									</option>
-								))}
-							</select>
-						</label>
+								<SelectTrigger
+									aria-label="Sort by"
+									className="h-10! min-w-[164px] cursor-pointer rounded-full border-border-strong bg-transparent! px-4 text-sm font-semibold shadow-none hover:border-foreground hover:bg-transparent!"
+								>
+									<SelectValue placeholder="Sort by" />
+								</SelectTrigger>
+								<SelectContent align="end">
+									{Object.entries(SORT_LABELS).map(([v, l]) => (
+										<SelectItem key={v} value={v}>
+											{l}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
 					</div>
 				</div>
 			</div>
 
 			<div className="container-page pt-5 pb-24">
 				{/* Shortcuts, or the active filters once any are applied */}
-				<div className="no-scrollbar -mx-4 mb-7 flex items-center gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
-					{chips.length > 0 ? (
-						<>
-							{chips.map((c) => (
+				<div className="mb-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+					<div className="flex flex-wrap items-center gap-2">
+						{chips.length > 0 ? (
+							<>
+								{chips.map((c) => (
+									<button
+										key={c.label}
+										type="button"
+										onClick={() => update(c.remove(search))}
+										className="inline-flex min-h-9 flex-none items-center gap-1.5 rounded-full bg-chip pr-2.5 pl-3.5 text-[13px] font-medium transition-colors hover:bg-border-strong"
+									>
+										{c.label}
+										<X className="size-3.5 opacity-70" aria-label="Remove" />
+									</button>
+								))}
 								<button
-									key={c.label}
 									type="button"
-									onClick={() => update(c.remove(search))}
-									className="inline-flex min-h-9 flex-none items-center gap-1.5 rounded-full bg-chip pr-2.5 pl-3.5 text-[13px] font-medium transition-colors hover:bg-border-strong"
+									onClick={() =>
+										navigate({
+											search: { category: search.category },
+											resetScroll: false,
+										})
+									}
+									className="flex-none px-2 text-[13px] font-medium text-muted-foreground underline underline-offset-[3px] hover:text-foreground"
 								>
-									{c.label}
-									<X className="size-3.5 opacity-70" aria-label="Remove" />
+									Clear
 								</button>
-							))}
-							<button
-								type="button"
-								onClick={() =>
-									navigate({
-										search: { category: search.category },
-										resetScroll: false,
-									})
-								}
-								className="flex-none px-2 text-[13px] font-medium text-muted-foreground underline underline-offset-[3px] hover:text-foreground"
-							>
-								Clear
-							</button>
-						</>
-					) : (
-						SHORTCUTS.map((s) => (
-							<button
-								key={s.label}
-								type="button"
-								aria-pressed={s.is(search)}
-								onClick={() => update(s.toggle(search))}
-								className="inline-flex min-h-9 flex-none items-center rounded-full border border-border px-3.5 text-[13px] font-medium text-text-2 transition-colors hover:border-border-strong hover:text-foreground"
-							>
-								{s.label}
-							</button>
-						))
-					)}
-					<label className="relative ml-auto flex-none sm:hidden">
-						<span className="sr-only">Sort by</span>
-						<select
+							</>
+						) : (
+							SHORTCUTS.map((s) => (
+								<button
+									key={s.label}
+									type="button"
+									aria-pressed={s.is(search)}
+									onClick={() => update(s.toggle(search))}
+									className="inline-flex min-h-9 flex-none items-center rounded-full border border-border px-3.5 text-[13px] font-medium text-text-2 transition-colors hover:border-border-strong hover:text-foreground"
+								>
+									{s.label}
+								</button>
+							))
+						)}
+					</div>
+					<div className="flex items-center justify-between gap-2 border-t pt-2.5 sm:hidden">
+						<span className="text-xs font-medium text-muted-foreground">
+							Sort by
+						</span>
+						<Select
 							value={search.sort ?? "newest"}
-							onChange={(e) =>
+							onValueChange={(val) =>
 								update({
-									sort:
-										e.target.value === "newest"
-											? undefined
-											: (e.target.value as Sort),
+									sort: val === "newest" ? undefined : (val as Sort),
 								})
 							}
-							className="select-chevron min-h-9 rounded-full border border-border bg-transparent pl-3.5 text-[13px] font-medium outline-none"
 						>
-							{Object.entries(SORT_LABELS).map(([v, l]) => (
-								<option key={v} value={v}>
-									{l}
-								</option>
-							))}
-						</select>
-					</label>
+							<SelectTrigger
+								aria-label="Sort by"
+								className="h-9! max-w-[200px] cursor-pointer rounded-full border-border-strong bg-card! px-3.5 text-[13px] font-medium shadow-none"
+							>
+								<SelectValue placeholder="Sort by" />
+							</SelectTrigger>
+							<SelectContent align="end">
+								{Object.entries(SORT_LABELS).map(([v, l]) => (
+									<SelectItem key={v} value={v}>
+										{l}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
 				</div>
 
 				{data.items.length === 0 ? (
@@ -344,9 +400,11 @@ function InventoryPage() {
 							>
 								Clear filters
 							</Button>
-							<Button asChild>
-								<Link to="/contact">Find me this car</Link>
-							</Button>
+							{!site.features.homeDemoOnly && (
+								<Button asChild>
+									<Link to="/contact">Find me this car</Link>
+								</Button>
+							)}
 						</div>
 					</div>
 				) : (

@@ -45,6 +45,7 @@ export const vehiclesTable = pgTable("vehicles", {
 	highlights: jsonb("highlights").$type<string[]>().notNull().default([]),
 	disclosures: jsonb("disclosures").$type<string[]>().notNull().default([]),
 	customDisclosure: text("custom_disclosure").notNull().default(""),
+	historyReportUrl: text("history_report_url").notNull().default(""),
 	features: jsonb("features")
 		.$type<Record<string, string[]>>()
 		.notNull()
@@ -207,6 +208,31 @@ export const vehicleEventsTable = pgTable("vehicle_events", {
 		.references(() => vehiclesTable.id, { onDelete: "cascade" }),
 	eventType: text("event_type").notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const dealerSettingsTable = pgTable("dealer_settings", {
+	id: text("id").primaryKey().default("default"),
+	historyReportEnabled: boolean("history_report_enabled")
+		.notNull()
+		.default(false),
+	historyReportProvider: text("history_report_provider")
+		.notNull()
+		.default("none"),
+	historyReportProviderName: text("history_report_provider_name")
+		.notNull()
+		.default(""),
+	historyReportDealerId: text("history_report_dealer_id").notNull().default(""),
+	historyReportPartnerCode: text("history_report_partner_code")
+		.notNull()
+		.default(""),
+	historyReportUrlTemplate: text("history_report_url_template")
+		.notNull()
+		.default(""),
+	historyReportApiKey: text("history_report_api_key").notNull().default(""),
+	updatedBy: text("updated_by").notNull().default(""),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
 		.notNull()
 		.defaultNow(),
 });

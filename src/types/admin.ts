@@ -50,6 +50,8 @@ export interface AdminVehicle extends Vehicle {
 	/** Disclosure tags + optional custom disclosure statement. */
 	disclosures: string[];
 	customDisclosure: string;
+	/** Optional per-vehicle authorized history report URL (e.g. CARFAX ar20 link), overriding dealer template. */
+	historyReportUrl?: string;
 	/** Ordered photos & videos. First photo is the cover image. */
 	media: AdminMediaItem[];
 	/** Optional prior price for "Was $X" display. */
@@ -180,6 +182,7 @@ export interface VehicleDraftInput {
 	description: string;
 	disclosures: string[];
 	customDisclosure: string;
+	historyReportUrl?: string;
 	features: Record<string, string[]>;
 	media: AdminMediaItem[];
 	acquisitionCost: number | null;

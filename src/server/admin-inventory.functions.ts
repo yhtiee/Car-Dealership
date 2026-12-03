@@ -105,6 +105,7 @@ const vehicleDraftSchema = z.object({
 	description: z.string().default(""),
 	disclosures: z.array(z.string()).default([]),
 	customDisclosure: z.string().default(""),
+	historyReportUrl: z.string().max(600).optional().default(""),
 	features: z.record(z.string(), z.array(z.string())).default({}),
 	media: z.array(mediaItemSchema).default([]),
 	acquisitionCost: z.number().int().min(0).nullable().default(null),
@@ -208,6 +209,7 @@ function hydrateVehicles(
 			description: v.description,
 			disclosures: Array.isArray(v.disclosures) ? v.disclosures : [],
 			customDisclosure: v.customDisclosure,
+			historyReportUrl: v.historyReportUrl || "",
 			priceHistory: historyByVehicle.get(v.id) ?? [],
 			published: v.published,
 			archived: v.archived,
@@ -446,6 +448,7 @@ export const createAdminVehicleFn = createServerFn({ method: "POST" })
 				highlights: data.highlights,
 				disclosures: data.disclosures,
 				customDisclosure: data.customDisclosure,
+				historyReportUrl: data.historyReportUrl?.trim() ?? "",
 				features: data.features,
 				decodedFields: data.decodedFields ?? [],
 				decoderRaw: data.decoderRaw ?? null,
@@ -600,6 +603,10 @@ export const updateAdminVehicleFn = createServerFn({ method: "POST" })
 				highlights: inp.highlights ?? existing.highlights,
 				disclosures: inp.disclosures ?? existing.disclosures,
 				customDisclosure: inp.customDisclosure ?? existing.customDisclosure,
+				historyReportUrl:
+					inp.historyReportUrl !== undefined
+						? inp.historyReportUrl.trim()
+						: existing.historyReportUrl,
 				features: inp.features ?? existing.features,
 				decodedFields: inp.decodedFields ?? existing.decodedFields,
 				decoderRaw:
@@ -1133,6 +1140,7 @@ export const duplicateVehicleFn = createServerFn({ method: "POST" })
 				highlights: source.highlights,
 				disclosures: source.disclosures,
 				customDisclosure: source.customDisclosure,
+				historyReportUrl: source.historyReportUrl,
 				features: source.features,
 				acquisitionCost: source.acquisitionCost,
 				acquisitionSource: source.acquisitionSource,
@@ -1370,6 +1378,7 @@ export const restoreBackupJsonFn = createServerFn({ method: "POST" })
 						highlights: v.highlights ?? [],
 						disclosures: v.disclosures ?? [],
 						customDisclosure: v.customDisclosure ?? "",
+						historyReportUrl: v.historyReportUrl ?? "",
 						features: v.features ?? {},
 						acquisitionCost: v.acquisitionCost ?? null,
 						acquisitionSource: v.acquisitionSource ?? "",
@@ -1417,6 +1426,7 @@ export const restoreBackupJsonFn = createServerFn({ method: "POST" })
 						highlights: v.highlights ?? [],
 						disclosures: v.disclosures ?? [],
 						customDisclosure: v.customDisclosure ?? "",
+						historyReportUrl: v.historyReportUrl ?? "",
 						features: v.features ?? {},
 						acquisitionCost: v.acquisitionCost ?? null,
 						acquisitionSource: v.acquisitionSource ?? "",

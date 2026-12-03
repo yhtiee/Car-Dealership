@@ -1,5 +1,6 @@
 import { and, asc, desc, eq } from "drizzle-orm";
 import { SEED_VEHICLES } from "#/data/inventory.seed";
+import { resolveVehicleHistoryReport } from "#/lib/history-report";
 import { isThreeByTwo, PHOTOS, type PhotoKey } from "#/lib/images";
 import {
 	filterVehicles,
@@ -10,7 +11,12 @@ import {
 	sortVehicles,
 } from "#/lib/inventory-search";
 import { getDb, withDbRetry } from "#/server/db";
-import { vehicleMediaTable, vehiclesTable } from "#/server/db/schema";
+import {
+	vehicleEventsTable,
+	vehicleMediaTable,
+	vehiclesTable,
+} from "#/server/db/schema";
+import { getDealerHistoryReportConfig } from "#/server/dealer-settings";
 import { hasDatabaseUrl } from "#/server/env";
 import {
 	type BodyStyle,
@@ -23,7 +29,9 @@ import {
 	PUBLIC_CATEGORIES,
 	type TitleStatus,
 	type Vehicle,
+	type VehicleGalleryPhoto,
 	type VehicleStatus,
+	type VehicleVideoItem,
 } from "#/types/vehicle";
 
 /**
@@ -93,29 +101,48 @@ export function invalidatePublicInventoryCache(): void {
 	cachedPublishedVehicles = null;
 }
 
+/** Best-effort analytics tracking for live vehicle views and inquiries. */
+export async function recordVehicleEvent(
+	vehicleId: number,
+	eventType: "view" | "inquiry",
+): Promise<void> {
+	if (!hasDatabaseUrl()) return;
+	try {
+		const db = getDb();
+		await db.insert(vehicleEventsTable).values({
+			vehicleId,
+			eventType,
+		});
+	} catch {
+		// Never block public page rendering or lead submission on analytics logging
+	}
+}
+
 async function queryLivePublishedVehicles(): Promise<Vehicle[]> {
 	const db = getDb();
-	const [rows, mediaRows] = await withDbRetry(async () => {
-		const vehicleRows = await db
-			.select()
-			.from(vehiclesTable)
-			.where(
-				and(
-					eq(vehiclesTable.archived, false),
-					eq(vehiclesTable.published, true),
-				),
-			)
-			.orderBy(desc(vehiclesTable.listedAt));
-		const photosRows = await db
-			.select()
-			.from(vehicleMediaTable)
-			.where(eq(vehicleMediaTable.kind, "photo"))
-			.orderBy(
-				asc(vehicleMediaTable.sortOrder),
-				asc(vehicleMediaTable.createdAt),
-			);
-		return [vehicleRows, photosRows] as const;
-	});
+	const [dealerHistoryConfig, [rows, mediaRows]] = await Promise.all([
+		getDealerHistoryReportConfig(),
+		withDbRetry(async () => {
+			const vehicleRows = await db
+				.select()
+				.from(vehiclesTable)
+				.where(
+					and(
+						eq(vehiclesTable.archived, false),
+						eq(vehiclesTable.published, true),
+					),
+				)
+				.orderBy(desc(vehiclesTable.listedAt));
+			const allMediaRows = await db
+				.select()
+				.from(vehicleMediaTable)
+				.orderBy(
+					asc(vehicleMediaTable.sortOrder),
+					asc(vehicleMediaTable.createdAt),
+				);
+			return [vehicleRows, allMediaRows] as const;
+		}),
+	]);
 
 	const mediaByVehicle = new Map<
 		number,
@@ -128,11 +155,39 @@ async function queryLivePublishedVehicles(): Promise<Vehicle[]> {
 	}
 
 	return rows.map((v) => {
-		const photosMedia = mediaByVehicle.get(v.id) ?? [];
+		const allMedia = mediaByVehicle.get(v.id) ?? [];
+		const photosMedia = allMedia.filter((m) => m.kind === "photo");
+		const videosMedia = allMedia.filter((m) => m.kind === "video");
+
 		const photos: PhotoKey[] = [];
+		const gallery: VehicleGalleryPhoto[] = [];
 		for (const m of photosMedia) {
-			if (isPhotoKey(m.photoKey)) photos.push(m.photoKey);
+			if (isPhotoKey(m.photoKey)) {
+				photos.push(m.photoKey);
+				gallery.push({
+					id: m.id,
+					photoKey: m.photoKey,
+					name: m.name || undefined,
+				});
+			} else if (m.url) {
+				gallery.push({
+					id: m.id,
+					url: m.url,
+					name: m.name || undefined,
+				});
+			}
 		}
+
+		const videos: VehicleVideoItem[] = videosMedia
+			.filter((m) => Boolean(m.url || m.externalVideoUrl))
+			.map((m) => ({
+				id: m.id,
+				url: m.url ?? undefined,
+				externalUrl: m.externalVideoUrl ?? undefined,
+				name: m.name || undefined,
+				mimeType: m.mimeType ?? undefined,
+			}));
+
 		const firstPhoto = photosMedia[0];
 		const coverImageUrl =
 			firstPhoto && !firstPhoto.photoKey && firstPhoto.url
@@ -153,6 +208,7 @@ async function queryLivePublishedVehicles(): Promise<Vehicle[]> {
 			price: v.price,
 			previousPrice: v.previousPrice,
 			callForPrice: v.callForPrice,
+			showPaymentEstimate: v.showPaymentEstimate,
 			mileage: v.mileage,
 			body: v.body as BodyStyle,
 			category: v.category as Category,
@@ -169,8 +225,21 @@ async function queryLivePublishedVehicles(): Promise<Vehicle[]> {
 			featuredOrder: v.featuredOrder,
 			listedAt: v.listedAt.toISOString(),
 			highlights: Array.isArray(v.highlights) ? v.highlights : [],
+			description: v.description || undefined,
+			disclosures: Array.isArray(v.disclosures) ? v.disclosures : [],
+			customDisclosure: v.customDisclosure || undefined,
+			historyReport: resolveVehicleHistoryReport(
+				{
+					vin: v.vin,
+					stock: v.stock,
+					historyReportUrl: v.historyReportUrl,
+				},
+				dealerHistoryConfig,
+			),
 			photos,
 			coverImageUrl,
+			gallery,
+			videos,
 			features: v.features && typeof v.features === "object" ? v.features : {},
 		};
 	});

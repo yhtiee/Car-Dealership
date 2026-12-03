@@ -63,6 +63,7 @@ function createEmptyDraft(nextStock: string): VehicleDraftInput {
 		description: "",
 		disclosures: [],
 		customDisclosure: "",
+		historyReportUrl: "",
 		features: {},
 		media: [],
 		acquisitionCost: null,

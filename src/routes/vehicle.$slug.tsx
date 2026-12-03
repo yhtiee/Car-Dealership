@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Share2 } from "lucide-react";
+import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Carousel } from "#/components/carousel/carousel";
 import { PaymentCalculator } from "#/components/finance/payment-calculator";
@@ -21,18 +21,18 @@ import {
 	KeyFacts,
 	LeadActions,
 	PriceBlock,
+	primaryVehicleImageUrl,
 	ShareButton,
-	shareVehicle,
 	VehicleDisclosures,
 	VehicleFeatures,
 	VehicleGallery,
 	VehicleHeading,
 	VehicleOverview,
 	VehicleSpecs,
+	VehicleWalkaround,
 } from "#/components/vehicle/vehicle-detail";
 import { VehicleSlide } from "#/components/vehicle/vehicle-slide";
 import { miles, money } from "#/lib/format";
-import { photoUrl } from "#/lib/images";
 import { LEAD_LABELS, type LeadType } from "#/lib/leads";
 import { jsonLd, seo } from "#/lib/seo";
 import { site } from "#/lib/site";
@@ -51,16 +51,19 @@ const HASH_TO_LEAD: Record<string, LeadType> = {
 };
 
 export const Route = createFileRoute("/vehicle/$slug")({
+	staleTime: 0,
 	loader: ({ params }) => getVehicle({ data: { slug: params.slug } }),
 	staticData: { customMobileBar: true },
 	head: ({ loaderData, params }) => {
 		if (!loaderData) return {};
 		const v = loaderData.vehicle;
+		const heroImage = primaryVehicleImageUrl(v);
+		const priceDesc = v.callForPrice ? "Call for Price" : money(v.price);
 		const s = seo({
 			title: `Used ${v.fullTitle} for Sale in Everett, WA · ${v.stock}`,
-			description: `${v.fullTitle}, ${miles(v.mileage)}, ${v.drivetrain}, ${v.exteriorColor}. ${money(v.price)}. History report included. Test drives in Everett, WA.`,
+			description: `${v.fullTitle}, ${miles(v.mileage)}, ${v.drivetrain}, ${v.exteriorColor}. ${priceDesc}. Vehicle history report available. Test drives in Everett, WA.`,
 			path: `/vehicle/${params.slug}`,
-			image: v.photos[0] ? photoUrl(v.photos[0], 1200) : undefined,
+			image: heroImage,
 			type: "product",
 		});
 		return {
@@ -84,10 +87,10 @@ export const Route = createFileRoute("/vehicle/$slug")({
 					driveWheelConfiguration: v.drivetrain,
 					vehicleTransmission: v.transmission,
 					bodyType: v.body,
-					image: v.photos[0] ? photoUrl(v.photos[0], 1200) : undefined,
+					image: heroImage,
 					offers: {
 						"@type": "Offer",
-						price: v.price,
+						...(v.callForPrice ? {} : { price: v.price }),
 						priceCurrency: "USD",
 						availability:
 							v.status === "available"
@@ -135,23 +138,16 @@ function VehiclePage() {
 							{ label: v.title },
 						]}
 					/>
-					<Button
-						variant="ghost"
-						size="icon"
-						onClick={() => shareVehicle(v)}
-						aria-label="Share this vehicle"
-					>
-						<Share2 className="size-5" />
-					</Button>
+					<ShareButton vehicle={v} variant="outline" />
 				</div>
 
-				<div className="grid gap-7 [grid-template-areas:'g'_'b'_'d'] lg:grid-cols-[minmax(0,1.6fr)_minmax(360px,1fr)] lg:gap-x-10 lg:gap-y-0 lg:[grid-template-areas:'g_b'_'d_b']">
-					<VehicleGallery vehicle={v} className="[grid-area:g]" />
+				<div className="grid gap-7 [grid-template-areas:'g'_'b'_'d'] lg:grid-cols-[minmax(0,1.4fr)_minmax(390px,1fr)] lg:gap-x-10 lg:gap-y-0 lg:[grid-template-areas:'g_b'_'d_b'] xl:grid-cols-[minmax(0,1.5fr)_minmax(430px,1fr)]">
+					<VehicleGallery vehicle={v} className="min-w-0 [grid-area:g]" />
 					<aside
-						className="self-start [grid-area:b] lg:sticky lg:top-[calc(var(--hdr-h)+20px)]"
+						className="w-full min-w-0 self-start [grid-area:b] lg:sticky lg:top-[calc(var(--hdr-h)+20px)]"
 						aria-label="Price and actions"
 					>
-						<div className="grid gap-4.5 rounded-3xl border bg-card p-6 shadow-card lg:p-9">
+						<div className="flex min-w-0 flex-col gap-5 rounded-3xl border bg-card p-5 shadow-card sm:p-6 xl:p-8">
 							<VehicleHeading vehicle={v} />
 							<PriceBlock
 								vehicle={v}
@@ -163,14 +159,24 @@ function VehiclePage() {
 							/>
 							<KeyFacts vehicle={v} />
 							<LeadActions vehicle={v} onLead={setLead} />
-							<HistoryReportButton vehicle={v} />
-							<ShareButton vehicle={v} className="justify-self-start" />
+							<HistoryReportButton
+								vehicle={v}
+								onRequestFullReport={() => setLead("availability")}
+							/>
+							<ShareButton vehicle={v} className="self-start" />
 						</div>
 					</aside>
 					<div className="min-w-0 [grid-area:d]">
 						<section className="pt-14">
 							<h2 className={h2}>Overview</h2>
 							<VehicleOverview vehicle={v} />
+						</section>
+						<section className="pt-14" id="walkaround">
+							<h2 className={h2}>Video &amp; walkaround</h2>
+							<VehicleWalkaround
+								vehicle={v}
+								onRequestVideo={() => setLead("availability")}
+							/>
 						</section>
 						<section className="pt-14">
 							<h2 className={h2}>Specifications</h2>
@@ -180,23 +186,31 @@ function VehiclePage() {
 							<h2 className={h2}>Features</h2>
 							<VehicleFeatures vehicle={v} />
 						</section>
-						<section
-							className="scroll-mt-[calc(var(--hdr-h)+16px)] pt-14"
-							id="payment"
-						>
-							<h2 className={h2}>Estimate your payment</h2>
-							<div className="rounded-3xl border bg-card p-6 shadow-card lg:p-9">
-								<PaymentCalculator initialPrice={v.price} />
-								<div className="mt-6 flex flex-wrap gap-3">
-									<Button onClick={() => setLead("finance")}>
-										Financing enquiry
-									</Button>
-									<Button asChild variant="outline">
-										<Link to="/financing">How financing works</Link>
-									</Button>
-								</div>
-							</div>
-						</section>
+						{!v.callForPrice &&
+							v.showPaymentEstimate !== false &&
+							v.price > 0 && (
+								<section
+									className="scroll-mt-[calc(var(--hdr-h)+16px)] pt-14"
+									id="payment"
+								>
+									<h2 className={h2}>Estimate your payment</h2>
+									<div className="rounded-3xl border bg-card p-6 shadow-card lg:p-9">
+										<PaymentCalculator initialPrice={v.price} />
+										{site.features.financingApplication && (
+											<div className="mt-6 flex flex-wrap gap-3">
+												<Button onClick={() => setLead("finance")}>
+													Apply for financing
+												</Button>
+												{!site.features.homeDemoOnly && (
+													<Button asChild variant="outline">
+														<Link to="/financing">How financing works</Link>
+													</Button>
+												)}
+											</div>
+										)}
+									</div>
+								</section>
+							)}
 						<section className="pt-14">
 							<h2 className={h2}>Disclosures</h2>
 							<VehicleDisclosures vehicle={v} />

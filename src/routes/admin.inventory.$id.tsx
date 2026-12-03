@@ -83,6 +83,7 @@ function toDraft(v: AdminVehicle): VehicleDraftInput {
 		description: v.description,
 		disclosures: [...v.disclosures],
 		customDisclosure: v.customDisclosure,
+		historyReportUrl: v.historyReportUrl ?? "",
 		features: structuredClone(v.features),
 		media: [...v.media],
 		acquisitionCost: v.acquisitionCost,
