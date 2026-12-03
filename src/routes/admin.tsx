@@ -4,17 +4,12 @@ import {
 	useLocation,
 	useNavigate,
 } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { AdminShell } from "#/components/admin/admin-shell";
 import { AdminSessionSplash } from "#/components/admin/admin-skeletons";
 import { TooltipProvider } from "#/components/ui/tooltip";
-import {
-	ADMIN_PROFILE_SYNC_EVENT,
-	getAdminSession,
-	touchAdminSession,
-} from "#/lib/admin/auth";
+import { AdminAuthProvider, useAdminAuth } from "#/lib/admin/auth-context";
 import { AdminInventoryProvider } from "#/lib/admin/store";
-import type { AdminSession } from "#/types/admin";
 
 export const Route = createFileRoute("/admin")({
 	staticData: { isAdmin: true },
@@ -24,44 +19,31 @@ export const Route = createFileRoute("/admin")({
 			{ name: "robots", content: "noindex, nofollow" },
 		],
 	}),
-	component: AdminLayout,
+	component: AdminRootWrapper,
 });
 
-function AdminLayout() {
+function AdminRootWrapper() {
+	return (
+		<AdminAuthProvider>
+			<AdminLayoutGate />
+		</AdminAuthProvider>
+	);
+}
+
+function AdminLayoutGate() {
 	const location = useLocation();
 	const navigate = useNavigate();
 	const isLoginRoute = location.pathname === "/admin/login";
-	const [checked, setChecked] = useState(false);
-	const [session, setSession] = useState<AdminSession | null>(null);
+	const { checked, authenticated, session } = useAdminAuth();
 
 	useEffect(() => {
-		const refresh = () => {
-			const active = getAdminSession();
-			setSession(active);
-			setChecked(true);
-			if (!active && !isLoginRoute) {
-				navigate({ to: "/admin/login", replace: true });
-			}
-		};
-		refresh();
-		window.addEventListener(ADMIN_PROFILE_SYNC_EVENT, refresh);
-		return () => window.removeEventListener(ADMIN_PROFILE_SYNC_EVENT, refresh);
-	}, [isLoginRoute, navigate]);
-
-	// Keep session fresh on user interaction
-	useEffect(() => {
-		if (!session || isLoginRoute) return;
-		const bump = () => touchAdminSession();
-		window.addEventListener("pointerdown", bump, { passive: true });
-		window.addEventListener("keydown", bump, { passive: true });
-		return () => {
-			window.removeEventListener("pointerdown", bump);
-			window.removeEventListener("keydown", bump);
-		};
-	}, [session, isLoginRoute]);
+		if (checked && !authenticated && !isLoginRoute) {
+			navigate({ to: "/admin/login", replace: true });
+		}
+	}, [checked, authenticated, isLoginRoute, navigate]);
 
 	return (
-		<AdminInventoryProvider>
+		<AdminInventoryProvider enabled={authenticated && !isLoginRoute}>
 			<TooltipProvider delayDuration={250}>
 				{isLoginRoute ? (
 					<Outlet />

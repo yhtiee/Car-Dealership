@@ -84,13 +84,21 @@ function AdminFeaturedPage() {
 			});
 	}, [vehicles, pickerQuery]);
 
-	const moveSlot = (from: number, to: number) => {
+	const moveSlot = async (from: number, to: number) => {
 		if (to < 0 || to >= featured.length || from === to) return;
 		const ids = featured.map((v) => v.id);
 		const [moved] = ids.splice(from, 1);
 		ids.splice(to, 0, moved);
-		reorderFeatured(ids);
-		toast.success("Updated homepage featured order");
+		try {
+			await reorderFeatured(ids);
+			toast.success("Updated homepage featured order");
+		} catch (err) {
+			toast.error(
+				err instanceof Error
+					? err.message
+					: "Failed to reorder featured vehicles",
+			);
+		}
 	};
 
 	if (!hydrated) {
@@ -225,9 +233,17 @@ function AdminFeaturedPage() {
 											variant="ghost"
 											size="admin-icon"
 											className="text-muted-foreground hover:text-destructive"
-											onClick={() => {
-												toggleFeatured(v.id);
-												toast.success(`Removed ${v.title} from Featured`);
+											onClick={async () => {
+												try {
+													await toggleFeatured(v.id);
+													toast.success(`Removed ${v.title} from Featured`);
+												} catch (err) {
+													toast.error(
+														err instanceof Error
+															? err.message
+															: "Failed to update featured status",
+													);
+												}
 											}}
 											aria-label="Remove from featured"
 										>
@@ -287,9 +303,17 @@ function AdminFeaturedPage() {
 									<Button
 										type="button"
 										size="admin-sm"
-										onClick={() => {
-											toggleFeatured(v.id);
-											toast.success(`Added ${v.title} to homepage Featured`);
+										onClick={async () => {
+											try {
+												await toggleFeatured(v.id);
+												toast.success(`Added ${v.title} to homepage Featured`);
+											} catch (err) {
+												toast.error(
+													err instanceof Error
+														? err.message
+														: "Failed to feature vehicle",
+												);
+											}
 										}}
 									>
 										<Star className="size-3.5" />

@@ -216,11 +216,14 @@ function EditVehiclePage() {
 			patch.economy = specs.economy;
 			filledKeys.push("economy");
 		}
+		if (specs.decoderRaw) {
+			patch.decoderRaw = specs.decoderRaw;
+		}
 		patch.decodedFields = filledKeys;
 		patchDraft(patch);
 	};
 
-	const handleSave = (publishOverride?: boolean) => {
+	const handleSave = async (publishOverride?: boolean) => {
 		if (!draft.make.trim() || !draft.model.trim()) {
 			toast.error("Make and Model are required");
 			return;
@@ -230,15 +233,21 @@ function EditVehiclePage() {
 			published:
 				publishOverride !== undefined ? publishOverride : draft.published,
 		};
-		updateVehicle(vehicle.id, payload);
-		setDirty(false);
-		toast.success(
-			publishOverride === true
-				? "Vehicle published"
-				: publishOverride === false
-					? "Unpublished to drafts"
-					: "Changes saved",
-		);
+		try {
+			await updateVehicle(vehicle.id, payload);
+			setDirty(false);
+			toast.success(
+				publishOverride === true
+					? "Vehicle published"
+					: publishOverride === false
+						? "Unpublished to drafts"
+						: "Changes saved to Supabase",
+			);
+		} catch (err) {
+			toast.error(
+				err instanceof Error ? err.message : "Could not save changes",
+			);
+		}
 	};
 
 	return (

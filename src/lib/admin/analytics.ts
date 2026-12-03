@@ -157,6 +157,11 @@ export function computeAnalytics(
 	vehicles: AdminVehicle[],
 	timeframe: AnalyticsTimeframe,
 	now = Date.now(),
+	realEvents?: {
+		vehicleId: number;
+		eventType: "view" | "inquiry";
+		createdAt: string;
+	}[],
 ): AnalyticsSnapshot {
 	const nonArchived = vehicles.filter((v) => !v.archived);
 	const active = nonArchived.filter((v) => v.published && v.status !== "sold");
@@ -168,15 +173,44 @@ export function computeAnalytics(
 		? Math.round(totalActiveValue / pricedActive.length)
 		: 0;
 
+	const tfDays: Record<AnalyticsTimeframe, number> = {
+		"7d": 7,
+		"30d": 30,
+		"90d": 90,
+		ytd: 365,
+	};
+	const cutoffMs = now - tfDays[timeframe] * 86_400_000;
+	const hasRealEvents = Boolean(realEvents && realEvents.length > 0);
+	const eventCountsByVehicle = new Map<
+		number,
+		{ views: number; inquiries: number }
+	>();
+	if (hasRealEvents && realEvents) {
+		for (const ev of realEvents) {
+			const ts = Date.parse(ev.createdAt);
+			if (Number.isNaN(ts) || ts < cutoffMs) continue;
+			const cur = eventCountsByVehicle.get(ev.vehicleId) ?? {
+				views: 0,
+				inquiries: 0,
+			};
+			if (ev.eventType === "inquiry") cur.inquiries++;
+			else cur.views++;
+			eventCountsByVehicle.set(ev.vehicleId, cur);
+		}
+	}
+
 	const perfRows: VehiclePerformanceRow[] = active.map((v) => {
-		const eng = simulateVehicleEngagement(v, timeframe, now);
+		const daysOnLot = daysSince(v.listedAt, now);
+		const eng = hasRealEvents
+			? (eventCountsByVehicle.get(v.id) ?? { views: 0, inquiries: 0 })
+			: simulateVehicleEngagement(v, timeframe, now);
 		return {
 			id: v.id,
 			title: v.fullTitle,
 			stock: v.stock,
 			price: v.price,
 			status: v.status,
-			daysOnLot: eng.daysOnLot,
+			daysOnLot,
 			views: eng.views,
 			inquiries: eng.inquiries,
 			conversionRate:
@@ -195,23 +229,16 @@ export function computeAnalytics(
 	const agingOver30Count = perfRows.filter((r) => r.daysOnLot > 30).length;
 	const agingOver60Count = perfRows.filter((r) => r.daysOnLot > 60).length;
 
-	// Combine actual sold vehicles in store with realistic historical period baseline so charts feel real
-	const historicalBaseline: Record<
-		AnalyticsTimeframe,
-		{ units: number; avgTicket: number }
-	> = {
-		"7d": { units: 2, avgTicket: 36500 },
-		"30d": { units: 9, avgTicket: 38200 },
-		"90d": { units: 26, avgTicket: 39400 },
-		ytd: { units: 94, avgTicket: 41100 },
-	};
-	const base = historicalBaseline[timeframe];
-	const actualSoldRevenue = actualSold.reduce(
+	const soldInPeriod = actualSold.filter((v) => {
+		if (!v.soldAt) return true;
+		const ts = Date.parse(v.soldAt);
+		return Number.isNaN(ts) || ts >= cutoffMs;
+	});
+	const soldCount = soldInPeriod.length;
+	const soldRevenue = soldInPeriod.reduce(
 		(sum, v) => sum + (v.soldPrice ?? v.price),
 		0,
 	);
-	const soldCount = base.units + actualSold.length;
-	const soldRevenue = base.units * base.avgTicket + actualSoldRevenue;
 
 	const totalViews = perfRows.reduce((s, r) => s + r.views, 0);
 	const totalInquiries = perfRows.reduce((s, r) => s + r.inquiries, 0);

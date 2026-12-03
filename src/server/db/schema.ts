@@ -1,0 +1,212 @@
+import {
+	bigserial,
+	boolean,
+	integer,
+	jsonb,
+	pgTable,
+	serial,
+	text,
+	timestamp,
+	uuid,
+} from "drizzle-orm/pg-core";
+
+export const vehiclesTable = pgTable("vehicles", {
+	id: serial("id").primaryKey(),
+	stock: text("stock").notNull().unique(),
+	vin: text("vin").notNull().default(""),
+	slug: text("slug").notNull().unique(),
+	year: integer("year").notNull(),
+	make: text("make").notNull(),
+	model: text("model").notNull(),
+	trim: text("trim").notNull().default(""),
+	title: text("title").notNull(),
+	fullTitle: text("full_title").notNull(),
+	price: integer("price").notNull().default(0),
+	previousPrice: integer("previous_price"),
+	callForPrice: boolean("call_for_price").notNull().default(false),
+	showPaymentEstimate: boolean("show_payment_estimate").notNull().default(true),
+	mileage: integer("mileage").notNull().default(0),
+	body: text("body").notNull().default("SUV"),
+	category: text("category").notNull().default("suv"),
+	drivetrain: text("drivetrain").notNull().default("AWD"),
+	transmission: text("transmission").notNull().default("Automatic"),
+	gearbox: text("gearbox").notNull().default("Automatic"),
+	fuel: text("fuel").notNull().default("Gasoline"),
+	engine: text("engine").notNull().default(""),
+	economy: text("economy").notNull().default("—"),
+	exteriorColor: text("exterior_color").notNull().default("Unspecified"),
+	interiorColor: text("interior_color").notNull().default("Unspecified"),
+	titleStatus: text("title_status").notNull().default("Clean"),
+	status: text("status").notNull().default("available"),
+	featuredOrder: integer("featured_order"),
+	published: boolean("published").notNull().default(true),
+	archived: boolean("archived").notNull().default(false),
+	description: text("description").notNull().default(""),
+	highlights: jsonb("highlights").$type<string[]>().notNull().default([]),
+	disclosures: jsonb("disclosures").$type<string[]>().notNull().default([]),
+	customDisclosure: text("custom_disclosure").notNull().default(""),
+	features: jsonb("features")
+		.$type<Record<string, string[]>>()
+		.notNull()
+		.default({}),
+	classicVinOverride: boolean("classic_vin_override").notNull().default(false),
+	decodedFields: jsonb("decoded_fields")
+		.$type<string[]>()
+		.notNull()
+		.default([]),
+	decoderRaw: jsonb("decoder_raw").$type<Record<string, unknown> | null>(),
+	acquisitionCost: integer("acquisition_cost"),
+	acquisitionSource: text("acquisition_source").notNull().default(""),
+	internalNotes: text("internal_notes").notNull().default(""),
+	listedAt: timestamp("listed_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	soldAt: timestamp("sold_at", { withTimezone: true }),
+	soldPrice: integer("sold_price"),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const vehicleMediaTable = pgTable("vehicle_media", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	vehicleId: integer("vehicle_id")
+		.notNull()
+		.references(() => vehiclesTable.id, { onDelete: "cascade" }),
+	kind: text("kind").notNull().default("photo"),
+	photoKey: text("photo_key"),
+	storagePath: text("storage_path"),
+	url: text("url"),
+	externalVideoUrl: text("external_video_url"),
+	name: text("name").notNull().default(""),
+	mimeType: text("mime_type"),
+	sizeBytes: integer("size_bytes"),
+	width: integer("width"),
+	height: integer("height"),
+	sortOrder: integer("sort_order").notNull().default(0),
+	isCover: boolean("is_cover").notNull().default(false),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const vehiclePriceHistoryTable = pgTable("vehicle_price_history", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	vehicleId: integer("vehicle_id")
+		.notNull()
+		.references(() => vehiclesTable.id, { onDelete: "cascade" }),
+	previousPrice: integer("previous_price"),
+	newPrice: integer("new_price").notNull(),
+	changedBy: text("changed_by").notNull(),
+	note: text("note").notNull().default(""),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const adminUsersTable = pgTable("admin_users", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	name: text("name").notNull(),
+	email: text("email").notNull().unique(),
+	role: text("role").notNull().default("Owner"),
+	passwordHash: text("password_hash").notNull(),
+	twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+	twoFactorEmail: text("two_factor_email").notNull(),
+	backupCodeHashes: jsonb("backup_code_hashes")
+		.$type<string[]>()
+		.notNull()
+		.default([]),
+	sessionTimeoutMinutes: integer("session_timeout_minutes")
+		.notNull()
+		.default(30),
+	failedAttempts: integer("failed_attempts").notNull().default(0),
+	lockedUntil: timestamp("locked_until", { withTimezone: true }),
+	lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const adminSessionsTable = pgTable("admin_sessions", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	userId: uuid("user_id")
+		.notNull()
+		.references(() => adminUsersTable.id, { onDelete: "cascade" }),
+	tokenHash: text("token_hash").notNull().unique(),
+	trustedDevice: boolean("trusted_device").notNull().default(false),
+	userAgent: text("user_agent"),
+	ipAddress: text("ip_address"),
+	lastActivityAt: timestamp("last_activity_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const adminOtpChallengesTable = pgTable("admin_otp_challenges", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	userId: uuid("user_id")
+		.notNull()
+		.references(() => adminUsersTable.id, { onDelete: "cascade" }),
+	email: text("email").notNull(),
+	purpose: text("purpose").notNull(),
+	codeHash: text("code_hash").notNull(),
+	trustedDevice: boolean("trusted_device").notNull().default(false),
+	attempts: integer("attempts").notNull().default(0),
+	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+	consumedAt: timestamp("consumed_at", { withTimezone: true }),
+	stepUpTokenHash: text("step_up_token_hash"),
+	stepUpExpiresAt: timestamp("step_up_expires_at", { withTimezone: true }),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const auditLogsTable = pgTable("audit_logs", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	actorEmail: text("actor_email").notNull(),
+	action: text("action").notNull(),
+	vehicleId: integer("vehicle_id").references(() => vehiclesTable.id, {
+		onDelete: "set null",
+	}),
+	vehicleTitle: text("vehicle_title"),
+	summary: text("summary").notNull(),
+	metadata: jsonb("metadata")
+		.$type<Record<string, unknown>>()
+		.notNull()
+		.default({}),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const backupRecordsTable = pgTable("backup_records", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	type: text("type").notNull(),
+	scope: text("scope").notNull(),
+	recordCount: integer("record_count").notNull().default(0),
+	actorEmail: text("actor_email").notNull(),
+	filename: text("filename").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const vehicleEventsTable = pgTable("vehicle_events", {
+	id: bigserial("id", { mode: "number" }).primaryKey(),
+	vehicleId: integer("vehicle_id")
+		.notNull()
+		.references(() => vehiclesTable.id, { onDelete: "cascade" }),
+	eventType: text("event_type").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});

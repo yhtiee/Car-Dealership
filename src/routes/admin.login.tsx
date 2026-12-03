@@ -4,6 +4,7 @@ import {
 	Eye,
 	EyeOff,
 	KeyRound,
+	Loader2,
 	Lock,
 	Mail,
 	Moon,
@@ -29,19 +30,13 @@ import {
 	InputOTPSlot,
 } from "#/components/ui/input-otp";
 import { Label } from "#/components/ui/label";
-import {
-	createOtpChallenge,
-	formatOtpForDisplay,
-	getAdminSession,
-	getLockoutState,
-	getOwnerProfile,
-	type PendingOtpChallenge,
-	saveAdminSession,
-	verifyCredentials,
-	verifyOtpCode,
-} from "#/lib/admin/auth";
-import { useAdminInventory } from "#/lib/admin/store";
+import { useAdminAuth } from "#/lib/admin/auth-context";
 import { useTheme } from "#/lib/theme";
+import {
+	adminLoginStep1Fn,
+	adminResendLoginOtpFn,
+	adminVerifyLoginOtpFn,
+} from "#/server/admin-auth.functions";
 
 export const Route = createFileRoute("/admin/login")({
 	staticData: { isAdmin: true },
@@ -57,47 +52,27 @@ export const Route = createFileRoute("/admin/login")({
 function AdminLoginPage() {
 	const navigate = useNavigate();
 	const { theme, toggle } = useTheme();
-	const { logEvent } = useAdminInventory();
+	const { checked, authenticated, refreshSession } = useAdminAuth();
 
 	const [step, setStep] = useState<"credentials" | "otp">("credentials");
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 	const [showPassword, setShowPassword] = useState(false);
 	const [trustedDevice, setTrustedDevice] = useState(true);
-	const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
-	const [firstBackupCode, setFirstBackupCode] = useState("AR-8492-11");
+	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [lockRemaining, setLockRemaining] = useState(0);
 
-	const [challenge, setChallenge] = useState<PendingOtpChallenge | null>(null);
+	const [challengeId, setChallengeId] = useState<string | null>(null);
+	const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
 	const [otpCode, setOtpCode] = useState("");
 	const [useBackup, setUseBackup] = useState(false);
 	const [resendCooldown, setResendCooldown] = useState(0);
 
-	// Hydrate profile defaults & redirect if already authenticated
 	useEffect(() => {
-		if (getAdminSession()) {
+		if (checked && authenticated) {
 			navigate({ to: "/admin/inventory", replace: true });
-			return;
 		}
-		const profile = getOwnerProfile();
-		setEmail(profile.email);
-		setTwoFactorEnabled(profile.twoFactorEnabled);
-		setFirstBackupCode(profile.backupCodes[0] ?? "AR-8492-11");
-
-		const lock = getLockoutState();
-		if (lock.locked) setLockRemaining(lock.remainingSeconds);
-	}, [navigate]);
-
-	useEffect(() => {
-		if (lockRemaining <= 0) return;
-		const id = window.setInterval(() => {
-			const lock = getLockoutState();
-			setLockRemaining(lock.remainingSeconds);
-			if (!lock.locked) setError(null);
-		}, 1000);
-		return () => window.clearInterval(id);
-	}, [lockRemaining]);
+	}, [checked, authenticated, navigate]);
 
 	useEffect(() => {
 		if (resendCooldown <= 0) return;
@@ -107,73 +82,85 @@ function AdminLoginPage() {
 		return () => window.clearInterval(id);
 	}, [resendCooldown]);
 
-	const handleCredentialsSubmit = (e: React.FormEvent) => {
+	const handleCredentialsSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
+		if (submitting) return;
 		setError(null);
-		const result = verifyCredentials(email, password);
-		if (!result.ok) {
-			setError(result.error);
-			const lock = getLockoutState();
-			if (lock.locked) setLockRemaining(lock.remainingSeconds);
-			return;
-		}
+		setSubmitting(true);
+		try {
+			const res = await adminLoginStep1Fn({
+				data: {
+					email: email.trim(),
+					password,
+					trustedDevice,
+				},
+			});
+			if (!res.ok) {
+				setError(res.error);
+				return;
+			}
+			if (!res.requiresTwoFactor) {
+				await refreshSession();
+				toast.success("Signed in to Auto Royal Admin");
+				navigate({ to: "/admin/inventory", replace: true });
+				return;
+			}
 
-		const profile = getOwnerProfile();
-		if (!profile.twoFactorEnabled) {
-			saveAdminSession(email, trustedDevice);
-			logEvent("login", "Signed in (Email 2FA disabled)");
+			setChallengeId(res.challengeId);
+			setMaskedEmail(res.maskedEmail);
+			setOtpCode("");
+			setUseBackup(false);
+			setResendCooldown(60);
+			setStep("otp");
+			toast.info(`Verification code sent to ${res.maskedEmail}`);
+		} catch (err) {
+			setError(
+				err instanceof Error ? err.message : "Sign-in failed. Try again.",
+			);
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
+	const handleVerifyOtp = async (submitted = otpCode) => {
+		if (!challengeId || submitting) return;
+		setError(null);
+		setSubmitting(true);
+		try {
+			const res = await adminVerifyLoginOtpFn({
+				data: { challengeId, code: submitted },
+			});
+			if (!res.ok) {
+				setError(res.error);
+				return;
+			}
+			await refreshSession();
 			toast.success("Signed in to Auto Royal Admin");
 			navigate({ to: "/admin/inventory", replace: true });
-			return;
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Verification failed.");
+		} finally {
+			setSubmitting(false);
 		}
-
-		const deliveryEmail = profile.twoFactorEmail || email;
-		const nextChallenge = createOtpChallenge(
-			deliveryEmail,
-			trustedDevice,
-			"login",
-		);
-		setChallenge(nextChallenge);
-		setOtpCode("");
-		setUseBackup(false);
-		setResendCooldown(60);
-		setStep("otp");
-		toast.info("Security code sent", {
-			description: `Demo email to ${nextChallenge.email}: ${formatOtpForDisplay(nextChallenge.code)}`,
-		});
 	};
 
-	const handleVerifyOtp = (submitted = otpCode) => {
-		if (!challenge) return;
+	const handleResend = async () => {
+		if (!challengeId || resendCooldown > 0) return;
 		setError(null);
-		const res = verifyOtpCode(challenge, submitted);
-		if (!res.ok) {
-			setError(res.error);
-			return;
+		try {
+			const res = await adminResendLoginOtpFn({ data: { challengeId } });
+			if (!res.ok) {
+				setError(res.error);
+				return;
+			}
+			setChallengeId(res.challengeId);
+			setMaskedEmail(res.maskedEmail);
+			setOtpCode("");
+			setResendCooldown(60);
+			toast.info(`New security code sent to ${res.maskedEmail}`);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Could not resend code.");
 		}
-		saveAdminSession(email || challenge.email, challenge.trustedDevice);
-		logEvent(
-			"login",
-			`Signed in via Email 2FA${res.usedBackupCode ? " (backup code)" : ""}`,
-		);
-		toast.success("Signed in to Auto Royal Admin");
-		navigate({ to: "/admin/inventory", replace: true });
-	};
-
-	const handleResend = () => {
-		if (!challenge) return;
-		const next = createOtpChallenge(
-			challenge.email,
-			challenge.trustedDevice,
-			"login",
-		);
-		setChallenge(next);
-		setOtpCode("");
-		setError(null);
-		setResendCooldown(60);
-		toast.info("New security code sent", {
-			description: `Demo email to ${next.email}: ${formatOtpForDisplay(next.code)}`,
-		});
 	};
 
 	return (
@@ -227,9 +214,7 @@ function AdminLoginPage() {
 								<CardHeader className="border-b px-6 py-5">
 									<CardTitle className="text-base">Sign in</CardTitle>
 									<CardDescription className="text-sm">
-										{twoFactorEnabled
-											? "Enter your credentials. A 6-digit email verification code follows."
-											: "Enter your owner email and password to continue."}
+										Enter your owner email and password to access inventory.
 									</CardDescription>
 								</CardHeader>
 								<CardContent className="p-6">
@@ -251,8 +236,8 @@ function AdminLoginPage() {
 													setEmail(e.target.value);
 													setError(null);
 												}}
-												placeholder="owner@autoroyal.example"
-												disabled={lockRemaining > 0}
+												placeholder="admin@autoroyal.com"
+												disabled={submitting}
 												required
 											/>
 										</div>
@@ -273,7 +258,7 @@ function AdminLoginPage() {
 													}}
 													placeholder="Enter your password"
 													className="pr-10"
-													disabled={lockRemaining > 0}
+													disabled={submitting}
 													required
 												/>
 												<button
@@ -320,35 +305,16 @@ function AdminLoginPage() {
 											type="submit"
 											size="admin-lg"
 											className="w-full"
-											disabled={lockRemaining > 0}
+											disabled={submitting || !email.trim() || !password}
 										>
-											<Lock className="size-4" />
-											{lockRemaining > 0
-												? `Locked (${lockRemaining}s)`
-												: twoFactorEnabled
-													? "Continue to Email 2FA"
-													: "Sign in"}
+											{submitting ? (
+												<Loader2 className="size-4 animate-spin" />
+											) : (
+												<Lock className="size-4" />
+											)}
+											{submitting ? "Signing in…" : "Sign in"}
 										</Button>
 									</form>
-
-									{/* Subtle demo credentials helper */}
-									<div className="mt-5 flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2.5 text-xs">
-										<span className="text-muted-foreground">
-											Simulated demo mode
-										</span>
-										<button
-											type="button"
-											onClick={() => {
-												const current = getOwnerProfile();
-												setEmail(current.email);
-												setPassword(current.password);
-												setError(null);
-											}}
-											className="font-medium text-brand hover:underline"
-										>
-											Fill demo credentials
-										</button>
-									</div>
 								</CardContent>
 							</>
 						) : (
@@ -364,38 +330,19 @@ function AdminLoginPage() {
 									<CardDescription className="text-sm">
 										We sent a 6-digit verification code to{" "}
 										<span className="font-medium text-foreground">
-											{challenge?.email}
+											{maskedEmail}
 										</span>
 										.
 									</CardDescription>
 								</CardHeader>
 								<CardContent className="space-y-5 p-6">
-									{challenge && (
-										<div className="flex items-center justify-between gap-2 rounded-md border bg-muted/50 px-3 py-2.5 text-sm">
-											<div className="flex items-center gap-2 text-text-2">
-												<Mail className="size-4 shrink-0 text-brand" />
-												<span>
-													Demo code:{" "}
-													<strong className="font-semibold tracking-wider tabular-nums text-foreground">
-														{formatOtpForDisplay(challenge.code)}
-													</strong>
-												</span>
-											</div>
-											<Button
-												type="button"
-												variant="ghost"
-												size="admin-sm"
-												className="h-7 px-2 text-xs text-brand hover:text-brand"
-												onClick={() => {
-													setUseBackup(false);
-													setOtpCode(challenge.code);
-													setError(null);
-												}}
-											>
-												Fill code
-											</Button>
-										</div>
-									)}
+									<div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2.5 text-xs text-text-2">
+										<Mail className="size-4 shrink-0 text-brand" />
+										<span>
+											Check your inbox (and spam folder) for an email from Auto
+											Royal.
+										</span>
+									</div>
 
 									<form
 										onSubmit={(e) => {
@@ -416,21 +363,16 @@ function AdminLoginPage() {
 														setOtpCode(e.target.value);
 														setError(null);
 													}}
-													placeholder={firstBackupCode}
+													placeholder="AR-1234-56"
 													className="uppercase tracking-wider tabular-nums"
 												/>
-												<p className="text-xs text-muted-foreground">
-													Active backup code example:{" "}
-													<strong className="font-medium text-foreground">
-														{firstBackupCode}
-													</strong>
-												</p>
 											</div>
 										) : (
 											<div className="flex flex-col items-center gap-2 py-1">
 												<InputOTP
 													maxLength={6}
 													value={otpCode}
+													disabled={submitting}
 													onChange={(val) => {
 														setOtpCode(val);
 														setError(null);
@@ -468,12 +410,17 @@ function AdminLoginPage() {
 											size="admin-lg"
 											className="w-full"
 											disabled={
-												useBackup
+												submitting ||
+												(useBackup
 													? otpCode.trim().length < 6
-													: otpCode.length !== 6
+													: otpCode.length !== 6)
 											}
 										>
-											<KeyRound className="size-4" />
+											{submitting ? (
+												<Loader2 className="size-4 animate-spin" />
+											) : (
+												<KeyRound className="size-4" />
+											)}
 											Verify & sign in
 										</Button>
 									</form>

@@ -3,9 +3,15 @@ import { cn } from "cn";
 import {
 	Archive,
 	ArchiveRestore,
+	ArrowDown,
+	ArrowUp,
+	ArrowUpDown,
 	Camera,
 	Copy,
 	Download,
+	Eye,
+	EyeOff,
+	GripVertical,
 	Link2,
 	MoreHorizontal,
 	Pencil,
@@ -18,6 +24,14 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { InventorySkeleton } from "#/components/admin/admin-skeletons";
+import {
+	DEFAULT_INVENTORY_COLUMNS,
+	INVENTORY_COLUMN_META,
+	type InventoryColumnId,
+	InventoryColumnsPopover,
+	normaliseColumnOrder,
+	reorderColumnIds,
+} from "#/components/admin/inventory-columns-popover";
 import { MarkSoldDialog } from "#/components/admin/mark-sold-dialog";
 import { AdminPagination } from "#/components/admin/pagination-bar";
 import { QuickPricePopover } from "#/components/admin/quick-price-popover";
@@ -29,7 +43,10 @@ import {
 	ReservedHoldIll,
 	SoldTagIll,
 } from "#/components/admin/stat-illustrations";
-import { StatusDropdown } from "#/components/admin/status-control";
+import {
+	ListingStatusDropdown,
+	StatusDropdown,
+} from "#/components/admin/status-control";
 import { StepUpMfaDialog } from "#/components/admin/step-up-mfa-dialog";
 import { VehicleThumb } from "#/components/admin/vehicle-thumb";
 import {
@@ -78,6 +95,7 @@ import {
 	TooltipTrigger,
 } from "#/components/ui/tooltip";
 import { daysSince } from "#/lib/admin/analytics";
+import { useAdminAuth } from "#/lib/admin/auth-context";
 import { useAdminInventory } from "#/lib/admin/store";
 import { miles } from "#/lib/format";
 import { type AdminVehicle, STATUS_OPTIONS } from "#/types/admin";
@@ -100,15 +118,65 @@ export const Route = createFileRoute("/admin/inventory/")({
 });
 
 type InventoryTab = "active" | "sold" | "drafts" | "archived";
-type SortKey =
-	| "newest"
-	| "price_asc"
-	| "price_desc"
-	| "days_desc"
-	| "miles_asc";
+type SortDir = "asc" | "desc";
+type SortState = { column: InventoryColumnId; dir: SortDir };
+
+const STATUS_SORT_RANK: Record<VehicleStatus, number> = {
+	available: 0,
+	coming_soon: 1,
+	reserved: 2,
+	pending: 3,
+	sold: 4,
+};
+
+const DEFAULT_SORT_DIR: Record<InventoryColumnId, SortDir> = {
+	vehicle: "asc",
+	price: "asc",
+	listing: "desc",
+	status: "asc",
+	dateAdded: "desc",
+	mileage: "asc",
+	days: "desc",
+	featured: "desc",
+};
+
+const SHORT_DATE_FMT = new Intl.DateTimeFormat("en-US", {
+	month: "short",
+	day: "numeric",
+	year: "numeric",
+});
+
+const FULL_DATE_FMT = new Intl.DateTimeFormat("en-US", {
+	month: "short",
+	day: "numeric",
+	year: "numeric",
+	hour: "numeric",
+	minute: "2-digit",
+});
+
+function formatDateAdded(iso: string): { short: string; full: string } {
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return { short: "—", full: "" };
+	return {
+		short: SHORT_DATE_FMT.format(d),
+		full: FULL_DATE_FMT.format(d),
+	};
+}
+
+function sortStateToPreset(s: SortState): string {
+	if (s.column === "dateAdded" && s.dir === "desc") return "newest";
+	if (s.column === "dateAdded" && s.dir === "asc") return "oldest";
+	if (s.column === "days" && s.dir === "desc") return "oldest";
+	if (s.column === "price" && s.dir === "asc") return "price_asc";
+	if (s.column === "price" && s.dir === "desc") return "price_desc";
+	if (s.column === "mileage" && s.dir === "asc") return "miles_asc";
+	if (s.column === "vehicle" && s.dir === "asc") return "title_asc";
+	return "custom";
+}
 
 function AdminInventoryPage() {
 	const navigate = useNavigate();
+	const { profile } = useAdminAuth();
 	const {
 		hydrated,
 		vehicles,
@@ -117,6 +185,7 @@ function AdminInventoryPage() {
 		bulkUpdateStatus,
 		toggleFeatured,
 		bulkToggleFeatured,
+		setVehiclesPublished,
 		archiveVehicles,
 		restoreVehicles,
 		deleteVehiclePermanently,
@@ -131,14 +200,28 @@ function AdminInventoryPage() {
 	);
 	const [categoryFilter, setCategoryFilter] = useState<Category | "all">("all");
 	const [featuredOnly, setFeaturedOnly] = useState(false);
-	const [sort, setSort] = useState<SortKey>("newest");
+	const [sort, setSort] = useState<SortState>({
+		column: "dateAdded",
+		dir: "desc",
+	});
 	const [viewMode, setViewMode] = useState<InventoryViewMode>("rows");
+	const [columnOrder, setColumnOrder] = useState<InventoryColumnId[]>(
+		DEFAULT_INVENTORY_COLUMNS,
+	);
+	const [dragColId, setDragColId] = useState<InventoryColumnId | null>(null);
+	const [overColId, setOverColId] = useState<InventoryColumnId | null>(null);
 
 	useEffect(() => {
 		try {
 			const saved = window.localStorage.getItem("auto_royal_admin_inv_view_v1");
 			if (saved === "rows" || saved === "grid") {
 				setViewMode(saved);
+			}
+			const savedCols = window.localStorage.getItem(
+				"auto_royal_admin_inv_cols_v1",
+			);
+			if (savedCols) {
+				setColumnOrder(normaliseColumnOrder(JSON.parse(savedCols)));
 			}
 		} catch {
 			// Ignore storage access errors
@@ -153,7 +236,51 @@ function AdminInventoryPage() {
 			// Ignore storage errors
 		}
 	};
-	const filterKey = `${tab}|${query}|${statusFilter}|${categoryFilter}|${featuredOnly}|${sort}`;
+
+	const handleColumnOrderChange = (next: InventoryColumnId[]) => {
+		setColumnOrder(next);
+		try {
+			window.localStorage.setItem(
+				"auto_royal_admin_inv_cols_v1",
+				JSON.stringify(next),
+			);
+		} catch {
+			// Ignore storage errors
+		}
+	};
+
+	const handleColumnSort = (col: InventoryColumnId) => {
+		setSort((prev) =>
+			prev.column === col
+				? { column: col, dir: prev.dir === "asc" ? "desc" : "asc" }
+				: { column: col, dir: DEFAULT_SORT_DIR[col] },
+		);
+	};
+
+	const handlePresetSortChange = (preset: string) => {
+		switch (preset) {
+			case "oldest":
+				setSort({ column: "dateAdded", dir: "asc" });
+				break;
+			case "price_asc":
+				setSort({ column: "price", dir: "asc" });
+				break;
+			case "price_desc":
+				setSort({ column: "price", dir: "desc" });
+				break;
+			case "miles_asc":
+				setSort({ column: "mileage", dir: "asc" });
+				break;
+			case "title_asc":
+				setSort({ column: "vehicle", dir: "asc" });
+				break;
+			default:
+				setSort({ column: "dateAdded", dir: "desc" });
+				break;
+		}
+	};
+
+	const filterKey = `${tab}|${query}|${statusFilter}|${categoryFilter}|${featuredOnly}|${sort.column}:${sort.dir}`;
 	const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
 	const [pageSize, setPageSize] = useState(10);
 	const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -253,19 +380,44 @@ function AdminInventoryPage() {
 			return true;
 		});
 
+		const dirMult = sort.dir === "asc" ? 1 : -1;
 		return [...list].sort((a, b) => {
-			switch (sort) {
-				case "price_asc":
-					return a.price - b.price;
-				case "price_desc":
-					return b.price - a.price;
-				case "miles_asc":
-					return a.mileage - b.mileage;
-				case "days_desc":
-					return a.listedAt.localeCompare(b.listedAt);
-				default:
-					return b.listedAt.localeCompare(a.listedAt);
+			let cmp = 0;
+			switch (sort.column) {
+				case "vehicle":
+					cmp = a.fullTitle.localeCompare(b.fullTitle);
+					break;
+				case "price":
+					cmp = a.price - b.price;
+					break;
+				case "listing":
+					cmp = Number(a.published) - Number(b.published);
+					break;
+				case "status":
+					cmp = STATUS_SORT_RANK[a.status] - STATUS_SORT_RANK[b.status];
+					break;
+				case "dateAdded":
+					cmp = a.listedAt.localeCompare(b.listedAt);
+					break;
+				case "mileage":
+					cmp = a.mileage - b.mileage;
+					break;
+				case "days":
+					cmp = daysSince(a.listedAt) - daysSince(b.listedAt);
+					break;
+				case "featured": {
+					const aFeatured = a.featuredOrder !== null ? 1 : 0;
+					const bFeatured = b.featuredOrder !== null ? 1 : 0;
+					if (aFeatured !== bFeatured) {
+						cmp = aFeatured - bFeatured;
+					} else if (a.featuredOrder !== null && b.featuredOrder !== null) {
+						cmp = b.featuredOrder - a.featuredOrder;
+					}
+					break;
+				}
 			}
+			if (cmp !== 0) return cmp * dirMult;
+			return b.listedAt.localeCompare(a.listedAt);
 		});
 	}, [vehicles, tab, statusFilter, categoryFilter, featuredOnly, query, sort]);
 
@@ -295,19 +447,84 @@ function AdminInventoryPage() {
 		);
 	};
 
-	const handleStatusChange = (vehicle: AdminVehicle, next: VehicleStatus) => {
+	const handleStatusChange = async (
+		vehicle: AdminVehicle,
+		next: VehicleStatus,
+	) => {
 		if (next === "sold") {
 			setSoldTarget(vehicle);
 			return;
 		}
 		const prevStatus = vehicle.status;
-		updateStatus(vehicle.id, next);
-		toast.success(`${vehicle.title} marked ${next.replace("_", " ")}`, {
-			action: {
-				label: "Undo",
-				onClick: () => updateStatus(vehicle.id, prevStatus),
-			},
-		});
+		try {
+			await updateStatus(vehicle.id, next);
+			toast.success(`${vehicle.title} marked ${next.replace("_", " ")}`, {
+				action: {
+					label: "Undo",
+					onClick: () => {
+						void updateStatus(vehicle.id, prevStatus);
+					},
+				},
+			});
+		} catch (err) {
+			toast.error(
+				err instanceof Error ? err.message : "Failed to update vehicle status",
+			);
+		}
+	};
+
+	const handlePublishToggle = async (
+		vehicle: AdminVehicle,
+		nextPublished: boolean,
+	) => {
+		const prevPublished = vehicle.published;
+		try {
+			await setVehiclesPublished([vehicle.id], nextPublished);
+			toast.success(
+				nextPublished
+					? `Published ${vehicle.title} to storefront`
+					: `Unpublished ${vehicle.title} to drafts`,
+				{
+					action: {
+						label: "Undo",
+						onClick: () => {
+							void setVehiclesPublished([vehicle.id], prevPublished);
+						},
+					},
+				},
+			);
+		} catch (err) {
+			toast.error(
+				err instanceof Error ? err.message : "Failed to update listing status",
+			);
+		}
+	};
+
+	const handleBulkPublish = async (ids: number[], nextPublished: boolean) => {
+		if (!ids.length) return;
+		try {
+			await setVehiclesPublished(ids, nextPublished);
+			setSelectedIds([]);
+			toast.success(
+				nextPublished
+					? `Published ${ids.length} vehicle(s) to storefront`
+					: `Unpublished ${ids.length} vehicle(s) to drafts`,
+				{
+					action: {
+						label: "Undo",
+						onClick: () => {
+							void setVehiclesPublished(ids, !nextPublished);
+						},
+					},
+				},
+			);
+		} catch (err) {
+			toast.error(
+				err instanceof Error
+					? err.message
+					: "Failed to update selected listings",
+			);
+		}
 	};
 
 	const handleCopyShareLink = (vehicle: AdminVehicle) => {
@@ -318,21 +535,23 @@ function AdminInventoryPage() {
 		);
 	};
 
-	const handleDuplicate = (vehicle: AdminVehicle) => {
-		const copy = duplicateVehicle(vehicle.id);
+	const handleDuplicate = async (vehicle: AdminVehicle) => {
+		const copy = await duplicateVehicle(vehicle.id);
 		if (copy) {
 			toast.success(`Created draft copy (${copy.stock})`);
 			navigate({ to: "/admin/inventory/$id", params: { id: String(copy.id) } });
 		}
 	};
 
-	const handleArchive = (ids: number[], label?: string) => {
-		archiveVehicles(ids);
+	const handleArchive = async (ids: number[], label?: string) => {
+		await archiveVehicles(ids);
 		setSelectedIds([]);
 		toast.success(label ?? `Archived ${ids.length} vehicle(s)`, {
 			action: {
 				label: "Undo",
-				onClick: () => restoreVehicles(ids),
+				onClick: () => {
+					void restoreVehicles(ids);
+				},
 			},
 		});
 	};
@@ -595,18 +814,36 @@ function AdminInventoryPage() {
 						</SelectContent>
 					</Select>
 
-					<Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
-						<SelectTrigger className="w-[152px]">
+					<Select
+						value={sortStateToPreset(sort)}
+						onValueChange={handlePresetSortChange}
+					>
+						<SelectTrigger className="w-[158px]">
 							<SelectValue placeholder="Sort by" />
 						</SelectTrigger>
 						<SelectContent>
-							<SelectItem value="newest">Newest listed</SelectItem>
-							<SelectItem value="days_desc">Oldest on lot</SelectItem>
+							<SelectItem value="newest">Newest added</SelectItem>
+							<SelectItem value="oldest">Oldest added</SelectItem>
 							<SelectItem value="price_asc">Price: low to high</SelectItem>
 							<SelectItem value="price_desc">Price: high to low</SelectItem>
 							<SelectItem value="miles_asc">Lowest mileage</SelectItem>
+							<SelectItem value="title_asc">Vehicle: A → Z</SelectItem>
+							{sortStateToPreset(sort) === "custom" && (
+								<SelectItem value="custom">
+									{INVENTORY_COLUMN_META[sort.column].label} (
+									{sort.dir === "asc" ? "A→Z" : "Z→A"})
+								</SelectItem>
+							)}
 						</SelectContent>
 					</Select>
+
+					{viewMode === "rows" && (
+						<InventoryColumnsPopover
+							columns={columnOrder}
+							onChange={handleColumnOrderChange}
+							onReset={() => handleColumnOrderChange(DEFAULT_INVENTORY_COLUMNS)}
+						/>
+					)}
 
 					<ViewModeSwitcher value={viewMode} onChange={handleViewModeChange} />
 
@@ -683,6 +920,30 @@ function AdminInventoryPage() {
 							</>
 						)}
 
+						{(tab === "active" || tab === "sold") && (
+							<Button
+								type="button"
+								variant="outline"
+								size="admin-sm"
+								onClick={() => handleBulkPublish(selectedIds, false)}
+							>
+								<EyeOff className="size-3.5" />
+								Unpublish
+							</Button>
+						)}
+
+						{tab === "drafts" && (
+							<Button
+								type="button"
+								variant="outline"
+								size="admin-sm"
+								onClick={() => handleBulkPublish(selectedIds, true)}
+							>
+								<Eye className="size-3.5" />
+								Publish
+							</Button>
+						)}
+
 						{tab === "archived" ? (
 							<Button
 								type="button"
@@ -713,8 +974,8 @@ function AdminInventoryPage() {
 							type="button"
 							variant="outline"
 							size="admin-sm"
-							onClick={() => {
-								const res = exportSelectedCsv(selectedIds);
+							onClick={async () => {
+								const res = await exportSelectedCsv(selectedIds);
 								toast.success(`Exported ${res.rowCount} vehicles to CSV`);
 							}}
 						>
@@ -812,8 +1073,8 @@ function AdminInventoryPage() {
 										<button
 											type="button"
 											disabled={!canFeature}
-											onClick={() => {
-												const added = toggleFeatured(v.id);
+											onClick={async () => {
+												const added = await toggleFeatured(v.id);
 												toast.success(
 													added
 														? `Featured ${v.title} on homepage`
@@ -866,6 +1127,9 @@ function AdminInventoryPage() {
 												vehicle={v}
 												onCopyLink={() => handleCopyShareLink(v)}
 												onDuplicate={() => handleDuplicate(v)}
+												onTogglePublish={() =>
+													handlePublishToggle(v, !v.published)
+												}
 												onArchive={() =>
 													handleArchive([v.id], `Archived ${v.title}`)
 												}
@@ -877,7 +1141,7 @@ function AdminInventoryPage() {
 											/>
 										</div>
 
-										<div className="mt-2.5 mb-3.5 flex items-center gap-3 text-xs tabular-nums text-text-2">
+										<div className="mt-2.5 mb-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums text-text-2">
 											<span>{miles(v.mileage)}</span>
 											<span className="text-muted-foreground">·</span>
 											<span
@@ -889,21 +1153,34 @@ function AdminInventoryPage() {
 											>
 												{days}d on lot
 											</span>
+											<span className="text-muted-foreground">·</span>
+											<span
+												className="text-muted-foreground"
+												title={formatDateAdded(v.listedAt).full}
+											>
+												Added {formatDateAdded(v.listedAt).short}
+											</span>
 										</div>
 
-										<div className="mt-auto flex items-center justify-between gap-2 border-t pt-3">
+										<div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
 											<QuickPricePopover
 												vehicle={v}
 												onSave={(nextPrice, opts) =>
 													updatePrice(v.id, nextPrice, opts)
 												}
 											/>
-											<StatusDropdown
-												status={v.status}
-												published={v.published}
-												disabled={v.archived}
-												onSelect={(next) => handleStatusChange(v, next)}
-											/>
+											<div className="flex items-center gap-1.5">
+												<ListingStatusDropdown
+													published={v.published}
+													archived={v.archived}
+													onSelect={(next) => handlePublishToggle(v, next)}
+												/>
+												<StatusDropdown
+													status={v.status}
+													disabled={v.archived}
+													onSelect={(next) => handleStatusChange(v, next)}
+												/>
+											</div>
 										</div>
 									</div>
 								</article>
@@ -924,186 +1201,314 @@ function AdminInventoryPage() {
 				</div>
 			) : (
 				<>
-					{/* Desktop Table */}
+					{/* Desktop Table (sortable & drag-reorderable shadcn/ui columns) */}
 					<div className="hidden overflow-hidden rounded-lg border bg-card md:block">
-						<Table>
-							<TableHeader>
-								<TableRow className="bg-muted/40 hover:bg-muted/40">
-									<TableHead className="w-10 pl-3">
-										<Checkbox
-											checked={allVisibleSelected}
-											onCheckedChange={(v) => toggleSelectAll(v === true)}
-											aria-label="Select all visible vehicles"
-										/>
-									</TableHead>
-									<TableHead>Vehicle</TableHead>
-									<TableHead>Price</TableHead>
-									<TableHead>Status</TableHead>
-									<TableHead className="text-right">Mileage</TableHead>
-									<TableHead className="text-right">Days</TableHead>
-									<TableHead className="text-center">Photos</TableHead>
-									<TableHead className="w-16 text-center">Featured</TableHead>
-									<TableHead className="w-12" />
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{paged.map((v) => {
-									const isSelected = selectedIds.includes(v.id);
-									const photoCount =
-										v.media.filter((m) => m.kind === "photo").length ||
-										v.photos.length;
-									const days = daysSince(v.listedAt);
-									const canFeature =
-										!v.archived && v.published && v.status !== "sold";
-
-									return (
-										<TableRow
-											key={v.id}
-											data-state={isSelected ? "selected" : undefined}
-										>
-											<TableCell className="pl-3">
-												<Checkbox
-													checked={isSelected}
-													onCheckedChange={(c) =>
-														toggleSelectOne(v.id, c === true)
+						<div className="overflow-x-auto">
+							<Table>
+								<TableHeader>
+									<TableRow className="bg-muted/40 hover:bg-muted/40">
+										<TableHead className="w-10 pl-3">
+											<Checkbox
+												checked={allVisibleSelected}
+												onCheckedChange={(v) => toggleSelectAll(v === true)}
+												aria-label="Select all visible vehicles"
+											/>
+										</TableHead>
+										{columnOrder.map((colId) => {
+											const meta = INVENTORY_COLUMN_META[colId];
+											const isSorted = sort.column === colId;
+											const isDragging = dragColId === colId;
+											const isOver = overColId === colId && dragColId !== colId;
+											return (
+												<TableHead
+													key={colId}
+													draggable
+													onDragStart={(e) => {
+														setDragColId(colId);
+														e.dataTransfer.effectAllowed = "move";
+														e.dataTransfer.setData("text/plain", colId);
+													}}
+													onDragOver={(e) => {
+														e.preventDefault();
+														e.dataTransfer.dropEffect = "move";
+														if (dragColId && dragColId !== colId) {
+															setOverColId(colId);
+														}
+													}}
+													onDragLeave={() => {
+														if (overColId === colId) setOverColId(null);
+													}}
+													onDrop={(e) => {
+														e.preventDefault();
+														if (dragColId && dragColId !== colId) {
+															handleColumnOrderChange(
+																reorderColumnIds(columnOrder, dragColId, colId),
+															);
+														}
+														setDragColId(null);
+														setOverColId(null);
+													}}
+													onDragEnd={() => {
+														setDragColId(null);
+														setOverColId(null);
+													}}
+													aria-sort={
+														isSorted
+															? sort.dir === "asc"
+																? "ascending"
+																: "descending"
+															: "none"
 													}
-													aria-label={`Select ${v.fullTitle}`}
-												/>
-											</TableCell>
-											<TableCell>
-												<div className="flex items-center gap-3">
-													<Link
-														to="/admin/inventory/$id"
-														params={{ id: String(v.id) }}
-														className="shrink-0"
-													>
-														<VehicleThumb vehicle={v} />
-													</Link>
-													<div className="min-w-0">
-														<Link
-															to="/admin/inventory/$id"
-															params={{ id: String(v.id) }}
-															className="block truncate text-sm font-semibold text-foreground hover:text-brand"
-														>
-															{v.fullTitle}
-														</Link>
-														<div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground tabular-nums">
-															<span>{v.stock}</span>
-															<span>·</span>
-															<span>
-																{v.vin ? `…${v.vin.slice(-6)}` : "No VIN"}
-															</span>
-															<span>·</span>
-															<span>{CATEGORY_META[v.category].label}</span>
-														</div>
-													</div>
-												</div>
-											</TableCell>
-											<TableCell>
-												<QuickPricePopover
-													vehicle={v}
-													onSave={(nextPrice, opts) =>
-														updatePrice(v.id, nextPrice, opts)
-													}
-												/>
-											</TableCell>
-											<TableCell>
-												<StatusDropdown
-													status={v.status}
-													published={v.published}
-													disabled={v.archived}
-													onSelect={(next) => handleStatusChange(v, next)}
-												/>
-											</TableCell>
-											<TableCell className="text-right text-sm tabular-nums text-text-2">
-												{miles(v.mileage)}
-											</TableCell>
-											<TableCell
-												className={cn(
-													"text-right text-sm tabular-nums",
-													days > 60 && v.status !== "sold"
-														? "font-semibold text-warning"
-														: "text-text-2",
-												)}
-											>
-												{days}d
-											</TableCell>
-											<TableCell className="text-center">
-												<span
 													className={cn(
-														"inline-flex items-center gap-1.5 text-sm tabular-nums",
-														photoCount === 0
-															? "font-medium text-warning"
-															: "text-text-2",
+														"group select-none transition-colors",
+														meta.align === "right" && "text-right",
+														meta.align === "center" && "text-center",
+														colId === "featured" && "w-20",
+														isDragging && "opacity-45",
+														isOver && "border-l-2 border-l-primary bg-muted/80",
 													)}
 												>
-													<Camera className="size-3.5" />
-													{photoCount}
-												</span>
-											</TableCell>
-											<TableCell className="text-center">
-												<Tooltip>
-													<TooltipTrigger asChild>
+													<div
+														className={cn(
+															"inline-flex items-center gap-0.5",
+															meta.align === "right" && "justify-end",
+															meta.align === "center" && "justify-center",
+														)}
+													>
+														<span
+															className="cursor-grab text-muted-foreground/45 transition-opacity group-hover:text-muted-foreground"
+															title={`Drag to reorder ${meta.label} column`}
+														>
+															<GripVertical className="size-3.5" />
+														</span>
 														<button
 															type="button"
-															disabled={!canFeature}
-															onClick={() => {
-																const added = toggleFeatured(v.id);
-																toast.success(
-																	added
-																		? `Featured ${v.title} on homepage`
-																		: `Removed ${v.title} from Featured`,
-																);
-															}}
+															onClick={() => handleColumnSort(colId)}
 															className={cn(
-																"inline-grid size-8 place-items-center rounded-md transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-35",
-																v.featuredOrder !== null
-																	? "text-brand"
+																"inline-flex cursor-pointer items-center gap-1 rounded px-1 py-1 text-xs font-medium transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+																isSorted
+																	? "text-foreground"
 																	: "text-muted-foreground",
 															)}
-															aria-label={
-																v.featuredOrder !== null
-																	? "Remove from homepage featured"
-																	: "Feature on homepage"
-															}
 														>
-															<Star
-																className={cn(
-																	"size-4",
-																	v.featuredOrder !== null && "fill-current",
-																)}
-															/>
+															<span>{meta.label}</span>
+															{isSorted ? (
+																sort.dir === "asc" ? (
+																	<ArrowUp className="size-3.5 text-brand" />
+																) : (
+																	<ArrowDown className="size-3.5 text-brand" />
+																)
+															) : (
+																<ArrowUpDown className="size-3 opacity-45 transition-opacity group-hover:opacity-90" />
+															)}
 														</button>
-													</TooltipTrigger>
-													<TooltipContent>
-														{!canFeature
-															? "Only active published vehicles can be featured"
-															: v.featuredOrder !== null
-																? `Featured #${v.featuredOrder} — click to remove`
-																: "Feature on homepage"}
-													</TooltipContent>
-												</Tooltip>
-											</TableCell>
-											<TableCell className="pr-2">
-												<VehicleRowActions
-													vehicle={v}
-													onCopyLink={() => handleCopyShareLink(v)}
-													onDuplicate={() => handleDuplicate(v)}
-													onArchive={() =>
-														handleArchive([v.id], `Archived ${v.title}`)
-													}
-													onRestore={() => {
-														restoreVehicles([v.id]);
-														toast.success(`Restored ${v.title}`);
-													}}
-													onDelete={() => setDeleteTarget(v)}
-												/>
-											</TableCell>
-										</TableRow>
-									);
-								})}
-							</TableBody>
-						</Table>
+													</div>
+												</TableHead>
+											);
+										})}
+										<TableHead className="w-12" />
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{paged.map((v) => {
+										const isSelected = selectedIds.includes(v.id);
+										const days = daysSince(v.listedAt);
+										const added = formatDateAdded(v.listedAt);
+										const canFeature =
+											!v.archived && v.published && v.status !== "sold";
+
+										const renderCell = (colId: InventoryColumnId) => {
+											switch (colId) {
+												case "vehicle":
+													return (
+														<TableCell key={colId}>
+															<div className="flex items-center gap-3">
+																<Link
+																	to="/admin/inventory/$id"
+																	params={{ id: String(v.id) }}
+																	className="shrink-0"
+																>
+																	<VehicleThumb vehicle={v} />
+																</Link>
+																<div className="min-w-0">
+																	<Link
+																		to="/admin/inventory/$id"
+																		params={{ id: String(v.id) }}
+																		className="block truncate text-sm font-semibold text-foreground hover:text-brand"
+																	>
+																		{v.fullTitle}
+																	</Link>
+																	<div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground tabular-nums">
+																		<span>{v.stock}</span>
+																		<span>·</span>
+																		<span>
+																			{v.vin ? `…${v.vin.slice(-6)}` : "No VIN"}
+																		</span>
+																		<span>·</span>
+																		<span>
+																			{CATEGORY_META[v.category].label}
+																		</span>
+																	</div>
+																</div>
+															</div>
+														</TableCell>
+													);
+												case "price":
+													return (
+														<TableCell key={colId}>
+															<QuickPricePopover
+																vehicle={v}
+																onSave={(nextPrice, opts) =>
+																	updatePrice(v.id, nextPrice, opts)
+																}
+															/>
+														</TableCell>
+													);
+												case "listing":
+													return (
+														<TableCell key={colId}>
+															<ListingStatusDropdown
+																published={v.published}
+																archived={v.archived}
+																onSelect={(next) =>
+																	handlePublishToggle(v, next)
+																}
+															/>
+														</TableCell>
+													);
+												case "status":
+													return (
+														<TableCell key={colId}>
+															<StatusDropdown
+																status={v.status}
+																disabled={v.archived}
+																onSelect={(next) => handleStatusChange(v, next)}
+															/>
+														</TableCell>
+													);
+												case "dateAdded":
+													return (
+														<TableCell
+															key={colId}
+															className="text-sm tabular-nums text-text-2"
+															title={added.full}
+														>
+															{added.short}
+														</TableCell>
+													);
+												case "mileage":
+													return (
+														<TableCell
+															key={colId}
+															className="text-right text-sm tabular-nums text-text-2"
+														>
+															{miles(v.mileage)}
+														</TableCell>
+													);
+												case "days":
+													return (
+														<TableCell
+															key={colId}
+															className={cn(
+																"text-right text-sm tabular-nums",
+																days > 60 && v.status !== "sold"
+																	? "font-semibold text-warning"
+																	: "text-text-2",
+															)}
+														>
+															{days}d
+														</TableCell>
+													);
+												case "featured":
+													return (
+														<TableCell key={colId} className="text-center">
+															<Tooltip>
+																<TooltipTrigger asChild>
+																	<button
+																		type="button"
+																		disabled={!canFeature}
+																		onClick={async () => {
+																			const addedFeatured =
+																				await toggleFeatured(v.id);
+																			toast.success(
+																				addedFeatured
+																					? `Featured ${v.title} on homepage`
+																					: `Removed ${v.title} from Featured`,
+																			);
+																		}}
+																		className={cn(
+																			"inline-grid size-8 place-items-center rounded-md transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-35",
+																			v.featuredOrder !== null
+																				? "text-brand"
+																				: "text-muted-foreground",
+																		)}
+																		aria-label={
+																			v.featuredOrder !== null
+																				? "Remove from homepage featured"
+																				: "Feature on homepage"
+																		}
+																	>
+																		<Star
+																			className={cn(
+																				"size-4",
+																				v.featuredOrder !== null &&
+																					"fill-current",
+																			)}
+																		/>
+																	</button>
+																</TooltipTrigger>
+																<TooltipContent>
+																	{!canFeature
+																		? "Only active published vehicles can be featured"
+																		: v.featuredOrder !== null
+																			? `Featured #${v.featuredOrder} — click to remove`
+																			: "Feature on homepage"}
+																</TooltipContent>
+															</Tooltip>
+														</TableCell>
+													);
+											}
+										};
+
+										return (
+											<TableRow
+												key={v.id}
+												data-state={isSelected ? "selected" : undefined}
+											>
+												<TableCell className="pl-3">
+													<Checkbox
+														checked={isSelected}
+														onCheckedChange={(c) =>
+															toggleSelectOne(v.id, c === true)
+														}
+														aria-label={`Select ${v.fullTitle}`}
+													/>
+												</TableCell>
+												{columnOrder.map(renderCell)}
+												<TableCell className="pr-2">
+													<VehicleRowActions
+														vehicle={v}
+														onCopyLink={() => handleCopyShareLink(v)}
+														onDuplicate={() => handleDuplicate(v)}
+														onTogglePublish={() =>
+															handlePublishToggle(v, !v.published)
+														}
+														onArchive={() =>
+															handleArchive([v.id], `Archived ${v.title}`)
+														}
+														onRestore={() => {
+															restoreVehicles([v.id]);
+															toast.success(`Restored ${v.title}`);
+														}}
+														onDelete={() => setDeleteTarget(v)}
+													/>
+												</TableCell>
+											</TableRow>
+										);
+									})}
+								</TableBody>
+							</Table>
+						</div>
 						<AdminPagination
 							page={safePage}
 							pageSize={pageSize}
@@ -1148,6 +1553,9 @@ function AdminInventoryPage() {
 													vehicle={v}
 													onCopyLink={() => handleCopyShareLink(v)}
 													onDuplicate={() => handleDuplicate(v)}
+													onTogglePublish={() =>
+														handlePublishToggle(v, !v.published)
+													}
 													onArchive={() =>
 														handleArchive([v.id], `Archived ${v.title}`)
 													}
@@ -1159,7 +1567,8 @@ function AdminInventoryPage() {
 												/>
 											</div>
 											<p className="mt-0.5 text-[13px] text-muted-foreground tabular-nums">
-												{v.stock} · {miles(v.mileage)} · {photoCount} photos
+												{v.stock} · {miles(v.mileage)} · {photoCount} photos ·{" "}
+												{formatDateAdded(v.listedAt).short}
 											</p>
 										</div>
 									</div>
@@ -1171,18 +1580,22 @@ function AdminInventoryPage() {
 												updatePrice(v.id, nextPrice, opts)
 											}
 										/>
-										<div className="flex items-center gap-1.5">
+										<div className="flex flex-wrap items-center gap-1.5">
+											<ListingStatusDropdown
+												published={v.published}
+												archived={v.archived}
+												onSelect={(next) => handlePublishToggle(v, next)}
+											/>
 											<StatusDropdown
 												status={v.status}
-												published={v.published}
 												disabled={v.archived}
 												onSelect={(next) => handleStatusChange(v, next)}
 											/>
 											<button
 												type="button"
 												disabled={!canFeature}
-												onClick={() => {
-													const added = toggleFeatured(v.id);
+												onClick={async () => {
+													const added = await toggleFeatured(v.id);
 													toast.success(
 														added
 															? "Featured on homepage"
@@ -1299,13 +1712,21 @@ function AdminInventoryPage() {
 						<AlertDialogAction
 							size="admin"
 							variant="destructive"
-							onClick={() => {
+							onClick={async () => {
 								const target = deleteTarget;
 								setDeleteTarget(null);
-								if (target) setMfaDeleteTarget(target);
+								if (!target) return;
+								if (profile?.twoFactorEnabled) {
+									setMfaDeleteTarget(target);
+								} else {
+									await deleteVehiclePermanently(target.id);
+									toast.success(`Permanently deleted ${target.title}`);
+								}
 							}}
 						>
-							Continue to 2FA verification
+							{profile?.twoFactorEnabled
+								? "Continue to 2FA verification"
+								: "Delete permanently"}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>
@@ -1320,9 +1741,9 @@ function AdminInventoryPage() {
 				title="Confirm permanent deletion"
 				description={`Verify your identity to permanently delete ${mfaDeleteTarget?.fullTitle ?? "this vehicle"}.`}
 				confirmLabel="Verify & delete"
-				onVerified={() => {
+				onVerified={async (stepUpToken) => {
 					if (!mfaDeleteTarget) return;
-					deleteVehiclePermanently(mfaDeleteTarget.id);
+					await deleteVehiclePermanently(mfaDeleteTarget.id, stepUpToken);
 					toast.success(`Permanently deleted ${mfaDeleteTarget.title}`);
 					setMfaDeleteTarget(null);
 				}}
@@ -1335,6 +1756,7 @@ function VehicleRowActions({
 	vehicle,
 	onCopyLink,
 	onDuplicate,
+	onTogglePublish,
 	onArchive,
 	onRestore,
 	onDelete,
@@ -1342,6 +1764,7 @@ function VehicleRowActions({
 	vehicle: AdminVehicle;
 	onCopyLink: () => void;
 	onDuplicate: () => void;
+	onTogglePublish: () => void;
 	onArchive: () => void;
 	onRestore: () => void;
 	onDelete: () => void;
@@ -1358,7 +1781,7 @@ function VehicleRowActions({
 					<MoreHorizontal className="size-4" />
 				</Button>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="w-44">
+			<DropdownMenuContent align="end" className="w-48">
 				<DropdownMenuItem asChild>
 					<Link to="/admin/inventory/$id" params={{ id: String(vehicle.id) }}>
 						<Pencil className="size-3.5" />
@@ -1373,6 +1796,24 @@ function VehicleRowActions({
 					<Copy className="size-3.5" />
 					Duplicate as draft
 				</DropdownMenuItem>
+				{!vehicle.archived && (
+					<>
+						<DropdownMenuSeparator />
+						<DropdownMenuItem onClick={onTogglePublish}>
+							{vehicle.published ? (
+								<>
+									<EyeOff className="size-3.5" />
+									Unpublish
+								</>
+							) : (
+								<>
+									<Eye className="size-3.5" />
+									Publish listing
+								</>
+							)}
+						</DropdownMenuItem>
+					</>
+				)}
 				<DropdownMenuSeparator />
 				{vehicle.archived ? (
 					<DropdownMenuItem onClick={onRestore}>

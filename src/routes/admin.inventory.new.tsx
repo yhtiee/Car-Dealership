@@ -175,6 +175,9 @@ function AddVehiclePage() {
 			patch.economy = specs.economy;
 			filledKeys.push("economy");
 		}
+		if (specs.decoderRaw) {
+			patch.decoderRaw = specs.decoderRaw;
+		}
 		patch.decodedFields = filledKeys;
 		setDraft((prev) => ({ ...prev, ...patch }));
 	}, []);
@@ -187,19 +190,30 @@ function AddVehiclePage() {
 		}
 	};
 
-	const handleSaveAsDraft = () => {
-		const created = createVehicle({
-			...draft,
-			make: draft.make.trim() || "Draft",
-			model: draft.model.trim() || "Vehicle",
-			published: false,
-		});
-		clearLocalDraft();
-		toast.success(`Saved draft (${created.stock})`);
-		navigate({ to: "/admin/inventory" });
+	const [saving, setSaving] = useState(false);
+
+	const handleSaveAsDraft = async () => {
+		if (saving) return;
+		setSaving(true);
+		try {
+			const created = await createVehicle({
+				...draft,
+				make: draft.make.trim() || "Draft",
+				model: draft.model.trim() || "Vehicle",
+				published: false,
+			});
+			clearLocalDraft();
+			toast.success(`Saved draft (${created.stock})`);
+			navigate({ to: "/admin/inventory" });
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Could not save draft");
+		} finally {
+			setSaving(false);
+		}
 	};
 
-	const handlePublish = () => {
+	const handlePublish = async () => {
+		if (saving) return;
 		if (!draft.make.trim() || !draft.model.trim()) {
 			toast.error("Enter Make and Model before publishing");
 			setStep(1);
@@ -210,13 +224,22 @@ function AddVehiclePage() {
 			setStep(3);
 			return;
 		}
-		const created = createVehicle({
-			...draft,
-			published: true,
-		});
-		clearLocalDraft();
-		toast.success(`Published ${created.fullTitle} (${created.stock})`);
-		navigate({ to: "/admin/inventory" });
+		setSaving(true);
+		try {
+			const created = await createVehicle({
+				...draft,
+				published: true,
+			});
+			clearLocalDraft();
+			toast.success(`Published ${created.fullTitle} (${created.stock})`);
+			navigate({ to: "/admin/inventory" });
+		} catch (err) {
+			toast.error(
+				err instanceof Error ? err.message : "Could not publish vehicle",
+			);
+		} finally {
+			setSaving(false);
+		}
 	};
 
 	return (

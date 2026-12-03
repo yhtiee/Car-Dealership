@@ -113,12 +113,12 @@ const ISSUE_LABELS: Record<
 };
 
 function AdminAnalyticsPage() {
-	const { hydrated, vehicles } = useAdminInventory();
+	const { hydrated, vehicles, events } = useAdminInventory();
 	const [timeframe, setTimeframe] = useState<AnalyticsTimeframe>("30d");
 
 	const data = useMemo(
-		() => computeAnalytics(vehicles, timeframe),
-		[vehicles, timeframe],
+		() => computeAnalytics(vehicles, timeframe, Date.now(), events),
+		[vehicles, timeframe, events],
 	);
 
 	const categoryChartData = useMemo(
@@ -152,7 +152,8 @@ function AdminAnalyticsPage() {
 			{/* Header controls */}
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 				<p className="text-sm text-text-2">
-					Live inventory metrics combined with simulated storefront traffic.
+					Live inventory valuation, turnover, and listing engagement from
+					Supabase Postgres.
 				</p>
 				<div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
 					<Tabs

@@ -5,6 +5,7 @@ import {
 	Eye,
 	EyeOff,
 	KeyRound,
+	Loader2,
 	Mail,
 	RefreshCw,
 	ShieldAlert,
@@ -34,16 +35,14 @@ import {
 	SelectValue,
 } from "#/components/ui/select";
 import { Switch } from "#/components/ui/switch";
+import { MIN_PASSWORD_LENGTH } from "#/lib/admin/auth";
+import { useAdminAuth } from "#/lib/admin/auth-context";
 import {
-	ADMIN_PROFILE_SYNC_EVENT,
-	type AdminOwnerProfile,
-	changeOwnerPassword,
-	getOwnerProfile,
-	MIN_PASSWORD_LENGTH,
-	regenerateBackupCodes,
-	updateOwnerProfile,
-} from "#/lib/admin/auth";
-import { useAdminInventory } from "#/lib/admin/store";
+	adminChangePasswordFn,
+	adminRegenerateBackupCodesFn,
+	adminSetTwoFactorFn,
+	adminUpdateOwnerProfileFn,
+} from "#/server/admin-auth.functions";
 
 export const Route = createFileRoute("/admin/settings")({
 	staticData: { isAdmin: true },
@@ -57,47 +56,47 @@ export const Route = createFileRoute("/admin/settings")({
 });
 
 function AdminSettingsPage() {
-	const { hydrated, logEvent } = useAdminInventory();
+	const { profile, refreshSession } = useAdminAuth();
 
-	const [profile, setProfile] = useState<AdminOwnerProfile>(() =>
-		getOwnerProfile(),
+	const [name, setName] = useState(profile?.name ?? "");
+	const [email, setEmail] = useState(profile?.email ?? "");
+	const [twoFactorEmail, setTwoFactorEmail] = useState(
+		profile?.twoFactorEmail ?? "",
 	);
-
-	// Profile form state
-	const [name, setName] = useState(profile.name);
-	const [email, setEmail] = useState(profile.email);
-	const [twoFactorEmail, setTwoFactorEmail] = useState(profile.twoFactorEmail);
 	const [timeoutMinutes, setTimeoutMinutes] = useState(
-		String(profile.sessionTimeoutMinutes),
+		String(profile?.sessionTimeoutMinutes ?? 30),
 	);
+	const [savingProfile, setSavingProfile] = useState(false);
+	const [savingPrefs, setSavingPrefs] = useState(false);
 
-	// Password form state
+	// Password form
 	const [currentPw, setCurrentPw] = useState("");
 	const [newPw, setNewPw] = useState("");
 	const [confirmPw, setConfirmPw] = useState("");
 	const [showCurrentPw, setShowCurrentPw] = useState(false);
 	const [showNewPw, setShowNewPw] = useState(false);
+	const [savingPw, setSavingPw] = useState(false);
 	const [pwError, setPwError] = useState<string | null>(null);
 
-	// 2FA UI state
-	const [showBackupCodes, setShowBackupCodes] = useState(false);
+	// 2FA & one-time backup codes (returned once after regeneration)
+	const [freshBackupCodes, setFreshBackupCodes] = useState<string[] | null>(
+		null,
+	);
 	const [mfaAction, setMfaAction] = useState<
 		null | "enable" | "disable" | "regenerate"
 	>(null);
 
 	useEffect(() => {
-		const sync = () => {
-			const fresh = getOwnerProfile();
-			setProfile(fresh);
-			setName(fresh.name);
-			setEmail(fresh.email);
-			setTwoFactorEmail(fresh.twoFactorEmail);
-			setTimeoutMinutes(String(fresh.sessionTimeoutMinutes));
-		};
-		sync();
-		window.addEventListener(ADMIN_PROFILE_SYNC_EVENT, sync);
-		return () => window.removeEventListener(ADMIN_PROFILE_SYNC_EVENT, sync);
-	}, []);
+		if (!profile) return;
+		setName(profile.name);
+		setEmail(profile.email);
+		setTwoFactorEmail(profile.twoFactorEmail);
+		setTimeoutMinutes(String(profile.sessionTimeoutMinutes));
+	}, [profile]);
+
+	if (!profile) {
+		return <SettingsSkeleton />;
+	}
 
 	const profileDirty =
 		name.trim() !== profile.name ||
@@ -107,7 +106,7 @@ function AdminSettingsPage() {
 		twoFactorEmail.trim().toLowerCase() !== profile.twoFactorEmail ||
 		Number(timeoutMinutes) !== profile.sessionTimeoutMinutes;
 
-	const handleSaveProfile = (e: React.FormEvent) => {
+	const handleSaveProfile = async (e: React.FormEvent) => {
 		e.preventDefault();
 		const cleanName = name.trim();
 		const cleanEmail = email.trim().toLowerCase();
@@ -119,60 +118,99 @@ function AdminSettingsPage() {
 			toast.error("Enter a valid email address");
 			return;
 		}
-		const updated = updateOwnerProfile({
-			name: cleanName,
-			email: cleanEmail,
-		});
-		setProfile(updated);
-		logEvent(
-			"profile_updated",
-			`Updated owner profile (${updated.name}, ${updated.email})`,
-		);
-		toast.success("Owner details updated");
+		setSavingProfile(true);
+		try {
+			await adminUpdateOwnerProfileFn({
+				data: { name: cleanName, email: cleanEmail },
+			});
+			await refreshSession();
+			toast.success("Owner details saved to Supabase");
+		} catch (err) {
+			toast.error(
+				err instanceof Error ? err.message : "Could not update owner details",
+			);
+		} finally {
+			setSavingProfile(false);
+		}
 	};
 
-	const handleChangePassword = (e: React.FormEvent) => {
+	const handleChangePassword = async (e: React.FormEvent) => {
 		e.preventDefault();
 		setPwError(null);
 		if (newPw !== confirmPw) {
 			setPwError("New password and confirmation do not match.");
 			return;
 		}
-		const res = changeOwnerPassword(currentPw, newPw);
-		if (!res.ok) {
-			setPwError(res.error);
-			return;
+		setSavingPw(true);
+		try {
+			const res = await adminChangePasswordFn({
+				data: { currentPassword: currentPw, newPassword: newPw },
+			});
+			if (!res.ok) {
+				setPwError(res.error);
+				return;
+			}
+			setCurrentPw("");
+			setNewPw("");
+			setConfirmPw("");
+			toast.success("Password updated. Use your new password on next sign-in.");
+		} catch (err) {
+			setPwError(
+				err instanceof Error ? err.message : "Could not update password.",
+			);
+		} finally {
+			setSavingPw(false);
 		}
-		setProfile(res.profile);
-		setCurrentPw("");
-		setNewPw("");
-		setConfirmPw("");
-		logEvent("password_changed", "Updated admin account password");
-		toast.success("Password updated. Use your new password on next sign-in.");
 	};
 
-	const handleSaveSecurityPrefs = (e: React.FormEvent) => {
+	const handleSaveSecurityPrefs = async (e: React.FormEvent) => {
 		e.preventDefault();
 		const cleanMfaEmail = twoFactorEmail.trim().toLowerCase();
 		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanMfaEmail)) {
 			toast.error("Enter a valid 2FA delivery email");
 			return;
 		}
-		const updated = updateOwnerProfile({
-			twoFactorEmail: cleanMfaEmail,
-			sessionTimeoutMinutes: Number(timeoutMinutes) || 30,
-		});
-		setProfile(updated);
-		logEvent(
-			"mfa_updated",
-			`Updated 2FA delivery email (${updated.twoFactorEmail}) & ${updated.sessionTimeoutMinutes}m timeout`,
-		);
-		toast.success("Security settings saved");
+		setSavingPrefs(true);
+		try {
+			await adminUpdateOwnerProfileFn({
+				data: {
+					twoFactorEmail: cleanMfaEmail,
+					sessionTimeoutMinutes: Number(timeoutMinutes) || 30,
+				},
+			});
+			await refreshSession();
+			toast.success("Security preferences saved");
+		} catch (err) {
+			toast.error(
+				err instanceof Error ? err.message : "Could not save preferences",
+			);
+		} finally {
+			setSavingPrefs(false);
+		}
+	};
+
+	const handleRegenerateDirect = async (stepUpToken?: string) => {
+		try {
+			const res = await adminRegenerateBackupCodesFn({
+				data: { stepUpToken },
+			});
+			if (!res.ok) {
+				toast.error(res.error);
+				return;
+			}
+			setFreshBackupCodes(res.codes);
+			await refreshSession();
+			toast.success("Generated 5 new backup codes — copy them now");
+		} catch (err) {
+			toast.error(
+				err instanceof Error ? err.message : "Could not regenerate codes",
+			);
+		}
 	};
 
 	const handleCopyBackupCodes = () => {
-		const text = profile.backupCodes.join("\n");
-		navigator.clipboard?.writeText(text).then(
+		if (!freshBackupCodes) return;
+		navigator.clipboard?.writeText(freshBackupCodes.join("\n")).then(
 			() => toast.success("Backup codes copied to clipboard"),
 			() => toast.info("Copy failed — select codes manually"),
 		);
@@ -181,13 +219,9 @@ function AdminSettingsPage() {
 	const hasMinLen = newPw.length >= MIN_PASSWORD_LENGTH;
 	const hasLetterAndNum = /[A-Za-z]/.test(newPw) && /\d/.test(newPw);
 
-	if (!hydrated) {
-		return <SettingsSkeleton />;
-	}
-
 	return (
 		<div className="space-y-6">
-			{/* Top row: Owner Details + Password side by side matching Backup / Analytics grid */}
+			{/* Top row: Owner Details + Password */}
 			<div className="grid gap-5 lg:grid-cols-2">
 				{/* 1. Owner Profile */}
 				<Card className="flex flex-col gap-0 py-0 shadow-none">
@@ -231,7 +265,7 @@ function AdminSettingsPage() {
 										type="email"
 										value={email}
 										onChange={(e) => setEmail(e.target.value)}
-										placeholder="owner@autoroyal.example"
+										placeholder="admin@autoroyal.com"
 									/>
 								</div>
 							</div>
@@ -240,7 +274,14 @@ function AdminSettingsPage() {
 								<p className="text-xs text-muted-foreground tabular-nums">
 									Updated {new Date(profile.updatedAt).toLocaleDateString()}
 								</p>
-								<Button type="submit" size="admin" disabled={!profileDirty}>
+								<Button
+									type="submit"
+									size="admin"
+									disabled={!profileDirty || savingProfile}
+								>
+									{savingProfile && (
+										<Loader2 className="size-3.5 animate-spin" />
+									)}
 									Save owner details
 								</Button>
 							</div>
@@ -398,8 +439,9 @@ function AdminSettingsPage() {
 								<Button
 									type="submit"
 									size="admin"
-									disabled={!currentPw || !newPw || !confirmPw}
+									disabled={!currentPw || !newPw || !confirmPw || savingPw}
 								>
+									{savingPw && <Loader2 className="size-3.5 animate-spin" />}
 									Update password
 								</Button>
 							</div>
@@ -408,7 +450,7 @@ function AdminSettingsPage() {
 				</Card>
 			</div>
 
-			{/* 3. Two-Factor Authentication (Email 2FA) — full width with balanced 2-column interior */}
+			{/* 3. Two-Factor Authentication (Email 2FA via Resend) */}
 			<Card className="gap-0 py-0 shadow-none">
 				<CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
 					<div>
@@ -421,8 +463,8 @@ function AdminSettingsPage() {
 							Two-Factor Authentication (Email 2FA)
 						</CardTitle>
 						<CardDescription className="mt-1 text-sm">
-							Require a 6-digit email security code whenever signing in or
-							performing sensitive actions.
+							Require a 6-digit email verification code delivered via Resend
+							whenever signing in or performing sensitive actions.
 						</CardDescription>
 					</div>
 					<span
@@ -438,7 +480,7 @@ function AdminSettingsPage() {
 				</CardHeader>
 
 				<CardContent className="grid gap-6 p-5 lg:grid-cols-2">
-					{/* Left column: Toggle + Verification email + Session timeout */}
+					{/* Left column */}
 					<div className="space-y-4">
 						<div className="flex items-center justify-between gap-4 rounded-lg border bg-muted/30 p-4">
 							<div className="space-y-1">
@@ -450,8 +492,8 @@ function AdminSettingsPage() {
 								</Label>
 								<p className="text-sm text-muted-foreground">
 									{profile.twoFactorEnabled
-										? `Active — codes are delivered to ${profile.twoFactorEmail}.`
-										: "Off — keeping Email 2FA enabled is recommended to protect inventory."}
+										? `Active — codes are emailed to ${profile.twoFactorEmail}.`
+										: "Off by default — turn on to require a 6-digit email code at login."}
 								</p>
 							</div>
 							<Switch
@@ -503,7 +545,10 @@ function AdminSettingsPage() {
 
 							{twoFactorSettingsDirty && (
 								<div className="flex justify-end">
-									<Button type="submit" size="admin">
+									<Button type="submit" size="admin" disabled={savingPrefs}>
+										{savingPrefs && (
+											<Loader2 className="size-3.5 animate-spin" />
+										)}
 										Save security preferences
 									</Button>
 								</div>
@@ -511,80 +556,99 @@ function AdminSettingsPage() {
 						</form>
 					</div>
 
-					{/* Right column: One-Time Recovery Backup Codes */}
+					{/* Right column: Recovery Backup Codes (hashed in Postgres) */}
 					<div className="flex flex-col justify-between space-y-4 rounded-lg border bg-muted/20 p-4">
 						<div className="space-y-3">
-							<div className="flex flex-wrap items-start justify-between gap-2">
-								<div>
-									<h3 className="text-sm font-semibold">
-										One-time recovery backup codes
-									</h3>
-									<p className="mt-0.5 text-sm text-muted-foreground">
-										Use any code once if you cannot access{" "}
-										<span className="font-medium text-foreground">
-											{profile.twoFactorEmail}
-										</span>
-										.
-									</p>
-								</div>
+							<div>
+								<h3 className="text-sm font-semibold">
+									One-time recovery backup codes
+								</h3>
+								<p className="mt-0.5 text-sm text-muted-foreground">
+									{profile.backupCodesRemaining} unused recovery{" "}
+									{profile.backupCodesRemaining === 1 ? "code" : "codes"} stored
+									securely (hashed in database). Regenerate to view and save a
+									fresh set.
+								</p>
 							</div>
 
-							<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2">
-								{profile.backupCodes.map((code) => (
-									<div
-										key={code}
-										className="flex items-center justify-between rounded-md border bg-card px-3 py-2 text-sm font-medium tracking-wider tabular-nums"
-									>
-										<span>{showBackupCodes ? code : "AR-••••-••"}</span>
-										<CheckCircle2 className="size-3.5 text-muted-foreground/50" />
+							{freshBackupCodes ? (
+								<div className="space-y-2">
+									<p className="text-xs font-medium text-brand">
+										Save these codes now — they are only shown once:
+									</p>
+									<div className="grid grid-cols-2 gap-2">
+										{freshBackupCodes.map((code) => (
+											<div
+												key={code}
+												className="flex items-center justify-between rounded-md border bg-card px-3 py-2 text-sm font-medium tracking-wider tabular-nums"
+											>
+												<span>{code}</span>
+												<CheckCircle2 className="size-3.5 text-success" />
+											</div>
+										))}
 									</div>
-								))}
-							</div>
+								</div>
+							) : (
+								<div className="grid grid-cols-2 gap-2">
+									{Array.from(
+										{ length: Math.min(profile.backupCodesRemaining, 5) },
+										(_, i) => `slot-${i}`,
+									).map((slotKey) => (
+										<div
+											key={slotKey}
+											className="flex items-center justify-between rounded-md border bg-card px-3 py-2 text-sm font-medium tracking-wider tabular-nums text-muted-foreground"
+										>
+											<span>AR-••••-••</span>
+											<CheckCircle2 className="size-3.5 opacity-40" />
+										</div>
+									))}
+								</div>
+							)}
 						</div>
 
 						<div className="flex flex-wrap items-center gap-2 border-t pt-3">
+							{freshBackupCodes && (
+								<Button
+									type="button"
+									variant="outline"
+									size="admin-sm"
+									onClick={handleCopyBackupCodes}
+								>
+									<Copy className="size-3.5" />
+									Copy all
+								</Button>
+							)}
 							<Button
 								type="button"
 								variant="outline"
 								size="admin-sm"
-								onClick={() => setShowBackupCodes((v) => !v)}
-							>
-								{showBackupCodes ? (
-									<EyeOff className="size-3.5" />
-								) : (
-									<Eye className="size-3.5" />
-								)}
-								{showBackupCodes ? "Hide codes" : "Show codes"}
-							</Button>
-							<Button
-								type="button"
-								variant="outline"
-								size="admin-sm"
-								onClick={handleCopyBackupCodes}
-							>
-								<Copy className="size-3.5" />
-								Copy all
-							</Button>
-							<Button
-								type="button"
-								variant="outline"
-								size="admin-sm"
-								onClick={() => setMfaAction("regenerate")}
+								onClick={() => {
+									if (profile.twoFactorEnabled) {
+										setMfaAction("regenerate");
+									} else {
+										handleRegenerateDirect();
+									}
+								}}
 							>
 								<RefreshCw className="size-3.5" />
-								Regenerate
+								Generate new codes
 							</Button>
 						</div>
 					</div>
 				</CardContent>
 			</Card>
 
-			{/* Step-up 2FA Dialog for enabling/disabling 2FA or regenerating backup codes */}
+			{/* Step-up Email 2FA confirmation dialog */}
 			<StepUpMfaDialog
 				open={mfaAction !== null}
 				onOpenChange={(open) => {
 					if (!open) setMfaAction(null);
 				}}
+				targetEmail={
+					mfaAction === "enable"
+						? twoFactorEmail.trim().toLowerCase()
+						: profile.twoFactorEmail
+				}
 				title={
 					mfaAction === "disable"
 						? "Disable Email 2FA?"
@@ -606,31 +670,36 @@ function AdminSettingsPage() {
 							? "Verify & enable 2FA"
 							: "Verify & regenerate"
 				}
-				onVerified={() => {
-					if (mfaAction === "disable") {
-						const next = updateOwnerProfile({ twoFactorEnabled: false });
-						setProfile(next);
-						logEvent("mfa_updated", "Disabled Email 2FA on owner account");
-						toast.warning("Email 2FA disabled");
-					} else if (mfaAction === "enable") {
-						const next = updateOwnerProfile({
-							twoFactorEnabled: true,
-							twoFactorEmail: twoFactorEmail.trim().toLowerCase(),
-						});
-						setProfile(next);
-						logEvent(
-							"mfa_updated",
-							`Enabled Email 2FA (${next.twoFactorEmail})`,
+				onVerified={async (stepUpToken) => {
+					try {
+						if (mfaAction === "disable" || mfaAction === "enable") {
+							const res = await adminSetTwoFactorFn({
+								data: {
+									enabled: mfaAction === "enable",
+									twoFactorEmail: twoFactorEmail.trim().toLowerCase(),
+									stepUpToken,
+								},
+							});
+							if (!res.ok) {
+								toast.error(res.error);
+								return;
+							}
+							await refreshSession();
+							if (mfaAction === "enable") {
+								toast.success("Email 2FA enabled");
+							} else {
+								toast.warning("Email 2FA disabled");
+							}
+						} else if (mfaAction === "regenerate") {
+							await handleRegenerateDirect(stepUpToken);
+						}
+					} catch (err) {
+						toast.error(
+							err instanceof Error ? err.message : "Could not update 2FA",
 						);
-						toast.success("Email 2FA enabled");
-					} else if (mfaAction === "regenerate") {
-						const next = regenerateBackupCodes();
-						setProfile(next);
-						setShowBackupCodes(true);
-						logEvent("mfa_updated", "Regenerated 2FA recovery backup codes");
-						toast.success("Generated 5 new backup codes");
+					} finally {
+						setMfaAction(null);
 					}
-					setMfaAction(null);
 				}}
 			/>
 		</div>

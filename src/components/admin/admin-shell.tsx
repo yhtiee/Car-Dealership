@@ -15,7 +15,7 @@ import {
 	Star,
 	Sun,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Separator } from "#/components/ui/separator";
@@ -26,13 +26,10 @@ import {
 	SheetTitle,
 	SheetTrigger,
 } from "#/components/ui/sheet";
-import {
-	ADMIN_PROFILE_SYNC_EVENT,
-	clearAdminSession,
-	getOwnerProfile,
-} from "#/lib/admin/auth";
+import { useAdminAuth } from "#/lib/admin/auth-context";
 import { useAdminInventory } from "#/lib/admin/store";
 import { useTheme } from "#/lib/theme";
+import { adminLogoutFn } from "#/server/admin-auth.functions";
 import type { AdminSession } from "#/types/admin";
 
 const NAV_ITEMS = [
@@ -89,16 +86,10 @@ export function AdminShell({
 	const location = useLocation();
 	const navigate = useNavigate();
 	const { theme, toggle } = useTheme();
-	const { vehicles, logEvent } = useAdminInventory();
+	const { vehicles } = useAdminInventory();
+	const { profile, refreshSession } = useAdminAuth();
 	const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-	const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
-
-	useEffect(() => {
-		const sync = () => setTwoFactorEnabled(getOwnerProfile().twoFactorEnabled);
-		sync();
-		window.addEventListener(ADMIN_PROFILE_SYNC_EVENT, sync);
-		return () => window.removeEventListener(ADMIN_PROFILE_SYNC_EVENT, sync);
-	}, []);
+	const twoFactorEnabled = profile?.twoFactorEnabled ?? false;
 
 	const activeCount = vehicles.filter(
 		(v) => !v.archived && v.published && v.status !== "sold",
@@ -118,11 +109,14 @@ export function AdminShell({
 		return location.pathname.startsWith(to);
 	};
 
-	const handleSignOut = () => {
-		logEvent("logout", `Signed out (${session.email})`);
-		clearAdminSession();
-		toast.success("Signed out");
-		navigate({ to: "/admin/login" });
+	const handleSignOut = async () => {
+		try {
+			await adminLogoutFn();
+		} finally {
+			await refreshSession();
+			toast.success("Signed out");
+			navigate({ to: "/admin/login" });
+		}
 	};
 
 	const sidebarContent = (

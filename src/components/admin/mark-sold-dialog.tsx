@@ -19,10 +19,14 @@ export function MarkSoldDialog({
 }: {
 	vehicle: AdminVehicle | null;
 	onOpenChange: (open: boolean) => void;
-	onConfirm: (data: { soldDate: string; soldPrice: number | null }) => void;
+	onConfirm: (data: {
+		soldDate: string;
+		soldPrice: number | null;
+	}) => void | Promise<void>;
 }) {
 	const [soldPriceText, setSoldPriceText] = useState("");
 	const [soldDate, setSoldDate] = useState("");
+	const [saving, setSaving] = useState(false);
 
 	useEffect(() => {
 		if (vehicle) {
@@ -31,17 +35,22 @@ export function MarkSoldDialog({
 		}
 	}, [vehicle]);
 
-	const handleSubmit = (e: React.FormEvent) => {
+	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		const cleaned = Number(soldPriceText.replace(/[^0-9]/g, ""));
 		const iso = soldDate
 			? new Date(`${soldDate}T12:00:00Z`).toISOString()
 			: new Date().toISOString();
-		onConfirm({
-			soldDate: iso,
-			soldPrice: cleaned > 0 ? cleaned : null,
-		});
-		onOpenChange(false);
+		setSaving(true);
+		try {
+			await onConfirm({
+				soldDate: iso,
+				soldPrice: cleaned > 0 ? cleaned : null,
+			});
+			onOpenChange(false);
+		} finally {
+			setSaving(false);
+		}
 	};
 
 	return (
@@ -96,8 +105,8 @@ export function MarkSoldDialog({
 						>
 							Cancel
 						</Button>
-						<Button type="submit" size="admin">
-							Mark as sold
+						<Button type="submit" size="admin" disabled={saving}>
+							{saving ? "Saving…" : "Mark as sold"}
 						</Button>
 					</DialogFooter>
 				</form>

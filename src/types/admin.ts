@@ -17,9 +17,11 @@ export interface AdminMediaItem {
 	kind: MediaKind;
 	/** Seed photo key when originating from Unsplash placeholder inventory. */
 	photoKey?: PhotoKey;
-	/** IndexedDB blob key when uploaded locally by the user. */
+	/** Supabase Storage object path (vehicles/...) for uploaded media cleanup. */
+	storagePath?: string;
+	/** IndexedDB blob key (legacy fallback). */
 	blobId?: string;
-	/** Direct image/video URL, object URL, or YouTube/Vimeo embed link. */
+	/** Direct image/video URL, object URL, or Supabase Storage public CDN URL. */
 	url?: string;
 	/** Optional video link (YouTube/Vimeo) when kind === "video" and not uploaded as a file. */
 	externalVideoUrl?: string;
@@ -120,6 +122,12 @@ export interface BackupRecord {
 	filename: string;
 }
 
+export interface VehicleRecallSummary {
+	campaignNumber: string;
+	component: string;
+	summary: string;
+}
+
 export interface DecodedVehicleSpecs {
 	vin: string;
 	year?: number;
@@ -136,6 +144,9 @@ export interface DecodedVehicleSpecs {
 	economy?: string;
 	provider: string;
 	matchedSample: boolean;
+	decoderRaw?: Record<string, string>;
+	openRecalls?: VehicleRecallSummary[];
+	warningText?: string;
 }
 
 export interface VehicleDraftInput {
@@ -175,6 +186,7 @@ export interface VehicleDraftInput {
 	acquisitionSource: string;
 	internalNotes: string;
 	decodedFields?: string[];
+	decoderRaw?: Record<string, unknown> | null;
 }
 
 export const DISCLOSURE_PRESETS = [

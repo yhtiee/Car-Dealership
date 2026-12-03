@@ -1,0 +1,234 @@
+import { resolve } from "node:path";
+import dotenv from "dotenv";
+import { count, eq, isNotNull } from "drizzle-orm";
+import { SEED_VEHICLES } from "#/data/inventory.seed";
+import { photoUrl } from "#/lib/images";
+import {
+	generateRecoveryBackupCodes,
+	hashPassword,
+	normaliseBackupCode,
+	sha256,
+} from "#/server/auth/crypto";
+import { closeDb, getDb } from "#/server/db";
+import {
+	adminUsersTable,
+	auditLogsTable,
+	backupRecordsTable,
+	vehicleEventsTable,
+	vehicleMediaTable,
+	vehiclePriceHistoryTable,
+	vehiclesTable,
+} from "#/server/db/schema";
+import { isPublicCategory, type Vehicle } from "#/types/vehicle";
+
+const DEFAULT_FEATURED_STOCKS = [
+	"STK1057",
+	"STK1058",
+	"STK1059",
+	"STK1062",
+	"STK1067",
+	"STK1068",
+] as const;
+
+dotenv.config({ path: resolve(process.cwd(), ".env.local"), quiet: true });
+
+const INITIAL_OWNER_NAME = "Auto Royal Owner";
+const INITIAL_OWNER_EMAIL = "admin@autoroyal.com";
+const INITIAL_OWNER_PASSWORD = "autoroyaladmin2026";
+
+function defaultDescription(v: Vehicle): string {
+	const highlights = v.highlights.length ? `${v.highlights.join(", ")}. ` : "";
+	return `${v.fullTitle} finished in ${v.exteriorColor} over ${v.interiorColor}. Powered by a ${v.engine} paired with ${v.transmission} (${v.drivetrain}). ${highlights}Inspected and ready for delivery at Auto Royal in Everett, WA.`;
+}
+
+async function seed() {
+	const db = getDb();
+
+	// 1. Seed initial Owner account (idempotent)
+	const existingOwners = await db
+		.select({ id: adminUsersTable.id })
+		.from(adminUsersTable)
+		.where(eq(adminUsersTable.email, INITIAL_OWNER_EMAIL))
+		.limit(1);
+
+	if (existingOwners.length === 0) {
+		const backupCodes = generateRecoveryBackupCodes(5);
+		await db.insert(adminUsersTable).values({
+			name: INITIAL_OWNER_NAME,
+			email: INITIAL_OWNER_EMAIL,
+			role: "Owner",
+			passwordHash: hashPassword(INITIAL_OWNER_PASSWORD),
+			twoFactorEnabled: false, // Disabled by default per owner preference
+			twoFactorEmail: INITIAL_OWNER_EMAIL,
+			backupCodeHashes: backupCodes.map((c) => sha256(normaliseBackupCode(c))),
+			sessionTimeoutMinutes: 30,
+		});
+		console.info(
+			`Seeded owner account: ${INITIAL_OWNER_EMAIL} (Email 2FA disabled by default).`,
+		);
+	} else {
+		console.info(`Owner account ${INITIAL_OWNER_EMAIL} already exists.`);
+	}
+
+	// 2. Seed 42 starter vehicles only if vehicles table is empty
+	const [{ value: existingVehicleCount }] = await db
+		.select({ value: count() })
+		.from(vehiclesTable);
+
+	if (existingVehicleCount === 0) {
+		let inserted = 0;
+		for (const v of SEED_VEHICLES) {
+			const [row] = await db
+				.insert(vehiclesTable)
+				.values({
+					stock: v.stock,
+					vin: v.vin,
+					slug: v.slug,
+					year: v.year,
+					make: v.make,
+					model: v.model,
+					trim: v.trim,
+					title: v.title,
+					fullTitle: v.fullTitle,
+					price: v.price,
+					previousPrice: null,
+					callForPrice: false,
+					showPaymentEstimate: true,
+					mileage: v.mileage,
+					body: v.body,
+					category: v.category,
+					drivetrain: v.drivetrain,
+					transmission: v.transmission,
+					gearbox: v.gearbox,
+					fuel: v.fuel,
+					engine: v.engine,
+					economy: v.economy,
+					exteriorColor: v.exteriorColor,
+					interiorColor: v.interiorColor,
+					titleStatus: v.titleStatus,
+					status: v.status,
+					featuredOrder: (() => {
+						const idx = DEFAULT_FEATURED_STOCKS.indexOf(
+							v.stock as (typeof DEFAULT_FEATURED_STOCKS)[number],
+						);
+						if (idx !== -1) return idx + 1;
+						return isPublicCategory(v.category) ? v.featuredOrder : null;
+					})(),
+					published: true,
+					archived: false,
+					description: defaultDescription(v),
+					highlights: v.highlights,
+					disclosures:
+						v.titleStatus === "Clean" ? [] : [`${v.titleStatus} Title`],
+					customDisclosure: "",
+					features: v.features,
+					classicVinOverride: false,
+					decodedFields: [],
+					acquisitionCost: Math.round(v.price * 0.78),
+					acquisitionSource: "Dealer Auction",
+					internalNotes: "",
+					listedAt: new Date(v.listedAt),
+					soldAt: v.status === "sold" ? new Date(v.listedAt) : null,
+					soldPrice: v.status === "sold" ? v.price : null,
+					updatedAt: new Date(v.listedAt),
+				})
+				.returning({ id: vehiclesTable.id });
+
+			if (v.photos.length > 0) {
+				await db.insert(vehicleMediaTable).values(
+					v.photos.map((key, idx) => ({
+						vehicleId: row.id,
+						kind: "photo",
+						photoKey: key,
+						url: photoUrl(key, 1200),
+						name: `${v.stock}-${idx + 1}.jpg`,
+						sortOrder: idx,
+						isCover: idx === 0,
+					})),
+				);
+			}
+
+			await db.insert(vehiclePriceHistoryTable).values({
+				vehicleId: row.id,
+				previousPrice: null,
+				newPrice: v.price,
+				changedBy: "System Seed",
+				note: "Initial listing price",
+				createdAt: new Date(v.listedAt),
+			});
+
+			// Seed lightweight starter engagement events so Analytics charts show real DB activity right away
+			if (v.status !== "sold") {
+				const nowMs = Date.now();
+				const viewCount = 4 + (v.id % 7);
+				const events: {
+					vehicleId: number;
+					eventType: string;
+					createdAt: Date;
+				}[] = [];
+				for (let i = 0; i < viewCount; i++) {
+					const daysAgo = (v.id * 3 + i * 4) % 28;
+					events.push({
+						vehicleId: row.id,
+						eventType: "view",
+						createdAt: new Date(nowMs - daysAgo * 86_400_000),
+					});
+				}
+				if (v.id % 3 === 0) {
+					events.push({
+						vehicleId: row.id,
+						eventType: "inquiry",
+						createdAt: new Date(nowMs - ((v.id * 2) % 20) * 86_400_000),
+					});
+				}
+				await db.insert(vehicleEventsTable).values(events);
+			}
+
+			inserted++;
+		}
+
+		await db.insert(auditLogsTable).values({
+			actorEmail: "system@autoroyal.com",
+			action: "vehicle_created",
+			summary: `Seeded ${inserted} starter vehicles into Supabase Postgres`,
+		});
+
+		await db.insert(backupRecordsTable).values({
+			type: "json_backup",
+			scope: "Initial Supabase Seed",
+			recordCount: inserted,
+			actorEmail: "system@autoroyal.com",
+			filename: "initial-seed.json",
+		});
+
+		console.info(`Seeded ${inserted} starter vehicles into Supabase.`);
+	} else {
+		console.info(
+			`Vehicles table already has ${existingVehicleCount} rows; skipping vehicle seed.`,
+		);
+		const [{ value: featuredCount }] = await db
+			.select({ value: count() })
+			.from(vehiclesTable)
+			.where(isNotNull(vehiclesTable.featuredOrder));
+		if (featuredCount === 0) {
+			for (let i = 0; i < DEFAULT_FEATURED_STOCKS.length; i++) {
+				await db
+					.update(vehiclesTable)
+					.set({ featuredOrder: i + 1 })
+					.where(eq(vehiclesTable.stock, DEFAULT_FEATURED_STOCKS[i]));
+			}
+			console.info(
+				`Assigned default homepage featured order to ${DEFAULT_FEATURED_STOCKS.length} vehicles.`,
+			);
+		}
+	}
+}
+
+seed()
+	.catch((err) => {
+		console.error("Seed failed:", err);
+		process.exit(1);
+	})
+	.finally(async () => {
+		await closeDb();
+	});

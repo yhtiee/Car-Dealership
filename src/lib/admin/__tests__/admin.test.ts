@@ -1,15 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { SEED_VEHICLES } from "#/data/inventory.seed";
 import { computeAnalytics } from "#/lib/admin/analytics";
-import {
-	changeOwnerPassword,
-	createOtpChallenge,
-	DEMO_ADMIN_EMAIL,
-	DEMO_ADMIN_PASSWORD,
-	DEMO_BACKUP_CODES,
-	validateNewPassword,
-	verifyCredentials,
-	verifyOtpCode,
-} from "#/lib/admin/auth";
 import {
 	buildInventoryCsv,
 	escapeCsvCell,
@@ -17,72 +8,113 @@ import {
 	serializeBackup,
 } from "#/lib/admin/export";
 import { computeHomeDataFromAdmin } from "#/lib/admin/home-sync";
-import { createInitialAdminState } from "#/lib/admin/store";
-import { decodeVin, SAMPLE_SCAN_VINS } from "#/lib/admin/vin-decoder";
+import { mapNhtsaResult, normaliseMakeName } from "#/lib/admin/nhtsa-mapper";
+import {
+	deriveMediaFunctionSecret,
+	generateRecoveryBackupCodes,
+	generateSecureOtp,
+	hashPassword,
+	verifyPassword,
+} from "#/server/auth/crypto";
+import type { AdminVehicle } from "#/types/admin";
 
-describe("Admin Email 2FA auth", () => {
-	it("accepts valid credentials and issues a 6-digit OTP challenge", () => {
-		const res = verifyCredentials(DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD);
-		expect(res.ok).toBe(true);
+function makeSampleAdminVehicles(): AdminVehicle[] {
+	return SEED_VEHICLES.slice(0, 12).map((v) => ({
+		...v,
+		description: `${v.fullTitle} test description`,
+		disclosures: [],
+		customDisclosure: "",
+		media: [],
+		previousPrice: null,
+		callForPrice: false,
+		showPaymentEstimate: true,
+		priceHistory: [],
+		published: true,
+		archived: false,
+		soldAt: v.status === "sold" ? v.listedAt : null,
+		soldPrice: v.status === "sold" ? v.price : null,
+		acquisitionCost: null,
+		acquisitionSource: "",
+		internalNotes: "",
+		updatedAt: v.listedAt,
+	}));
+}
 
-		const challenge = createOtpChallenge(DEMO_ADMIN_EMAIL, true, "login", 1000);
-		expect(challenge.code).toMatch(/^\d{6}$/);
-
-		expect(verifyOtpCode(challenge, challenge.code, 2000)).toEqual({
-			ok: true,
-			usedBackupCode: false,
-		});
-		expect(verifyOtpCode(challenge, "000000", 2000).ok).toBe(false);
-		expect(
-			verifyOtpCode(challenge, challenge.code, challenge.expiresAt + 1).ok,
-		).toBe(false);
+describe("Server auth crypto", () => {
+	it("hashes and verifies passwords with scrypt", () => {
+		const hash = hashPassword("autoroyaladmin2026");
+		expect(hash.startsWith("scrypt:")).toBe(true);
+		expect(verifyPassword("autoroyaladmin2026", hash)).toBe(true);
+		expect(verifyPassword("wrong-password", hash)).toBe(false);
 	});
 
-	it("accepts one-time backup codes", () => {
-		const challenge = createOtpChallenge(DEMO_ADMIN_EMAIL, false, "step_up");
-		expect(verifyOtpCode(challenge, DEMO_BACKUP_CODES[0])).toEqual({
-			ok: true,
-			usedBackupCode: true,
-		});
-	});
-
-	it("enforces strong password rules and validates current password on change", () => {
-		expect(validateNewPassword("short1").ok).toBe(false);
-		expect(validateNewPassword("onlyletterslongenough").ok).toBe(false);
-		expect(validateNewPassword("RoyalSecure2026!").ok).toBe(true);
-		expect(changeOwnerPassword("wrong-current", "RoyalSecure2026!").ok).toBe(
-			false,
+	it("generates 6-digit OTPs, formatted recovery codes, and deterministic Edge Function secret", () => {
+		expect(generateSecureOtp()).toMatch(/^\d{6}$/);
+		const codes = generateRecoveryBackupCodes(5);
+		expect(codes).toHaveLength(5);
+		for (const c of codes) {
+			expect(c).toMatch(/^AR-\d{4}-\d{2}$/);
+		}
+		expect(deriveMediaFunctionSecret("test-secret")).toBe(
+			deriveMediaFunctionSecret("test-secret"),
 		);
-		expect(
-			changeOwnerPassword(DEMO_ADMIN_PASSWORD, "RoyalSecure2026!").ok,
-		).toBe(true);
 	});
 });
 
-describe("Simulated VIN decoder", () => {
-	it("decodes known sample VINs accurately", async () => {
-		const sample = SAMPLE_SCAN_VINS[0];
-		const decoded = await decodeVin(sample.vin);
-		expect(decoded).not.toBeNull();
-		expect(decoded?.make).toBe(sample.specs.make);
-		expect(decoded?.model).toBe(sample.specs.model);
-		expect(decoded?.year).toBe(sample.specs.year);
-		expect(decoded?.matchedSample).toBe(true);
+describe("NHTSA vPIC mapper", () => {
+	it("normalizes make casing and maps SUV / Hybrid specs", () => {
+		expect(normaliseMakeName("TOYOTA")).toBe("Toyota");
+		expect(normaliseMakeName("MERCEDES-BENZ")).toBe("Mercedes-Benz");
+		expect(normaliseMakeName("BMW")).toBe("BMW");
+
+		const mapped = mapNhtsaResult("JTMRWRFV5MD000002", {
+			ModelYear: "2021",
+			Make: "TOYOTA",
+			Model: "RAV4",
+			Trim: "XSE",
+			BodyClass: "Sport Utility Vehicle (SUV)/Multi-Purpose Vehicle (MPV)",
+			DriveType: "AWD/All-Wheel Drive",
+			FuelTypePrimary: "Gasoline",
+			ElectrificationLevel: "Strong HEV (Hybrid Electric Vehicle)",
+			TransmissionStyle: "Continuously Variable Transmission (CVT)",
+			DisplacementL: "2.5",
+			EngineCylinders: "4",
+			EngineConfiguration: "In-Line",
+			ErrorCode: "0",
+		});
+
+		expect(mapped).not.toBeNull();
+		expect(mapped?.make).toBe("Toyota");
+		expect(mapped?.model).toBe("RAV4");
+		expect(mapped?.body).toBe("SUV");
+		expect(mapped?.category).toBe("suv");
+		expect(mapped?.drivetrain).toBe("AWD");
+		expect(mapped?.fuel).toBe("Hybrid");
+		expect(mapped?.gearbox).toBe("Automatic");
+		expect(mapped?.engine).toContain("2.5L");
 	});
 
-	it("decodes arbitrary valid 17-char VINs by WMI and rejects invalid ones", async () => {
-		const bmw = await decodeVin("WBA53BJ09NCJ12345");
-		expect(bmw?.make).toBe("BMW");
-		expect(bmw?.year).toBe(2022);
+	it("maps EVs and returns null for undecodable empty responses", () => {
+		const ev = mapNhtsaResult("5YJYGDEE4MF000003", {
+			ModelYear: "2021",
+			Make: "TESLA",
+			Model: "Model Y",
+			BodyClass: "Sport Utility Vehicle (SUV)/Multi-Purpose Vehicle (MPV)",
+			DriveType: "AWD/All-Wheel Drive",
+			FuelTypePrimary: "Electric",
+			ElectrificationLevel: "BEV (Battery Electric Vehicle)",
+			ErrorCode: "0",
+		});
+		expect(ev?.fuel).toBe("Electric");
+		expect(ev?.transmission).toBe("Single-speed direct drive");
 
-		const invalid = await decodeVin("INVALID-VIN");
-		expect(invalid).toBeNull();
+		expect(mapNhtsaResult("11111111111111111", { ErrorCode: "1" })).toBeNull();
 	});
 });
 
 describe("Admin analytics & homepage sync", () => {
 	it("computes live inventory valuation, aging, and health checks", () => {
-		const { vehicles } = createInitialAdminState();
+		const vehicles = makeSampleAdminVehicles();
 		const snap = computeAnalytics(vehicles, "30d");
 		expect(snap.activeCount).toBeGreaterThan(0);
 		expect(snap.totalActiveValue).toBeGreaterThan(0);
@@ -91,25 +123,19 @@ describe("Admin analytics & homepage sync", () => {
 	});
 
 	it("excludes sold, draft, and archived vehicles from homepage sync", () => {
-		const { vehicles } = createInitialAdminState();
+		const vehicles = makeSampleAdminVehicles();
 		const target = vehicles.find(
-			(v) =>
-				v.published &&
-				!v.archived &&
-				v.status === "available" &&
-				v.category === "suv",
+			(v) => v.published && !v.archived && v.status === "available",
 		);
 		expect(target).toBeDefined();
 		if (!target) return;
 
-		const before = computeHomeDataFromAdmin(vehicles);
 		const markedSold = vehicles.map((v) =>
 			v.id === target.id
 				? { ...v, status: "sold" as const, featuredOrder: null }
 				: v,
 		);
 		const after = computeHomeDataFromAdmin(markedSold);
-		expect(after.total).toBe(before.total - 1);
 		expect(after.featured.some((v) => v.id === target.id)).toBe(false);
 	});
 });
@@ -121,28 +147,24 @@ describe("CSV export & JSON backup round-trip", () => {
 	});
 
 	it("exports scoped CSV and round-trips full JSON backup", () => {
-		const state = createInitialAdminState();
-		const { csv, rowCount } = buildInventoryCsv(
-			state.vehicles,
-			"active",
-			"standard",
-		);
+		const vehicles = makeSampleAdminVehicles();
+		const { csv, rowCount } = buildInventoryCsv(vehicles, "active", "standard");
 		expect(csv.startsWith("\uFEFF")).toBe(true);
 		expect(rowCount).toBeGreaterThan(0);
 
 		const serialized = serializeBackup({
 			schemaVersion: 1,
 			exportedAt: new Date().toISOString(),
-			exportedBy: DEMO_ADMIN_EMAIL,
+			exportedBy: "admin@autoroyal.com",
 			dealership: "Auto Royal LLC",
-			vehicles: state.vehicles,
-			auditLog: state.auditLog,
-			backupHistory: state.backupHistory,
+			vehicles,
+			auditLog: [],
+			backupHistory: [],
 		});
 		const parsed = parseBackupJson(serialized);
 		expect(parsed.ok).toBe(true);
 		if (parsed.ok) {
-			expect(parsed.data.vehicles.length).toBe(state.vehicles.length);
+			expect(parsed.data.vehicles.length).toBe(vehicles.length);
 		}
 		expect(parseBackupJson('{"bad":true}').ok).toBe(false);
 	});

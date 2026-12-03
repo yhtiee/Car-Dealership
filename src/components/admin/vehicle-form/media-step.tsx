@@ -24,14 +24,43 @@ import {
 } from "#/components/ui/card";
 import { Input } from "#/components/ui/input";
 import { Progress } from "#/components/ui/progress";
-import {
-	createCoverDataUrl,
-	deleteMediaBlob,
-	readImageDimensions,
-	saveMediaBlob,
-} from "#/lib/admin/media-db";
+import { readImageDimensions } from "#/lib/admin/media-db";
 import { type PhotoKey, photoUrl } from "#/lib/images";
+import {
+	createMediaUploadUrlFn,
+	deleteMediaObjectFn,
+} from "#/server/admin-media.functions";
 import type { AdminMediaItem, VehicleDraftInput } from "#/types/admin";
+
+function uploadFileWithProgress(
+	signedUrl: string,
+	file: File,
+	onProgress: (percent: number) => void,
+): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const xhr = new XMLHttpRequest();
+		xhr.open("PUT", signedUrl, true);
+		xhr.setRequestHeader(
+			"Content-Type",
+			file.type || "application/octet-stream",
+		);
+		xhr.upload.onprogress = (evt) => {
+			if (evt.lengthComputable && evt.total > 0) {
+				onProgress(Math.min(99, Math.round((evt.loaded / evt.total) * 100)));
+			}
+		};
+		xhr.onload = () => {
+			if (xhr.status >= 200 && xhr.status < 300) {
+				onProgress(100);
+				resolve();
+			} else {
+				reject(new Error(`Upload failed (${xhr.status})`));
+			}
+		};
+		xhr.onerror = () => reject(new Error("Network error during upload"));
+		xhr.send(file);
+	});
+}
 
 interface UploadingFile {
 	id: string;
@@ -299,41 +328,50 @@ export function MediaStep({
 
 			setUploads((prev) => [
 				...prev,
-				{ id: uid, name: file.name, kind, progress: 20 },
+				{ id: uid, name: file.name, kind, progress: 5 },
 			]);
 
-			// Simulate smooth progressive upload feedback
-			await new Promise((r) => setTimeout(r, 120));
-			setUploads((prev) =>
-				prev.map((u) => (u.id === uid ? { ...u, progress: 65 } : u)),
-			);
+			try {
+				const dims = isImage ? await readImageDimensions(file) : null;
+				const { signedUrl, path, publicUrl } = await createMediaUploadUrlFn({
+					data: {
+						folder: draft.stock || "drafts",
+						filename: file.name,
+						mimeType: file.type || (isVideo ? "video/mp4" : "image/jpeg"),
+						sizeBytes: file.size,
+					},
+				});
 
-			const blobUrl = await saveMediaBlob(uid, file);
-			const dims = isImage ? await readImageDimensions(file) : null;
-			// Persist a compact cover data URL for images so newly added vehicles show on `/` across reloads
-			const dataUrl = isImage ? await createCoverDataUrl(file, 960) : null;
+				await uploadFileWithProgress(signedUrl, file, (pct) => {
+					setUploads((prev) =>
+						prev.map((u) => (u.id === uid ? { ...u, progress: pct } : u)),
+					);
+				});
 
-			setUploads((prev) =>
-				prev.map((u) => (u.id === uid ? { ...u, progress: 100 } : u)),
-			);
-			await new Promise((r) => setTimeout(r, 100));
-			setUploads((prev) => prev.filter((u) => u.id !== uid));
+				const item: AdminMediaItem = {
+					id: uid,
+					kind,
+					storagePath: path,
+					url: publicUrl,
+					name: file.name,
+					mimeType: file.type,
+					sizeBytes: file.size,
+					width: dims?.width,
+					height: dims?.height,
+					addedAt: new Date().toISOString(),
+				};
 
-			const item: AdminMediaItem = {
-				id: uid,
-				kind,
-				blobId: uid,
-				url: dataUrl || blobUrl,
-				name: file.name,
-				mimeType: file.type,
-				sizeBytes: file.size,
-				width: dims?.width,
-				height: dims?.height,
-				addedAt: new Date().toISOString(),
-			};
-
-			if (isImage) addedPhotos = [...addedPhotos, item];
-			else addedVideos = [...addedVideos, item];
+				if (isImage) addedPhotos = [...addedPhotos, item];
+				else addedVideos = [...addedVideos, item];
+			} catch (err) {
+				toast.error(
+					err instanceof Error
+						? `${file.name}: ${err.message}`
+						: `Failed to upload ${file.name}`,
+				);
+			} finally {
+				setUploads((prev) => prev.filter((u) => u.id !== uid));
+			}
 		}
 
 		if (addedPhotos.length || addedVideos.length) {
@@ -387,7 +425,11 @@ export function MediaStep({
 	};
 
 	const removePhoto = (item: AdminMediaItem) => {
-		if (item.blobId) deleteMediaBlob(item.blobId);
+		if (item.storagePath) {
+			deleteMediaObjectFn({ data: { storagePath: item.storagePath } }).catch(
+				() => undefined,
+			);
+		}
 		updateMediaList(
 			photos.filter((p) => p.id !== item.id),
 			videos,
@@ -395,7 +437,11 @@ export function MediaStep({
 	};
 
 	const removeVideo = (item: AdminMediaItem) => {
-		if (item.blobId) deleteMediaBlob(item.blobId);
+		if (item.storagePath) {
+			deleteMediaObjectFn({ data: { storagePath: item.storagePath } }).catch(
+				() => undefined,
+			);
+		}
 		updateMediaList(
 			photos,
 			videos.filter((v) => v.id !== item.id),

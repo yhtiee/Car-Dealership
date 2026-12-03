@@ -4,7 +4,6 @@ import {
 	DatabaseBackup,
 	Download,
 	FileSpreadsheet,
-	RotateCcw,
 	ShieldCheck,
 	Upload,
 } from "lucide-react";
@@ -48,6 +47,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "#/components/ui/table";
+import { useAdminAuth } from "#/lib/admin/auth-context";
 import {
 	type CsvPreset,
 	type CsvScope,
@@ -68,6 +68,7 @@ export const Route = createFileRoute("/admin/backup")({
 });
 
 function AdminBackupPage() {
+	const { profile } = useAdminAuth();
 	const {
 		hydrated,
 		vehicles,
@@ -76,7 +77,6 @@ function AdminBackupPage() {
 		exportCsv,
 		createFullBackup,
 		restoreFromBackupJson,
-		resetToSeedData,
 	} = useAdminInventory();
 
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -84,7 +84,6 @@ function AdminBackupPage() {
 	const [csvPreset, setCsvPreset] = useState<CsvPreset>("standard");
 
 	const [mfaBackupOpen, setMfaBackupOpen] = useState(false);
-	const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 	const [backupPage, setBackupPage] = useState(1);
 	const [auditPage, setAuditPage] = useState(1);
 	const LOG_PAGE_SIZE = 8;
@@ -110,9 +109,26 @@ function AdminBackupPage() {
 		return auditLog.slice(start, start + LOG_PAGE_SIZE);
 	}, [auditLog, auditPage]);
 
-	const handleExportCsv = () => {
-		const res = exportCsv(csvScope, csvPreset);
-		toast.success(`Downloaded ${res.filename} (${res.rowCount} rows)`);
+	const handleExportCsv = async () => {
+		try {
+			const res = await exportCsv(csvScope, csvPreset);
+			toast.success(`Downloaded ${res.filename} (${res.rowCount} rows)`);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "CSV export failed");
+		}
+	};
+
+	const handleFullBackupClick = async () => {
+		if (profile?.twoFactorEnabled) {
+			setMfaBackupOpen(true);
+			return;
+		}
+		try {
+			const res = await createFullBackup();
+			toast.success(`Downloaded ${res.filename} (${res.recordCount} records)`);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Backup failed");
+		}
 	};
 
 	const handleRestoreFilePicked = async (
@@ -151,8 +167,8 @@ function AdminBackupPage() {
 							Export inventory (CSV / Excel)
 						</CardTitle>
 						<CardDescription>
-							Download a spreadsheet-ready CSV file with UTF-8 encoding for
-							Excel or Google Sheets.
+							Download a spreadsheet-ready CSV file directly from Supabase
+							Postgres.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-4 p-5">
@@ -228,8 +244,8 @@ function AdminBackupPage() {
 							Full inventory backup
 						</CardTitle>
 						<CardDescription>
-							Download a complete JSON archive of all vehicles, price histories,
-							featured order, and audit records.
+							Download a complete JSON snapshot of all vehicles, price
+							histories, featured order, and audit logs.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-4 p-5">
@@ -237,11 +253,11 @@ function AdminBackupPage() {
 							<CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
 							<div>
 								<p className="font-medium text-foreground">
-									Automatic daily backups active (simulated)
+									Connected to Supabase Postgres 17
 								</p>
 								<p className="mt-0.5 text-muted-foreground">
-									Daily snapshots retained 30 days · Weekly snapshots retained
-									12 weeks once production storage is connected.
+									Backups export live database records and log every snapshot in
+									your audit trail.
 								</p>
 							</div>
 						</div>
@@ -249,12 +265,16 @@ function AdminBackupPage() {
 						<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
 							<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
 								<ShieldCheck className="size-3.5 text-brand" />
-								<span>Requires Email 2FA verification</span>
+								<span>
+									{profile?.twoFactorEnabled
+										? "Protected by Email 2FA confirmation"
+										: "Enable Email 2FA in Settings for step-up protection"}
+								</span>
 							</div>
 							<Button
 								type="button"
 								size="admin"
-								onClick={() => setMfaBackupOpen(true)}
+								onClick={handleFullBackupClick}
 							>
 								<Download className="size-4" />
 								Download full backup
@@ -264,45 +284,32 @@ function AdminBackupPage() {
 				</Card>
 			</div>
 
-			{/* Restore & Demo Reset */}
+			{/* Restore from Backup */}
 			<Card className="gap-0 py-0 shadow-none">
 				<CardHeader className="border-b px-5 py-4">
-					<CardTitle className="text-base">Restore & data management</CardTitle>
+					<CardTitle className="text-base">Restore from backup</CardTitle>
 					<CardDescription>
-						Restore inventory from a previously downloaded Auto Royal JSON
-						backup file, or reset demo data to defaults.
+						Import or restore vehicles from a previously downloaded Auto Royal
+						JSON backup file.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="flex flex-wrap items-center justify-between gap-3 p-5">
-					<div className="flex flex-wrap items-center gap-2">
-						<Button
-							type="button"
-							variant="outline"
-							size="admin"
-							onClick={() => fileInputRef.current?.click()}
-						>
-							<Upload className="size-4" />
-							Restore from JSON backup
-						</Button>
-						<input
-							ref={fileInputRef}
-							type="file"
-							accept="application/json,.json"
-							className="hidden"
-							onChange={handleRestoreFilePicked}
-						/>
-					</div>
-
 					<Button
 						type="button"
-						variant="ghost"
-						size="admin-sm"
-						className="text-muted-foreground hover:text-destructive"
-						onClick={() => setResetConfirmOpen(true)}
+						variant="outline"
+						size="admin"
+						onClick={() => fileInputRef.current?.click()}
 					>
-						<RotateCcw className="size-3.5" />
-						Reset to seed demo data
+						<Upload className="size-4" />
+						Restore from JSON backup
 					</Button>
+					<input
+						ref={fileInputRef}
+						type="file"
+						accept="application/json,.json"
+						className="hidden"
+						onChange={handleRestoreFilePicked}
+					/>
 				</CardContent>
 			</Card>
 
@@ -408,11 +415,15 @@ function AdminBackupPage() {
 				title="Verify to download full backup"
 				description="Full inventory backups include pricing history and private dealer notes. Confirm via Email 2FA to continue."
 				confirmLabel="Verify & download"
-				onVerified={() => {
-					const res = createFullBackup();
-					toast.success(
-						`Downloaded ${res.filename} (${res.recordCount} records)`,
-					);
+				onVerified={async (stepUpToken) => {
+					try {
+						const res = await createFullBackup(stepUpToken);
+						toast.success(
+							`Downloaded ${res.filename} (${res.recordCount} records)`,
+						);
+					} catch (err) {
+						toast.error(err instanceof Error ? err.message : "Backup failed");
+					}
 				}}
 			/>
 
@@ -427,7 +438,7 @@ function AdminBackupPage() {
 					<AlertDialogHeader>
 						<AlertDialogTitle>Restore from backup file?</AlertDialogTitle>
 						<AlertDialogDescription>
-							This will replace your current inventory with{" "}
+							This will restore{" "}
 							<strong>{pendingRestore?.vehicleCount} vehicles</strong> from{" "}
 							<strong className="font-medium text-foreground">
 								{pendingRestore?.filename}
@@ -436,16 +447,16 @@ function AdminBackupPage() {
 							{pendingRestore
 								? new Date(pendingRestore.exportedAt).toLocaleString()
 								: ""}
-							).
+							) into Supabase Postgres.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel size="admin">Cancel</AlertDialogCancel>
 						<AlertDialogAction
 							size="admin"
-							onClick={() => {
+							onClick={async () => {
 								if (!pendingRestore) return;
-								const res = restoreFromBackupJson(pendingRestore.raw);
+								const res = await restoreFromBackupJson(pendingRestore.raw);
 								setPendingRestore(null);
 								if (res.ok) {
 									toast.success(`Restored ${res.recordCount} vehicles`);
@@ -455,32 +466,6 @@ function AdminBackupPage() {
 							}}
 						>
 							Restore backup
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
-
-			{/* Seed reset confirmation */}
-			<AlertDialog open={resetConfirmOpen} onOpenChange={setResetConfirmOpen}>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Reset to seed demo data?</AlertDialogTitle>
-						<AlertDialogDescription>
-							This clears local edits and restores the default 42 sample
-							vehicles across Admin and the live homepage.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel size="admin">Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							size="admin"
-							variant="destructive"
-							onClick={() => {
-								resetToSeedData();
-								toast.success("Restored default 42 demo vehicles");
-							}}
-						>
-							Reset demo data
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

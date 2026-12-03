@@ -22,9 +22,10 @@ export function QuickPricePopover({
 	onSave: (
 		nextPrice: number,
 		options: { keepPreviousAsWas: boolean; callForPrice: boolean },
-	) => void;
+	) => void | Promise<void>;
 }) {
 	const [open, setOpen] = useState(false);
+	const [saving, setSaving] = useState(false);
 	const [priceText, setPriceText] = useState(String(vehicle.price));
 	const [callForPrice, setCallForPrice] = useState(vehicle.callForPrice);
 	const [keepAsWas, setKeepAsWas] = useState(true);
@@ -40,23 +41,32 @@ export function QuickPricePopover({
 	const parsed = Number(priceText.replace(/[^0-9]/g, ""));
 	const isReduction = !callForPrice && parsed > 0 && parsed < vehicle.price;
 
-	const handleSubmit = (e: React.FormEvent) => {
+	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		const nextPrice = callForPrice ? vehicle.price : parsed;
 		if (!callForPrice && (!Number.isFinite(nextPrice) || nextPrice <= 0)) {
 			toast.error("Enter a valid selling price");
 			return;
 		}
-		onSave(nextPrice, {
-			keepPreviousAsWas: isReduction && keepAsWas,
-			callForPrice,
-		});
-		setOpen(false);
-		toast.success(
-			callForPrice
-				? `${vehicle.title} set to Call for Price`
-				: `Updated price to ${money(nextPrice)}`,
-		);
+		setSaving(true);
+		try {
+			await onSave(nextPrice, {
+				keepPreviousAsWas: isReduction && keepAsWas,
+				callForPrice,
+			});
+			setOpen(false);
+			toast.success(
+				callForPrice
+					? `${vehicle.title} set to Call for Price`
+					: `Updated price to ${money(nextPrice)}`,
+			);
+		} catch (err) {
+			toast.error(
+				err instanceof Error ? err.message : "Failed to update price",
+			);
+		} finally {
+			setSaving(false);
+		}
 	};
 
 	return (
@@ -157,8 +167,8 @@ export function QuickPricePopover({
 						>
 							Cancel
 						</Button>
-						<Button type="submit" size="admin-sm">
-							Save price
+						<Button type="submit" size="admin-sm" disabled={saving}>
+							{saving ? "Saving…" : "Save price"}
 						</Button>
 					</div>
 				</form>

@@ -1,5 +1,5 @@
-import { Mail, ShieldCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Loader2, Mail, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
 import {
 	Dialog,
@@ -17,13 +17,9 @@ import {
 	InputOTPSlot,
 } from "#/components/ui/input-otp";
 import {
-	createOtpChallenge,
-	formatOtpForDisplay,
-	getAdminSession,
-	getOwnerProfile,
-	type PendingOtpChallenge,
-	verifyOtpCode,
-} from "#/lib/admin/auth";
+	adminRequestStepUpOtpFn,
+	adminVerifyStepUpOtpFn,
+} from "#/server/admin-auth.functions";
 
 export function StepUpMfaDialog({
 	open,
@@ -31,6 +27,7 @@ export function StepUpMfaDialog({
 	title,
 	description,
 	confirmLabel = "Verify & continue",
+	targetEmail,
 	onVerified,
 }: {
 	open: boolean;
@@ -38,27 +35,52 @@ export function StepUpMfaDialog({
 	title: string;
 	description: string;
 	confirmLabel?: string;
-	onVerified: () => void;
+	targetEmail?: string;
+	onVerified: (stepUpToken: string) => void | Promise<void>;
 }) {
-	const [challenge, setChallenge] = useState<PendingOtpChallenge | null>(null);
+	const [challengeId, setChallengeId] = useState<string | null>(null);
+	const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
+	const [sending, setSending] = useState(false);
+	const [verifying, setVerifying] = useState(false);
 	const [code, setCode] = useState("");
 	const [useBackup, setUseBackup] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [cooldown, setCooldown] = useState(0);
+
+	const sendChallenge = useCallback(async () => {
+		setSending(true);
+		setError(null);
+		try {
+			const res = await adminRequestStepUpOtpFn({
+				data: { targetEmail, actionLabel: title },
+			});
+			if (!res.ok) {
+				setError(res.error);
+				return;
+			}
+			setChallengeId(res.challengeId);
+			setMaskedEmail(res.maskedEmail);
+			setCooldown(45);
+		} catch (err) {
+			setError(
+				err instanceof Error ? err.message : "Could not send security code.",
+			);
+		} finally {
+			setSending(false);
+		}
+	}, [targetEmail, title]);
 
 	useEffect(() => {
 		if (!open) {
 			setCode("");
 			setError(null);
 			setUseBackup(false);
+			setChallengeId(null);
+			setMaskedEmail(null);
 			return;
 		}
-		const profile = getOwnerProfile();
-		const email =
-			profile.twoFactorEmail || getAdminSession()?.email || profile.email;
-		setChallenge(createOtpChallenge(email, false, "step_up"));
-		setCooldown(30);
-	}, [open]);
+		sendChallenge();
+	}, [open, sendChallenge]);
 
 	useEffect(() => {
 		if (cooldown <= 0) return;
@@ -68,25 +90,25 @@ export function StepUpMfaDialog({
 		return () => window.clearInterval(id);
 	}, [cooldown]);
 
-	const handleResend = () => {
-		const profile = getOwnerProfile();
-		const email =
-			profile.twoFactorEmail || getAdminSession()?.email || profile.email;
-		setChallenge(createOtpChallenge(email, false, "step_up"));
-		setCode("");
+	const handleVerify = async (submitted = code) => {
+		if (!challengeId || verifying) return;
+		setVerifying(true);
 		setError(null);
-		setCooldown(30);
-	};
-
-	const handleVerify = (submitted = code) => {
-		if (!challenge) return;
-		const res = verifyOtpCode(challenge, submitted);
-		if (!res.ok) {
-			setError(res.error);
-			return;
+		try {
+			const res = await adminVerifyStepUpOtpFn({
+				data: { challengeId, code: submitted },
+			});
+			if (!res.ok) {
+				setError(res.error);
+				return;
+			}
+			onOpenChange(false);
+			await onVerified(res.stepUpToken);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Verification failed.");
+		} finally {
+			setVerifying(false);
 		}
-		onOpenChange(false);
-		onVerified();
 	};
 
 	return (
@@ -103,114 +125,110 @@ export function StepUpMfaDialog({
 					<DialogDescription>{description}</DialogDescription>
 				</DialogHeader>
 
-				{challenge && (
-					<div className="space-y-4 py-1">
-						<div className="flex items-center justify-between gap-3 rounded-md border bg-muted/50 px-3 py-2.5 text-xs">
-							<div className="flex items-center gap-2 text-muted-foreground">
-								<Mail className="size-3.5 shrink-0 text-brand" />
-								<span>
-									Demo email to{" "}
-									<strong className="font-medium text-foreground">
-										{challenge.email}
-									</strong>
-									:{" "}
-									<strong className="font-semibold tracking-wider tabular-nums text-foreground">
-										{formatOtpForDisplay(challenge.code)}
-									</strong>
-								</span>
-							</div>
-							<Button
-								type="button"
-								variant="ghost"
-								size="admin-sm"
-								className="h-7 shrink-0 px-2 text-xs text-brand hover:text-brand"
-								onClick={() => {
-									setUseBackup(false);
-									setCode(challenge.code);
-									setError(null);
-								}}
-							>
-								Fill
-							</Button>
+				<div className="space-y-4 py-1">
+					{sending ? (
+						<div className="flex items-center justify-center gap-2 rounded-md border bg-muted/40 py-6 text-sm text-muted-foreground">
+							<Loader2 className="size-4 animate-spin text-brand" />
+							<span>Sending verification code via email…</span>
 						</div>
+					) : (
+						<>
+							{maskedEmail && (
+								<div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-text-2">
+									<Mail className="size-4 shrink-0 text-brand" />
+									<span>
+										6-digit code sent to{" "}
+										<strong className="font-medium text-foreground">
+											{maskedEmail}
+										</strong>
+									</span>
+								</div>
+							)}
 
-						{useBackup ? (
-							<div className="space-y-2">
-								<label
-									htmlFor="stepup-backup-code"
-									className="text-xs font-medium text-muted-foreground"
-								>
-									One-time backup code
-								</label>
-								<Input
-									id="stepup-backup-code"
-									value={code}
-									onChange={(e) => {
-										setCode(e.target.value);
-										setError(null);
-									}}
-									placeholder="AR-8492-11"
-									className="uppercase tracking-wider tabular-nums"
-								/>
-							</div>
-						) : (
-							<div className="flex flex-col items-center gap-2 py-2">
-								<InputOTP
-									maxLength={6}
-									value={code}
-									onChange={(val) => {
-										setCode(val);
-										setError(null);
-										if (val.length === 6) handleVerify(val);
-									}}
-								>
-									<InputOTPGroup>
-										<InputOTPSlot index={0} />
-										<InputOTPSlot index={1} />
-										<InputOTPSlot index={2} />
-									</InputOTPGroup>
-									<InputOTPSeparator />
-									<InputOTPGroup>
-										<InputOTPSlot index={3} />
-										<InputOTPSlot index={4} />
-										<InputOTPSlot index={5} />
-									</InputOTPGroup>
-								</InputOTP>
-								<p className="text-xs text-muted-foreground">
-									Enter the 6-digit security code sent to your email.
-								</p>
-							</div>
-						)}
+							{useBackup ? (
+								<div className="space-y-2">
+									<label
+										htmlFor="stepup-backup-code"
+										className="text-sm font-medium text-foreground"
+									>
+										One-time backup code
+									</label>
+									<Input
+										id="stepup-backup-code"
+										value={code}
+										onChange={(e) => {
+											setCode(e.target.value);
+											setError(null);
+										}}
+										placeholder="AR-8492-11"
+										className="uppercase tracking-wider tabular-nums"
+									/>
+								</div>
+							) : (
+								<div className="flex flex-col items-center gap-2 py-2">
+									<InputOTP
+										maxLength={6}
+										value={code}
+										disabled={!challengeId || verifying}
+										onChange={(val) => {
+											setCode(val);
+											setError(null);
+											if (val.length === 6) {
+												handleVerify(val);
+											}
+										}}
+									>
+										<InputOTPGroup>
+											<InputOTPSlot index={0} />
+											<InputOTPSlot index={1} />
+											<InputOTPSlot index={2} />
+										</InputOTPGroup>
+										<InputOTPSeparator />
+										<InputOTPGroup>
+											<InputOTPSlot index={3} />
+											<InputOTPSlot index={4} />
+											<InputOTPSlot index={5} />
+										</InputOTPGroup>
+									</InputOTP>
+									<p className="text-xs text-muted-foreground">
+										Enter the 6-digit security code from your inbox.
+									</p>
+								</div>
+							)}
+						</>
+					)}
 
-						{error && (
-							<p className="text-center text-xs font-medium text-destructive">
-								{error}
-							</p>
-						)}
+					{error && (
+						<p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-center text-sm font-medium text-destructive">
+							{error}
+						</p>
+					)}
 
-						<div className="flex items-center justify-between text-xs text-muted-foreground">
-							<button
-								type="button"
-								className="underline-offset-4 hover:text-foreground hover:underline"
-								onClick={() => {
-									setUseBackup((b) => !b);
-									setCode("");
-									setError(null);
-								}}
-							>
-								{useBackup ? "Use 6-digit email code" : "Use backup code"}
-							</button>
-							<button
-								type="button"
-								disabled={cooldown > 0}
-								className="underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
-								onClick={handleResend}
-							>
-								{cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
-							</button>
-						</div>
+					<div className="flex items-center justify-between text-xs text-muted-foreground">
+						<button
+							type="button"
+							className="underline-offset-4 hover:text-foreground hover:underline"
+							onClick={() => {
+								setUseBackup((b) => !b);
+								setCode("");
+								setError(null);
+							}}
+						>
+							{useBackup ? "Use 6-digit email code" : "Use backup code"}
+						</button>
+						<button
+							type="button"
+							disabled={cooldown > 0 || sending}
+							className="underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
+							onClick={() => {
+								setCode("");
+								sendChallenge();
+							}}
+						>
+							{cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
+						</button>
 					</div>
-				)}
+				</div>
 
 				<DialogFooter>
 					<Button
@@ -225,8 +243,13 @@ export function StepUpMfaDialog({
 						type="button"
 						size="admin"
 						onClick={() => handleVerify()}
-						disabled={useBackup ? code.trim().length < 6 : code.length !== 6}
+						disabled={
+							!challengeId ||
+							verifying ||
+							(useBackup ? code.trim().length < 6 : code.length !== 6)
+						}
 					>
+						{verifying && <Loader2 className="size-4 animate-spin" />}
 						{confirmLabel}
 					</Button>
 				</DialogFooter>

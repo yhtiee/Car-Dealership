@@ -64,16 +64,21 @@ export function VinStep({
 		setDecoding(true);
 		try {
 			const result = await decodeVin(cleaned);
-			if (!result) {
-				toast.error(
-					"Could not decode VIN. You can continue with manual entry.",
-				);
+			if (!result.ok) {
+				toast.error(result.error);
 				return;
 			}
-			setLastDecoded(result);
-			onDecoded(result);
+			setLastDecoded(result.specs);
+			onDecoded(result.specs);
 			toast.success(
-				`Decoded ${result.year ?? ""} ${result.make ?? ""} ${result.model ?? ""}`.trim(),
+				`Decoded ${result.specs.year ?? ""} ${result.specs.make ?? ""} ${result.specs.model ?? ""}`.trim() ||
+					"Specifications populated from NHTSA vPIC",
+			);
+		} catch (err) {
+			toast.error(
+				err instanceof Error
+					? err.message
+					: "Could not decode VIN. Continue with manual entry.",
 			);
 		} finally {
 			setDecoding(false);
@@ -299,8 +304,35 @@ export function VinStep({
 									</strong>
 								</div>
 							</div>
+							{lastDecoded.warningText && (
+								<p className="mt-2.5 border-t pt-2 text-xs text-warning">
+									NHTSA note: {lastDecoded.warningText}
+								</p>
+							)}
 						</div>
 					)}
+
+					{/* Admin-only NHTSA open safety recalls notice (PRD IMS-08) */}
+					{!decoding &&
+						lastDecoded?.openRecalls &&
+						lastDecoded.openRecalls.length > 0 && (
+							<div className="rounded-md border border-warning/35 bg-warning/5 p-3.5 text-xs">
+								<p className="font-semibold text-warning">
+									Open NHTSA safety recalls for this Year/Make/Model (
+									{lastDecoded.openRecalls.length}) — Admin only
+								</p>
+								<ul className="mt-2 space-y-1.5 text-muted-foreground">
+									{lastDecoded.openRecalls.slice(0, 3).map((rec) => (
+										<li key={rec.campaignNumber} className="leading-snug">
+											<strong className="text-foreground">
+												{rec.campaignNumber}
+											</strong>{" "}
+											· {rec.component}
+										</li>
+									))}
+								</ul>
+							</div>
+						)}
 
 					{/* Quick demo VIN pills */}
 					<div className="space-y-2 border-t pt-4">
