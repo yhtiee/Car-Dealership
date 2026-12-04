@@ -23,3 +23,14 @@ export const slugify = (s: string) =>
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, "-")
 		.replace(/^-|-$/g, "");
+
+/** Keep digits only: "48,000 mi" → "48000". */
+export const digitsOnly = (s: string) => s.replace(/\D/g, "");
+
+/** Format as the user types: "48000" → "48,000" (empty stays empty). Caps at 9 digits. */
+export const groupThousands = (s: string) => {
+	const d = digitsOnly(s)
+		.replace(/^0+(?=\d)/, "")
+		.slice(0, 9);
+	return d ? int.format(Number(d)) : "";
+};

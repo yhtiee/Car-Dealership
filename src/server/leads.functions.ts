@@ -1,9 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
-import { and, count, eq, gte } from "drizzle-orm";
-import { leadSchema } from "#/lib/leads";
+import { and, count, eq, gte, inArray, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { leadSchema, MAX_LEAD_PHOTOS } from "#/lib/leads";
 import { site } from "#/lib/site";
 import { getDb } from "#/server/db";
-import { adminUsersTable, leadsTable } from "#/server/db/schema";
+import {
+	adminUsersTable,
+	leadPhotoUploadsTable,
+	leadsTable,
+} from "#/server/db/schema";
 import { getServerEnv, hasDatabaseUrl } from "#/server/env";
 import { inventory, recordVehicleEvent } from "./inventory-repository";
 import {
@@ -16,6 +21,13 @@ import {
 	requestIpHash,
 	requestUserAgent,
 } from "./request-meta";
+import { createLeadPhotoUpload, signLeadPhotoUrls } from "./storage";
+
+/** Photo uploads: per form draft and per visitor per hour. */
+const MAX_PHOTO_UPLOADS_PER_IP_HOUR = 40;
+const LEAD_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+/** Dealer email photo links stay valid for a week. */
+const EMAIL_PHOTO_LINK_SECONDS = 7 * 24 * 3600;
 
 /** Per-visitor limit (PRD §12.3): this many enquiries per window from one IP. */
 const MAX_LEADS_PER_WINDOW = 5;
@@ -39,6 +51,65 @@ async function leadRecipients(): Promise<string[]> {
 		.from(adminUsersTable);
 	return owners.map((o) => o.email);
 }
+
+/**
+ * Public: signed upload URL for one customer photo (sell / trade-in form).
+ * Photos go to a private bucket; the browser shrinks them before uploading.
+ */
+export const createLeadPhotoUploadFn = createServerFn({ method: "POST" })
+	.validator(
+		z.object({
+			draftId: z.string().uuid(),
+			mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+			sizeBytes: z.number().int().positive().max(LEAD_PHOTO_MAX_BYTES),
+		}),
+	)
+	.handler(async ({ data }) => {
+		if (!hasDatabaseUrl()) {
+			throw new Error("Photo upload is unavailable right now.");
+		}
+		const db = getDb();
+		const draftId = data.draftId.toLowerCase();
+		const ipHash = requestIpHash();
+
+		const [perDraft] = await db
+			.select({ value: count() })
+			.from(leadPhotoUploadsTable)
+			.where(eq(leadPhotoUploadsTable.draftId, draftId));
+		if ((perDraft?.value ?? 0) >= MAX_LEAD_PHOTOS + 10) {
+			throw new Error(`You can add up to ${MAX_LEAD_PHOTOS} photos.`);
+		}
+		if (ipHash) {
+			const [perIp] = await db
+				.select({ value: count() })
+				.from(leadPhotoUploadsTable)
+				.where(
+					and(
+						eq(leadPhotoUploadsTable.ipHash, ipHash),
+						gte(
+							leadPhotoUploadsTable.createdAt,
+							new Date(Date.now() - 60 * 60_000),
+						),
+					),
+				);
+			if ((perIp?.value ?? 0) >= MAX_PHOTO_UPLOADS_PER_IP_HOUR) {
+				throw new Error(
+					"Too many photos uploaded. Please wait a while or send your details without photos.",
+				);
+			}
+		}
+
+		const upload = await createLeadPhotoUpload({
+			draftId,
+			mimeType: data.mimeType,
+		});
+		await db.insert(leadPhotoUploadsTable).values({
+			path: upload.path,
+			draftId,
+			ipHash,
+		});
+		return upload;
+	});
 
 /**
  * Receives every website enquiry (PRD §9.2): saves it with its vehicle and attribution,
@@ -88,6 +159,39 @@ export const submitLead = createServerFn({ method: "POST" })
 			}
 		}
 
+		// Only keep photos we issued upload URLs for and that no other lead has claimed.
+		const requestedPhotos = [
+			...new Set(data.customerVehicle?.photos ?? []),
+		].slice(0, MAX_LEAD_PHOTOS);
+		const photos =
+			requestedPhotos.length > 0
+				? (
+						await db
+							.select({ path: leadPhotoUploadsTable.path })
+							.from(leadPhotoUploadsTable)
+							.where(
+								and(
+									inArray(leadPhotoUploadsTable.path, requestedPhotos),
+									isNull(leadPhotoUploadsTable.leadId),
+								),
+							)
+					)
+						.map((r) => r.path)
+						.sort(
+							(a, b) => requestedPhotos.indexOf(a) - requestedPhotos.indexOf(b),
+						)
+				: [];
+		const lead = data.customerVehicle
+			? {
+					...data,
+					customerVehicle: {
+						...data.customerVehicle,
+						photos,
+						photoCount: photos.length,
+					},
+				}
+			: data;
+
 		const userAgent = requestUserAgent();
 		const {
 			type,
@@ -102,7 +206,11 @@ export const submitLead = createServerFn({ method: "POST" })
 			website: _website,
 			stock: _stock,
 			...details
-		} = data;
+		} = lead;
+		if (details.customerVehicle) {
+			const { photos: _photos, ...carWithoutPhotos } = details.customerVehicle;
+			details.customerVehicle = { ...carWithoutPhotos, photos: [] };
+		}
 
 		const [saved] = await db
 			.insert(leadsTable)
@@ -125,28 +233,47 @@ export const submitLead = createServerFn({ method: "POST" })
 				deviceType: deviceTypeFrom(userAgent),
 				userAgent,
 				ipHash,
+				photos,
 			})
 			.returning({ id: leadsTable.id });
+
+		if (photos.length > 0) {
+			await db
+				.update(leadPhotoUploadsTable)
+				.set({ leadId: saved.id })
+				.where(inArray(leadPhotoUploadsTable.path, photos));
+		}
 
 		if (vehicle) void recordVehicleEvent(vehicle.id, "inquiry");
 
 		// Await the emails: serverless functions can stop as soon as the response is sent.
 		const recipients = await leadRecipients();
+		const photoLinks =
+			photos.length > 0
+				? await signLeadPhotoUrls(photos, EMAIL_PHOTO_LINK_SECONDS).catch(
+						(err) => {
+							console.error("[lead] could not sign photo links", err);
+							return [];
+						},
+					)
+				: [];
 		const [dealer, customer] = await Promise.all([
 			recipients.length > 0
 				? sendDealerLeadNotification({
 						to: recipients,
-						lead: data,
+						lead,
 						reference,
 						vehicle: snapshot,
 						sourceUrl: attribution?.pageUrl ?? "",
+						photoLinks: photoLinks.map((p) => p.url),
+						photoCount: photos.length,
 					})
 				: Promise.resolve({
 						ok: false as const,
 						error: "No lead recipients configured",
 					}),
 			sendCustomerLeadAutoReply({
-				lead: data,
+				lead,
 				reference,
 				vehicle: snapshot,
 				replyTo: recipients[0],

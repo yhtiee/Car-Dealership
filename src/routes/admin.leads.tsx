@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { cn } from "cn";
 import {
 	AlertTriangle,
+	Camera,
 	Inbox,
 	Loader2,
 	Mail,
@@ -11,6 +13,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { AdminPagination } from "#/components/admin/pagination-bar";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Card, CardContent } from "#/components/ui/card";
@@ -43,6 +46,7 @@ import { Textarea } from "#/components/ui/textarea";
 import { money } from "#/lib/format";
 import { LEAD_LABELS, LEAD_TYPES, type LeadType } from "#/lib/leads";
 import {
+	getLeadPhotoUrlsFn,
 	listAdminLeadsFn,
 	updateAdminLeadFn,
 } from "#/server/admin-leads.functions";
@@ -50,6 +54,7 @@ import {
 	type AdminLead,
 	LEAD_STATUS_LABELS,
 	LEAD_STATUSES,
+	type LeadDetailSection,
 	type LeadStatus,
 } from "#/types/lead";
 
@@ -97,6 +102,122 @@ function StatusPill({ status }: { status: LeadStatus }) {
 	);
 }
 
+function initials(name: string): string {
+	const parts = name.trim().split(/\s+/);
+	return (
+		(
+			(parts[0]?.[0] ?? "") +
+			(parts.length > 1 ? (parts.at(-1)?.[0] ?? "") : "")
+		).toUpperCase() || "?"
+	);
+}
+
+/** One lead on a phone: tap the top to open it; quick status and contact below. */
+function LeadCard({
+	lead,
+	onOpen,
+	onStatus,
+}: {
+	lead: AdminLead;
+	onOpen: () => void;
+	onStatus: (s: LeadStatus) => void;
+}) {
+	const digits = lead.phone.replace(/[^\d+]/g, "");
+	const car = lead.vehicle
+		? `${lead.vehicle.title} · ${lead.vehicle.stock}`
+		: null;
+	return (
+		<div className="rounded-lg border bg-card p-3.5 transition-colors">
+			<button
+				type="button"
+				onClick={onOpen}
+				className="flex w-full items-start gap-3 text-left"
+			>
+				<span className="relative grid size-11 shrink-0 place-items-center rounded-md bg-muted text-sm font-semibold text-muted-foreground">
+					{initials(lead.name)}
+					{lead.status === "new" && (
+						<span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-brand ring-2 ring-card" />
+					)}
+				</span>
+				<span className="min-w-0 flex-1">
+					<span className="flex items-start justify-between gap-2">
+						<span className="line-clamp-1 text-sm font-semibold leading-snug">
+							{lead.name}
+						</span>
+						<StatusPill status={lead.status} />
+					</span>
+					<span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground tabular-nums">
+						<span>{typeLabel(lead.type)}</span>
+						<span aria-hidden>·</span>
+						<span>{when(lead.createdAt)}</span>
+						{lead.photos.length > 0 && (
+							<span className="inline-flex items-center gap-0.5">
+								<span aria-hidden>·</span>
+								<Camera className="size-3.5" />
+								{lead.photos.length}
+							</span>
+						)}
+						{lead.notifyError && (
+							<AlertTriangle
+								className="size-3.5 text-amber-500"
+								aria-label="Email problem"
+							/>
+						)}
+					</span>
+					{car && (
+						<span className="mt-0.5 line-clamp-1 text-[13px]">{car}</span>
+					)}
+				</span>
+			</button>
+
+			<div className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5">
+				<Select
+					value={lead.status}
+					onValueChange={(v) => onStatus(v as LeadStatus)}
+				>
+					<SelectTrigger
+						className="h-8 w-[150px] text-xs"
+						aria-label={`Status for ${lead.name}`}
+					>
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						{LEAD_STATUSES.map((s) => (
+							<SelectItem key={s} value={s}>
+								{LEAD_STATUS_LABELS[s]}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				<div className="flex items-center gap-1.5">
+					{[
+						{ href: `tel:${digits}`, Icon: Phone, label: `Call ${lead.name}` },
+						{
+							href: `sms:${digits}`,
+							Icon: MessageSquare,
+							label: `Text ${lead.name}`,
+						},
+						{
+							href: `mailto:${lead.email}`,
+							Icon: Mail,
+							label: `Email ${lead.name}`,
+						},
+					].map(({ href, Icon, label }) => (
+						<a
+							key={href}
+							href={href}
+							aria-label={label}
+							className="grid size-8 place-items-center rounded-md border text-muted-foreground transition-colors hover:text-foreground"
+						>
+							<Icon className="size-3.5" />
+						</a>
+					))}
+				</div>
+			</div>
+		</div>
+	);
+}
+
 function AdminLeadsPage() {
 	const [leads, setLeads] = useState<AdminLead[] | null>(null);
 	const [loading, setLoading] = useState(false);
@@ -104,6 +225,8 @@ function AdminLeadsPage() {
 	const [typeFilter, setTypeFilter] = useState<"all" | string>("all");
 	const [query, setQuery] = useState("");
 	const [openId, setOpenId] = useState<string | null>(null);
+	const [page, setPage] = useState(1);
+	const [pageSize, setPageSize] = useState(25);
 
 	const load = useCallback(async () => {
 		setLoading(true);
@@ -135,6 +258,16 @@ function AdminLeadsPage() {
 		);
 	}, [leads, statusFilter, typeFilter, query]);
 
+	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+	const safePage = Math.min(page, totalPages);
+	const paged = useMemo(
+		() => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+		[filtered, safePage, pageSize],
+	);
+	// Back to page 1 whenever the filters change.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter change only.
+	useEffect(() => setPage(1), [statusFilter, typeFilter, query]);
+
 	const newCount = leads?.filter((l) => l.status === "new").length ?? 0;
 	const failedCount = leads?.filter((l) => l.notifyError).length ?? 0;
 	const open = leads?.find((l) => l.id === openId) ?? null;
@@ -143,6 +276,33 @@ function AdminLeadsPage() {
 		setLeads((prev) =>
 			prev ? prev.map((l) => (l.id === id ? { ...l, ...patch } : l)) : prev,
 		);
+
+	/** Quick status change from the phone list (same call as the detail panel). */
+	const changeStatus = async (lead: AdminLead, status: LeadStatus) => {
+		const before = lead.status;
+		patchLocal(lead.id, { status });
+		try {
+			await updateAdminLeadFn({ data: { id: lead.id, status } });
+			toast.success(`${lead.name}: ${LEAD_STATUS_LABELS[status]}`);
+		} catch (err) {
+			patchLocal(lead.id, { status: before });
+			toast.error(err instanceof Error ? err.message : "Could not save");
+		}
+	};
+
+	const pagination = (
+		<AdminPagination
+			page={safePage}
+			pageSize={pageSize}
+			totalItems={filtered.length}
+			onPageChange={setPage}
+			onPageSizeChange={(n) => {
+				setPageSize(n);
+				setPage(1);
+			}}
+			itemLabel="leads"
+		/>
+	);
 
 	return (
 		<div className="space-y-5">
@@ -182,7 +342,7 @@ function AdminLeadsPage() {
 			)}
 
 			<div className="flex flex-wrap gap-2">
-				<div className="relative min-w-52 flex-1">
+				<div className="relative w-full min-w-52 flex-1 sm:w-auto">
 					<Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
 					<Input
 						value={query}
@@ -195,7 +355,7 @@ function AdminLeadsPage() {
 					value={statusFilter}
 					onValueChange={(v) => setStatusFilter(v as "all" | LeadStatus)}
 				>
-					<SelectTrigger className="h-9 w-40">
+					<SelectTrigger className="h-9 flex-1 sm:w-40 sm:flex-none">
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
@@ -208,7 +368,7 @@ function AdminLeadsPage() {
 					</SelectContent>
 				</Select>
 				<Select value={typeFilter} onValueChange={setTypeFilter}>
-					<SelectTrigger className="h-9 w-48">
+					<SelectTrigger className="h-9 flex-1 sm:w-48 sm:flex-none">
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
@@ -222,22 +382,29 @@ function AdminLeadsPage() {
 				</Select>
 			</div>
 
-			<Card className="gap-0 py-0 shadow-none">
-				<CardContent className="p-0">
-					{!leads ? (
-						<div className="space-y-2 p-4">
-							{["a", "b", "c", "d"].map((k) => (
-								<Skeleton key={k} className="h-10 w-full" />
-							))}
-						</div>
-					) : filtered.length === 0 ? (
-						<div className="flex flex-col items-center gap-2 py-14 text-center text-sm text-muted-foreground">
-							<Inbox className="size-6" />
-							{leads.length === 0
-								? "No leads yet. Website enquiries will appear here."
-								: "No leads match these filters."}
-						</div>
-					) : (
+			{!leads || filtered.length === 0 ? (
+				<Card className="gap-0 py-0 shadow-none">
+					<CardContent className="p-0">
+						{!leads ? (
+							<div className="space-y-2 p-4">
+								{["a", "b", "c", "d"].map((k) => (
+									<Skeleton key={k} className="h-10 w-full" />
+								))}
+							</div>
+						) : (
+							<div className="flex flex-col items-center gap-2 py-14 text-center text-sm text-muted-foreground">
+								<Inbox className="size-6" />
+								{leads.length === 0
+									? "No leads yet. Website enquiries will appear here."
+									: "No leads match these filters."}
+							</div>
+						)}
+					</CardContent>
+				</Card>
+			) : (
+				<>
+					{/* Desktop / tablet table */}
+					<div className="hidden overflow-hidden rounded-lg border bg-card md:block">
 						<Table>
 							<TableHeader>
 								<TableRow>
@@ -251,7 +418,7 @@ function AdminLeadsPage() {
 								</TableRow>
 							</TableHeader>
 							<TableBody>
-								{filtered.map((l) => (
+								{paged.map((l) => (
 									<TableRow
 										key={l.id}
 										className="cursor-pointer"
@@ -268,6 +435,12 @@ function AdminLeadsPage() {
 										</TableCell>
 										<TableCell className="whitespace-nowrap">
 											{typeLabel(l.type)}
+											{l.photos.length > 0 && (
+												<span className="ml-1.5 inline-flex items-center gap-0.5 text-xs text-muted-foreground">
+													<Camera className="size-3.5" />
+													{l.photos.length}
+												</span>
+											)}
 											{l.notifyError && (
 												<AlertTriangle className="ml-1.5 inline size-3.5 text-amber-500" />
 											)}
@@ -284,9 +457,25 @@ function AdminLeadsPage() {
 								))}
 							</TableBody>
 						</Table>
-					)}
-				</CardContent>
-			</Card>
+						{pagination}
+					</div>
+
+					{/* Mobile card list (same pattern as inventory) */}
+					<div className="space-y-2.5 md:hidden">
+						{paged.map((l) => (
+							<LeadCard
+								key={l.id}
+								lead={l}
+								onOpen={() => setOpenId(l.id)}
+								onStatus={(s) => changeStatus(l, s)}
+							/>
+						))}
+						<div className="overflow-hidden rounded-lg border bg-card">
+							{pagination}
+						</div>
+					</div>
+				</>
+			)}
 
 			<Sheet
 				open={open !== null}
@@ -336,7 +525,6 @@ function LeadDetail({
 		}
 	};
 
-	const detailRows = Object.entries(lead.details);
 	const utm = Object.entries(lead.utm);
 	const digits = lead.phone.replace(/[^\d+]/g, "");
 
@@ -414,6 +602,10 @@ function LeadDetail({
 				</div>
 			)}
 
+			{lead.photos.length > 0 && (
+				<LeadPhotos leadId={lead.id} count={lead.photos.length} />
+			)}
+
 			{lead.message && (
 				<div className="space-y-1">
 					<h3 className="text-sm font-semibold">Message</h3>
@@ -421,19 +613,9 @@ function LeadDetail({
 				</div>
 			)}
 
-			{detailRows.length > 0 && (
-				<div className="space-y-1">
-					<h3 className="text-sm font-semibold">Details</h3>
-					<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-						{detailRows.map(([k, v]) => (
-							<div key={k} className="contents">
-								<dt className="text-muted-foreground">{k}</dt>
-								<dd>{v}</dd>
-							</div>
-						))}
-					</dl>
-				</div>
-			)}
+			{lead.details.map((section) => (
+				<DetailSection key={section.title} section={section} />
+			))}
 
 			<div className="space-y-1.5">
 				<Label htmlFor="lead-notes" className="text-sm">
@@ -481,6 +663,128 @@ function LeadDetail({
 					)}
 				</p>
 			</div>
+		</div>
+	);
+}
+
+/** One labelled block of answers, e.g. the customer's car. */
+function DetailSection({ section }: { section: LeadDetailSection }) {
+	return (
+		<section className="overflow-hidden rounded-md border">
+			<h3 className="border-b bg-muted/40 px-3 py-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+				{section.title}
+			</h3>
+			<div className="space-y-3 p-3">
+				{section.headline && (
+					<p className="text-base font-semibold">{section.headline}</p>
+				)}
+				{section.rows.length > 0 && (
+					<dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+						{section.rows.map((r) => (
+							<div
+								key={r.label}
+								className={cn(
+									"min-w-0",
+									(r.value.length > 22 || r.label === "VIN") && "col-span-2",
+								)}
+							>
+								<dt className="text-xs text-muted-foreground">{r.label}</dt>
+								<dd
+									className={cn(
+										"break-words font-medium",
+										r.label === "VIN" && "font-mono tracking-wide",
+									)}
+								>
+									{r.value}
+								</dd>
+							</div>
+						))}
+					</dl>
+				)}
+				{section.tags.length > 0 && (
+					<div>
+						{section.tagsLabel && (
+							<p className="mb-1.5 text-xs text-muted-foreground">
+								{section.tagsLabel}
+							</p>
+						)}
+						<div className="flex flex-wrap gap-1.5">
+							{section.tags.map((t) => (
+								<Badge
+									key={t}
+									variant="outline"
+									className="rounded-md border-amber-500/40 bg-amber-500/10 text-xs text-amber-700 dark:text-amber-300"
+								>
+									{t}
+								</Badge>
+							))}
+						</div>
+					</div>
+				)}
+			</div>
+		</section>
+	);
+}
+
+/** Customer photos (private bucket): fetched as short-lived links when the lead is opened. */
+function LeadPhotos({ leadId, count }: { leadId: string; count: number }) {
+	const [urls, setUrls] = useState<string[] | null>(null);
+	const [failed, setFailed] = useState(false);
+
+	useEffect(() => {
+		let cancelled = false;
+		getLeadPhotoUrlsFn({ data: { id: leadId } })
+			.then((u) => {
+				if (!cancelled) setUrls(u);
+			})
+			.catch(() => {
+				if (!cancelled) setFailed(true);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [leadId]);
+
+	return (
+		<div className="space-y-2">
+			<h3 className="text-sm font-semibold">Photos ({count})</h3>
+			{failed ? (
+				<p className="text-sm text-muted-foreground">
+					Couldn't load the photos. Close and reopen the lead to try again.
+				</p>
+			) : (
+				<div className="grid grid-cols-3 gap-2">
+					{(urls ?? Array.from({ length: count }, () => "")).map((u, i) =>
+						u ? (
+							<a
+								key={u}
+								href={u}
+								target="_blank"
+								rel="noreferrer"
+								className="block overflow-hidden rounded-md border"
+							>
+								<img
+									src={u}
+									alt={`Customer's car, ${i + 1} of ${count}`}
+									className="aspect-[4/3] w-full object-cover"
+									loading="lazy"
+								/>
+							</a>
+						) : (
+							<Skeleton
+								// biome-ignore lint/suspicious/noArrayIndexKey: placeholders only
+								key={i}
+								className="aspect-[4/3] w-full"
+							/>
+						),
+					)}
+				</div>
+			)}
+			{urls && (
+				<p className="text-xs text-muted-foreground">
+					Tap a photo to open it full size.
+				</p>
+			)}
 		</div>
 	);
 }

@@ -125,6 +125,10 @@ export const getFinanceShowcase = createServerFn({ method: "GET" }).handler(
 export const getTradeTargets = createServerFn({ method: "GET" }).handler(
 	async () => {
 		const { items } = await inventory.list({ sort: "newest", page: 100 });
-		return items.filter((v) => v.photos.length > 0 && v.status !== "sold");
+		return items.filter(
+			(v) =>
+				(v.photos.length > 0 || Boolean(v.coverImageUrl)) &&
+				v.status !== "sold",
+		);
 	},
 );
