@@ -47,7 +47,6 @@ export const site = {
 		/** Restrict site to the homepage only for client demos (redirects other routes to / and disables page links). */
 		homeDemoOnly: true,
 		financingApplication: false,
-		historyReportProvider: null as null | "carfax" | "autocheck",
 	},
 } as const;
 

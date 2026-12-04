@@ -18,6 +18,7 @@ import { SiteFooter } from "#/components/layout/site-footer";
 import { SiteHeader } from "#/components/layout/site-header";
 import { Button } from "#/components/ui/button";
 import { Toaster } from "#/components/ui/sonner";
+import { captureLandingAttribution } from "#/lib/lead-attribution";
 import { seo } from "#/lib/seo";
 import { isPublicRouteEnabled, site } from "#/lib/site";
 import {
@@ -87,6 +88,10 @@ function RootDocument({ children }: { children: ReactNode }) {
 	const isAdmin = matches.some(
 		(m) => m.staticData?.isAdmin || m.pathname.startsWith("/admin"),
 	);
+
+	useEffect(() => {
+		captureLandingAttribution();
+	}, []);
 
 	useEffect(() => {
 		if (!site.features.homeDemoOnly || isAdmin) return;

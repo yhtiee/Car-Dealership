@@ -15,3 +15,6 @@ todos.json
 
 # local screenshots
 .screenshots/
+
+# Supabase CLI local state
+supabase/.temp/

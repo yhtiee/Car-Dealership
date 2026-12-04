@@ -25,6 +25,7 @@ import {
 } from "#/components/ui/select";
 import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
 import { money } from "#/lib/format";
+import { getLeadAttribution } from "#/lib/lead-attribution";
 import { leadSchema } from "#/lib/leads";
 import { site } from "#/lib/site";
 import {
@@ -265,7 +266,9 @@ export function SellFlow({
 					photoCount,
 				},
 			});
-			const res = await submitLead({ data: payload });
+			const res = await submitLead({
+				data: { ...payload, attribution: getLeadAttribution() },
+			});
 			setDone(res.reference);
 			topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 		} catch (err) {

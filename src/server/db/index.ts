@@ -3,7 +3,11 @@ import postgres from "postgres";
 import { getServerEnv } from "#/server/env";
 import * as schema from "./schema";
 
-type DbInstance = PostgresJsDatabase<typeof schema>;
+export type DbInstance = PostgresJsDatabase<typeof schema>;
+/** The database or an open transaction: helpers can accept either. */
+export type DbExecutor =
+	| DbInstance
+	| Parameters<Parameters<DbInstance["transaction"]>[0]>[0];
 
 const globalForDb = globalThis as unknown as {
 	__autoRoyalSql?: ReturnType<typeof postgres>;

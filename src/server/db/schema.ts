@@ -236,3 +236,46 @@ export const dealerSettingsTable = pgTable("dealer_settings", {
 		.notNull()
 		.defaultNow(),
 });
+
+/** Website enquiries (PRD §9). Contact details are personal data: admin-only, never public. */
+export const leadsTable = pgTable("leads", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	reference: text("reference").notNull().unique(),
+	type: text("type").notNull(),
+	status: text("status").notNull().default("new"),
+	name: text("name").notNull(),
+	email: text("email").notNull(),
+	phone: text("phone").notNull(),
+	contactPreference: text("contact_preference").notNull().default("call"),
+	message: text("message").notNull().default(""),
+	smsConsent: boolean("sms_consent").notNull().default(false),
+	vehicleId: integer("vehicle_id").references(() => vehiclesTable.id, {
+		onDelete: "set null",
+	}),
+	/** Vehicle as it was when the enquiry came in (title, stock, VIN, price, URL). */
+	vehicleSnapshot: jsonb("vehicle_snapshot").$type<Record<
+		string,
+		unknown
+	> | null>(),
+	/** Type-specific answers: offer amount, test-drive time, trade-in car, etc. */
+	details: jsonb("details")
+		.$type<Record<string, unknown>>()
+		.notNull()
+		.default({}),
+	sourceUrl: text("source_url").notNull().default(""),
+	landingUrl: text("landing_url").notNull().default(""),
+	referrer: text("referrer").notNull().default(""),
+	utm: jsonb("utm").$type<Record<string, string>>().notNull().default({}),
+	deviceType: text("device_type").notNull().default("unknown"),
+	userAgent: text("user_agent").notNull().default(""),
+	ipHash: text("ip_hash").notNull().default(""),
+	internalNotes: text("internal_notes").notNull().default(""),
+	notifiedAt: timestamp("notified_at", { withTimezone: true }),
+	notifyError: text("notify_error"),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});

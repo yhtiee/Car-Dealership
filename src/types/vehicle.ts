@@ -56,6 +56,8 @@ export interface Vehicle {
 	title: string;
 	/** "2018 Porsche 911 GT3" */
 	fullTitle: string;
+	/** When the car was sold (sold vehicles keep their page for a while, PRD §7.4.3). */
+	soldAt?: string | null;
 	price: number;
 	mileage: number;
 	body: BodyStyle;

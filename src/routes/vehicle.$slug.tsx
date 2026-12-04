@@ -9,6 +9,7 @@ import {
 } from "#/components/layout/mobile-action-bar";
 import { Breadcrumbs } from "#/components/layout/page-header";
 import { LeadForm } from "#/components/leads/lead-form";
+import { QuoteDialog } from "#/components/leads/quote-dialog";
 import { Button } from "#/components/ui/button";
 import {
 	Sheet,
@@ -66,8 +67,13 @@ export const Route = createFileRoute("/vehicle/$slug")({
 			image: heroImage,
 			type: "product",
 		});
+		const sold = v.status === "sold";
 		return {
 			...s,
+			// Sold pages stay up for shared links but drop out of search results.
+			meta: sold
+				? [...(s.meta ?? []), { name: "robots", content: "noindex, follow" }]
+				: s.meta,
 			scripts: [
 				jsonLd({
 					"@context": "https://schema.org",
@@ -95,7 +101,9 @@ export const Route = createFileRoute("/vehicle/$slug")({
 						availability:
 							v.status === "available"
 								? "https://schema.org/InStock"
-								: "https://schema.org/PreOrder",
+								: v.status === "sold"
+									? "https://schema.org/SoldOut"
+									: "https://schema.org/PreOrder",
 						seller: { "@type": "AutoDealer", name: site.name },
 					},
 				}),
@@ -108,6 +116,8 @@ export const Route = createFileRoute("/vehicle/$slug")({
 function VehiclePage() {
 	const { vehicle: v, similar } = Route.useLoaderData();
 	const [lead, setLead] = useState<LeadType | null>(null);
+	const [findOneOpen, setFindOneOpen] = useState(false);
+	const sold = v.status === "sold";
 
 	// Deep links (/vehicle/…#availability) open the right form.
 	useEffect(() => {
@@ -141,6 +151,21 @@ function VehiclePage() {
 					<ShareButton vehicle={v} variant="outline" />
 				</div>
 
+				{sold && (
+					<div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-5 py-4">
+						<div>
+							<p className="font-semibold">This vehicle has been sold</p>
+							<p className="text-sm text-text-2">
+								Tell us what you're after and we'll find you one like it, or
+								browse similar cars below.
+							</p>
+						</div>
+						<Button onClick={() => setFindOneOpen(true)}>
+							Find me one like this
+						</Button>
+					</div>
+				)}
+
 				<div className="grid gap-7 [grid-template-areas:'g'_'b'_'d'] lg:grid-cols-[minmax(0,1.4fr)_minmax(390px,1fr)] lg:gap-x-10 lg:gap-y-0 lg:[grid-template-areas:'g_b'_'d_b'] xl:grid-cols-[minmax(0,1.5fr)_minmax(430px,1fr)]">
 					<VehicleGallery vehicle={v} className="min-w-0 [grid-area:g]" />
 					<aside
@@ -158,11 +183,19 @@ function VehiclePage() {
 								}
 							/>
 							<KeyFacts vehicle={v} />
-							<LeadActions vehicle={v} onLead={setLead} />
-							<HistoryReportButton
-								vehicle={v}
-								onRequestFullReport={() => setLead("availability")}
-							/>
+							{sold ? (
+								<Button onClick={() => setFindOneOpen(true)}>
+									Find me one like this
+								</Button>
+							) : (
+								<>
+									<LeadActions vehicle={v} onLead={setLead} />
+									<HistoryReportButton
+										vehicle={v}
+										onRequestFullReport={() => setLead("availability")}
+									/>
+								</>
+							)}
 							<ShareButton vehicle={v} className="self-start" />
 						</div>
 					</aside>
@@ -186,7 +219,8 @@ function VehiclePage() {
 							<h2 className={h2}>Features</h2>
 							<VehicleFeatures vehicle={v} />
 						</section>
-						{!v.callForPrice &&
+						{!sold &&
+							!v.callForPrice &&
 							v.showPaymentEstimate !== false &&
 							v.price > 0 && (
 								<section
@@ -274,15 +308,36 @@ function VehiclePage() {
 				</SheetContent>
 			</Sheet>
 
+			<QuoteDialog
+				open={findOneOpen}
+				onOpenChange={setFindOneOpen}
+				makes={[v.make]}
+				initial={{
+					make: v.make,
+					model: v.model,
+					message: `Looking for one like the ${v.fullTitle} (${v.stock}).`,
+				}}
+			/>
+
 			<MobileActionBar
 				primary={
-					<button
-						type="button"
-						className={mobileBarPrimaryClass}
-						onClick={() => setLead("availability")}
-					>
-						<Check className="size-[18px]" /> Availability
-					</button>
+					sold ? (
+						<button
+							type="button"
+							className={mobileBarPrimaryClass}
+							onClick={() => setFindOneOpen(true)}
+						>
+							Find one like this
+						</button>
+					) : (
+						<button
+							type="button"
+							className={mobileBarPrimaryClass}
+							onClick={() => setLead("availability")}
+						>
+							<Check className="size-[18px]" /> Availability
+						</button>
+					)
 				}
 			/>
 		</div>

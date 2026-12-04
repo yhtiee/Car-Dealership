@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import {
 	buildInventoryCsv,
@@ -11,11 +11,11 @@ import {
 import { slugify } from "#/lib/format";
 import { PHOTOS, type PhotoKey } from "#/lib/images";
 import {
-	consumeStepUpToken,
 	requireAdminSession,
+	verifySensitiveActionStepUp,
 	recordAuditLog as writeAuditLog,
 } from "#/server/auth/session";
-import { getDb, withDbRetry } from "#/server/db";
+import { type DbExecutor, getDb, withDbRetry } from "#/server/db";
 import {
 	auditLogsTable,
 	backupRecordsTable,
@@ -117,6 +117,42 @@ const vehicleDraftSchema = z.object({
 
 function isPhotoKey(k: string | null | undefined): k is PhotoKey {
 	return Boolean(k && k in PHOTOS);
+}
+
+type MediaInput = z.infer<typeof mediaItemSchema>;
+
+/** Replace a vehicle's media rows with the given ordered list (first photo is the cover). */
+async function replaceVehicleMedia(
+	exec: DbExecutor,
+	vehicleId: number,
+	media: MediaInput[],
+): Promise<void> {
+	await exec
+		.delete(vehicleMediaTable)
+		.where(eq(vehicleMediaTable.vehicleId, vehicleId));
+	if (media.length === 0) return;
+	let photoIdx = 0;
+	await exec.insert(vehicleMediaTable).values(
+		media.map((m, idx) => {
+			const isCover = m.kind === "photo" && photoIdx === 0;
+			if (m.kind === "photo") photoIdx++;
+			return {
+				vehicleId,
+				kind: m.kind,
+				photoKey: m.photoKey ?? null,
+				storagePath: m.storagePath ?? null,
+				url: m.url ?? null,
+				externalVideoUrl: m.externalVideoUrl ?? null,
+				name: m.name,
+				mimeType: m.mimeType ?? null,
+				sizeBytes: m.sizeBytes ?? null,
+				width: m.width ?? null,
+				height: m.height ?? null,
+				sortOrder: idx,
+				isCover,
+			};
+		}),
+	);
 }
 
 function hydrateVehicles(
@@ -245,8 +281,9 @@ async function fetchAllAdminVehicles(): Promise<AdminVehicle[]> {
 	});
 }
 
-async function normaliseFeaturedOrdersInDb(): Promise<void> {
-	const db = getDb();
+async function normaliseFeaturedOrdersInDb(
+	db: DbExecutor = getDb(),
+): Promise<void> {
 	const rows = await db
 		.select({
 			id: vehiclesTable.id,
@@ -283,8 +320,9 @@ async function normaliseFeaturedOrdersInDb(): Promise<void> {
 	}
 }
 
-async function generateNextStockInDb(): Promise<string> {
-	const db = getDb();
+async function generateNextStockInDb(
+	db: DbExecutor = getDb(),
+): Promise<string> {
 	const stocks = await db
 		.select({ stock: vehiclesTable.stock })
 		.from(vehiclesTable);
@@ -302,8 +340,8 @@ async function generateNextStockInDb(): Promise<string> {
 async function ensureUniqueSlug(
 	baseSlug: string,
 	excludeId?: number,
+	db: DbExecutor = getDb(),
 ): Promise<string> {
-	const db = getDb();
 	const existing = await db
 		.select({ id: vehiclesTable.id, slug: vehiclesTable.slug })
 		.from(vehiclesTable);
@@ -386,120 +424,102 @@ export const createAdminVehicleFn = createServerFn({ method: "POST" })
 	.validator(vehicleDraftSchema)
 	.handler(async ({ data }) => {
 		const auth = await requireAdminSession();
-		const db = getDb();
 		const now = new Date();
 
-		const stock =
-			data.stock.trim().toUpperCase() || (await generateNextStockInDb());
-		const title =
-			`${data.year} ${data.make.trim()} ${data.model.trim()}`.trim();
-		const fullTitle = [
-			data.year,
-			data.make.trim(),
-			data.model.trim(),
-			data.trim.trim(),
-		]
-			.filter(Boolean)
-			.join(" ")
-			.trim();
-		const slug = await ensureUniqueSlug(
-			slugify(`${fullTitle || stock}-${stock}`),
-		);
+		const inserted = await getDb().transaction(async (db) => {
+			const stock =
+				data.stock.trim().toUpperCase() || (await generateNextStockInDb(db));
+			const title =
+				`${data.year} ${data.make.trim()} ${data.model.trim()}`.trim();
+			const fullTitle = [
+				data.year,
+				data.make.trim(),
+				data.model.trim(),
+				data.trim.trim(),
+			]
+				.filter(Boolean)
+				.join(" ")
+				.trim();
+			const slug = await ensureUniqueSlug(
+				slugify(`${fullTitle || stock}-${stock}`),
+				undefined,
+				db,
+			);
 
-		const featuredOrder =
-			data.featuredOrder !== null && data.published && data.status !== "sold"
-				? 999
-				: null;
+			const featuredOrder =
+				data.featuredOrder !== null && data.published && data.status !== "sold"
+					? 999
+					: null;
 
-		const [inserted] = await db
-			.insert(vehiclesTable)
-			.values({
-				stock,
-				vin: data.vin.trim().toUpperCase(),
-				classicVinOverride: Boolean(data.classicVinOverride),
-				slug,
-				year: data.year,
-				make: data.make.trim() || "Draft",
-				model: data.model.trim() || "Vehicle",
-				trim: data.trim.trim(),
-				title: title || "Untitled Vehicle",
-				fullTitle: fullTitle || "Untitled Vehicle",
-				price: data.price,
-				previousPrice: data.previousPrice,
-				callForPrice: data.callForPrice,
-				showPaymentEstimate: data.showPaymentEstimate,
-				mileage: data.mileage,
-				body: data.body,
-				category: data.category,
-				drivetrain: data.drivetrain,
-				transmission: data.transmission.trim() || "Automatic",
-				gearbox: data.gearbox,
-				fuel: data.fuel,
-				engine: data.engine.trim() || "Standard",
-				economy: data.economy.trim() || "—",
-				exteriorColor: data.exteriorColor.trim() || "Unspecified",
-				interiorColor: data.interiorColor.trim() || "Unspecified",
-				titleStatus: data.titleStatus,
-				status: data.status,
-				featuredOrder,
-				published: data.published,
-				archived: false,
-				description: data.description,
-				highlights: data.highlights,
-				disclosures: data.disclosures,
-				customDisclosure: data.customDisclosure,
-				historyReportUrl: data.historyReportUrl?.trim() ?? "",
-				features: data.features,
-				decodedFields: data.decodedFields ?? [],
-				decoderRaw: data.decoderRaw ?? null,
-				acquisitionCost: data.acquisitionCost,
-				acquisitionSource: data.acquisitionSource,
-				internalNotes: data.internalNotes,
-				listedAt: now,
-				soldAt: data.status === "sold" ? now : null,
-				soldPrice: data.status === "sold" ? data.price : null,
-				updatedAt: now,
-			})
-			.returning({
-				id: vehiclesTable.id,
-				fullTitle: vehiclesTable.fullTitle,
-				stock: vehiclesTable.stock,
+			const [inserted] = await db
+				.insert(vehiclesTable)
+				.values({
+					stock,
+					vin: data.vin.trim().toUpperCase(),
+					classicVinOverride: Boolean(data.classicVinOverride),
+					slug,
+					year: data.year,
+					make: data.make.trim() || "Draft",
+					model: data.model.trim() || "Vehicle",
+					trim: data.trim.trim(),
+					title: title || "Untitled Vehicle",
+					fullTitle: fullTitle || "Untitled Vehicle",
+					price: data.price,
+					previousPrice: data.previousPrice,
+					callForPrice: data.callForPrice,
+					showPaymentEstimate: data.showPaymentEstimate,
+					mileage: data.mileage,
+					body: data.body,
+					category: data.category,
+					drivetrain: data.drivetrain,
+					transmission: data.transmission.trim() || "Automatic",
+					gearbox: data.gearbox,
+					fuel: data.fuel,
+					engine: data.engine.trim() || "Standard",
+					economy: data.economy.trim() || "—",
+					exteriorColor: data.exteriorColor.trim() || "Unspecified",
+					interiorColor: data.interiorColor.trim() || "Unspecified",
+					titleStatus: data.titleStatus,
+					status: data.status,
+					featuredOrder,
+					published: data.published,
+					archived: false,
+					description: data.description,
+					highlights: data.highlights,
+					disclosures: data.disclosures,
+					customDisclosure: data.customDisclosure,
+					historyReportUrl: data.historyReportUrl?.trim() ?? "",
+					features: data.features,
+					decodedFields: data.decodedFields ?? [],
+					decoderRaw: data.decoderRaw ?? null,
+					acquisitionCost: data.acquisitionCost,
+					acquisitionSource: data.acquisitionSource,
+					internalNotes: data.internalNotes,
+					listedAt: now,
+					soldAt: data.status === "sold" ? now : null,
+					soldPrice: data.status === "sold" ? data.price : null,
+					updatedAt: now,
+				})
+				.returning({
+					id: vehiclesTable.id,
+					fullTitle: vehiclesTable.fullTitle,
+					stock: vehiclesTable.stock,
+				});
+
+			await replaceVehicleMedia(db, inserted.id, data.media);
+
+			await db.insert(vehiclePriceHistoryTable).values({
+				vehicleId: inserted.id,
+				previousPrice: null,
+				newPrice: data.price,
+				changedBy: auth.user.email,
+				note: data.published ? "Published listing" : "Saved as draft",
 			});
 
-		if (data.media.length > 0) {
-			let photoOrder = 0;
-			await db.insert(vehicleMediaTable).values(
-				data.media.map((m, idx) => {
-					const isCover = m.kind === "photo" && photoOrder === 0;
-					if (m.kind === "photo") photoOrder++;
-					return {
-						vehicleId: inserted.id,
-						kind: m.kind,
-						photoKey: m.photoKey ?? null,
-						storagePath: m.storagePath ?? null,
-						url: m.url ?? null,
-						externalVideoUrl: m.externalVideoUrl ?? null,
-						name: m.name,
-						mimeType: m.mimeType ?? null,
-						sizeBytes: m.sizeBytes ?? null,
-						width: m.width ?? null,
-						height: m.height ?? null,
-						sortOrder: idx,
-						isCover,
-					};
-				}),
-			);
-		}
-
-		await db.insert(vehiclePriceHistoryTable).values({
-			vehicleId: inserted.id,
-			previousPrice: null,
-			newPrice: data.price,
-			changedBy: auth.user.email,
-			note: data.published ? "Published listing" : "Saved as draft",
+			await normaliseFeaturedOrdersInDb(db);
+			return inserted;
 		});
 
-		await normaliseFeaturedOrdersInDb();
 		await recordAuditLog({
 			actorEmail: auth.user.email,
 			action: "vehicle_created",
@@ -525,166 +545,150 @@ export const updateAdminVehicleFn = createServerFn({ method: "POST" })
 	)
 	.handler(async ({ data }) => {
 		const auth = await requireAdminSession();
-		const db = getDb();
 		const now = new Date();
 
-		const [existing] = await db
-			.select()
-			.from(vehiclesTable)
-			.where(eq(vehiclesTable.id, data.id))
-			.limit(1);
-		if (!existing) throw new Error("Vehicle not found.");
+		const result = await getDb().transaction(async (db) => {
+			const [existing] = await db
+				.select()
+				.from(vehiclesTable)
+				.where(eq(vehiclesTable.id, data.id))
+				.limit(1);
+			if (!existing) throw new Error("Vehicle not found.");
 
-		const inp = data.input;
-		const year = inp.year ?? existing.year;
-		const make = (inp.make ?? existing.make).trim();
-		const model = (inp.model ?? existing.model).trim();
-		const trim = (inp.trim ?? existing.trim).trim();
-		const stock =
-			(inp.stock ?? existing.stock).trim().toUpperCase() || existing.stock;
-		const title = `${year} ${make} ${model}`.trim();
-		const fullTitle = [year, make, model, trim]
-			.filter(Boolean)
-			.join(" ")
-			.trim();
-		const slug = await ensureUniqueSlug(
-			slugify(`${fullTitle || stock}-${stock}`),
-			existing.id,
-		);
+			const inp = data.input;
+			const year = inp.year ?? existing.year;
+			const make = (inp.make ?? existing.make).trim();
+			const model = (inp.model ?? existing.model).trim();
+			const trim = (inp.trim ?? existing.trim).trim();
+			const stock =
+				(inp.stock ?? existing.stock).trim().toUpperCase() || existing.stock;
+			const title = `${year} ${make} ${model}`.trim();
+			const fullTitle = [year, make, model, trim]
+				.filter(Boolean)
+				.join(" ")
+				.trim();
+			// Once a listing has been public its URL stays fixed, so shared links and
+			// search results keep working. Drafts still follow title edits.
+			const slug = existing.published
+				? existing.slug
+				: await ensureUniqueSlug(
+						slugify(`${fullTitle || stock}-${stock}`),
+						existing.id,
+						db,
+					);
 
-		const nextPrice = inp.price ?? existing.price;
-		const nextStatus = inp.status ?? existing.status;
-		const nextPublished = inp.published ?? existing.published;
-		const nextFeaturedOrder =
-			nextStatus === "sold" || !nextPublished
-				? null
-				: inp.featuredOrder !== undefined
-					? inp.featuredOrder
-					: existing.featuredOrder;
-
-		await db
-			.update(vehiclesTable)
-			.set({
-				stock,
-				vin: (inp.vin ?? existing.vin).trim().toUpperCase(),
-				classicVinOverride:
-					inp.classicVinOverride ?? existing.classicVinOverride,
-				slug,
-				year,
-				make,
-				model,
-				trim,
-				title: title || existing.title,
-				fullTitle: fullTitle || existing.fullTitle,
-				price: nextPrice,
-				previousPrice:
-					inp.previousPrice !== undefined
-						? inp.previousPrice
-						: existing.previousPrice,
-				callForPrice: inp.callForPrice ?? existing.callForPrice,
-				showPaymentEstimate:
-					inp.showPaymentEstimate ?? existing.showPaymentEstimate,
-				mileage: inp.mileage ?? existing.mileage,
-				body: inp.body ?? existing.body,
-				category: inp.category ?? existing.category,
-				drivetrain: inp.drivetrain ?? existing.drivetrain,
-				transmission: inp.transmission ?? existing.transmission,
-				gearbox: inp.gearbox ?? existing.gearbox,
-				fuel: inp.fuel ?? existing.fuel,
-				engine: inp.engine ?? existing.engine,
-				economy: inp.economy ?? existing.economy,
-				exteriorColor: inp.exteriorColor ?? existing.exteriorColor,
-				interiorColor: inp.interiorColor ?? existing.interiorColor,
-				titleStatus: inp.titleStatus ?? existing.titleStatus,
-				status: nextStatus,
-				featuredOrder: nextFeaturedOrder,
-				published: nextPublished,
-				description: inp.description ?? existing.description,
-				highlights: inp.highlights ?? existing.highlights,
-				disclosures: inp.disclosures ?? existing.disclosures,
-				customDisclosure: inp.customDisclosure ?? existing.customDisclosure,
-				historyReportUrl:
-					inp.historyReportUrl !== undefined
-						? inp.historyReportUrl.trim()
-						: existing.historyReportUrl,
-				features: inp.features ?? existing.features,
-				decodedFields: inp.decodedFields ?? existing.decodedFields,
-				decoderRaw:
-					inp.decoderRaw !== undefined ? inp.decoderRaw : existing.decoderRaw,
-				acquisitionCost:
-					inp.acquisitionCost !== undefined
-						? inp.acquisitionCost
-						: existing.acquisitionCost,
-				acquisitionSource: inp.acquisitionSource ?? existing.acquisitionSource,
-				internalNotes: inp.internalNotes ?? existing.internalNotes,
-				soldAt: nextStatus === "sold" ? (existing.soldAt ?? now) : null,
-				soldPrice:
-					nextStatus === "sold" ? (existing.soldPrice ?? nextPrice) : null,
-				updatedAt: now,
-			})
-			.where(eq(vehiclesTable.id, existing.id));
-
-		if (nextPrice !== existing.price) {
-			await db.insert(vehiclePriceHistoryTable).values({
-				vehicleId: existing.id,
-				previousPrice: existing.price,
-				newPrice: nextPrice,
-				changedBy: auth.user.email,
-				note: "Updated in vehicle editor",
-			});
-		}
-
-		if (inp.media) {
-			const prevMedia = await db
-				.select({ storagePath: vehicleMediaTable.storagePath })
-				.from(vehicleMediaTable)
-				.where(eq(vehicleMediaTable.vehicleId, existing.id));
-			const keptPaths = new Set(
-				inp.media.map((m) => m.storagePath).filter(Boolean) as string[],
-			);
-			const removedPaths = prevMedia
-				.map((m) => m.storagePath)
-				.filter((p): p is string => Boolean(p && !keptPaths.has(p)));
+			const nextPrice = inp.price ?? existing.price;
+			const nextStatus = inp.status ?? existing.status;
+			const nextPublished = inp.published ?? existing.published;
+			const nextFeaturedOrder =
+				nextStatus === "sold" || !nextPublished
+					? null
+					: inp.featuredOrder !== undefined
+						? inp.featuredOrder
+						: existing.featuredOrder;
 
 			await db
-				.delete(vehicleMediaTable)
-				.where(eq(vehicleMediaTable.vehicleId, existing.id));
+				.update(vehiclesTable)
+				.set({
+					stock,
+					vin: (inp.vin ?? existing.vin).trim().toUpperCase(),
+					classicVinOverride:
+						inp.classicVinOverride ?? existing.classicVinOverride,
+					slug,
+					year,
+					make,
+					model,
+					trim,
+					title: title || existing.title,
+					fullTitle: fullTitle || existing.fullTitle,
+					price: nextPrice,
+					previousPrice:
+						inp.previousPrice !== undefined
+							? inp.previousPrice
+							: existing.previousPrice,
+					callForPrice: inp.callForPrice ?? existing.callForPrice,
+					showPaymentEstimate:
+						inp.showPaymentEstimate ?? existing.showPaymentEstimate,
+					mileage: inp.mileage ?? existing.mileage,
+					body: inp.body ?? existing.body,
+					category: inp.category ?? existing.category,
+					drivetrain: inp.drivetrain ?? existing.drivetrain,
+					transmission: inp.transmission ?? existing.transmission,
+					gearbox: inp.gearbox ?? existing.gearbox,
+					fuel: inp.fuel ?? existing.fuel,
+					engine: inp.engine ?? existing.engine,
+					economy: inp.economy ?? existing.economy,
+					exteriorColor: inp.exteriorColor ?? existing.exteriorColor,
+					interiorColor: inp.interiorColor ?? existing.interiorColor,
+					titleStatus: inp.titleStatus ?? existing.titleStatus,
+					status: nextStatus,
+					featuredOrder: nextFeaturedOrder,
+					published: nextPublished,
+					description: inp.description ?? existing.description,
+					highlights: inp.highlights ?? existing.highlights,
+					disclosures: inp.disclosures ?? existing.disclosures,
+					customDisclosure: inp.customDisclosure ?? existing.customDisclosure,
+					historyReportUrl:
+						inp.historyReportUrl !== undefined
+							? inp.historyReportUrl.trim()
+							: existing.historyReportUrl,
+					features: inp.features ?? existing.features,
+					decodedFields: inp.decodedFields ?? existing.decodedFields,
+					decoderRaw:
+						inp.decoderRaw !== undefined ? inp.decoderRaw : existing.decoderRaw,
+					acquisitionCost:
+						inp.acquisitionCost !== undefined
+							? inp.acquisitionCost
+							: existing.acquisitionCost,
+					acquisitionSource:
+						inp.acquisitionSource ?? existing.acquisitionSource,
+					internalNotes: inp.internalNotes ?? existing.internalNotes,
+					soldAt: nextStatus === "sold" ? (existing.soldAt ?? now) : null,
+					soldPrice:
+						nextStatus === "sold" ? (existing.soldPrice ?? nextPrice) : null,
+					updatedAt: now,
+				})
+				.where(eq(vehiclesTable.id, existing.id));
 
-			if (inp.media.length > 0) {
-				let photoIdx = 0;
-				await db.insert(vehicleMediaTable).values(
-					inp.media.map((m, idx) => {
-						const isCover = m.kind === "photo" && photoIdx === 0;
-						if (m.kind === "photo") photoIdx++;
-						return {
-							vehicleId: existing.id,
-							kind: m.kind,
-							photoKey: m.photoKey ?? null,
-							storagePath: m.storagePath ?? null,
-							url: m.url ?? null,
-							externalVideoUrl: m.externalVideoUrl ?? null,
-							name: m.name,
-							mimeType: m.mimeType ?? null,
-							sizeBytes: m.sizeBytes ?? null,
-							width: m.width ?? null,
-							height: m.height ?? null,
-							sortOrder: idx,
-							isCover,
-						};
-					}),
+			if (nextPrice !== existing.price) {
+				await db.insert(vehiclePriceHistoryTable).values({
+					vehicleId: existing.id,
+					previousPrice: existing.price,
+					newPrice: nextPrice,
+					changedBy: auth.user.email,
+					note: "Updated in vehicle editor",
+				});
+			}
+
+			let removedPaths: string[] = [];
+			if (inp.media) {
+				const prevMedia = await db
+					.select({ storagePath: vehicleMediaTable.storagePath })
+					.from(vehicleMediaTable)
+					.where(eq(vehicleMediaTable.vehicleId, existing.id));
+				const keptPaths = new Set(
+					inp.media.map((m) => m.storagePath).filter(Boolean) as string[],
 				);
+				removedPaths = prevMedia
+					.map((m) => m.storagePath)
+					.filter((p): p is string => Boolean(p && !keptPaths.has(p)));
+				await replaceVehicleMedia(db, existing.id, inp.media);
 			}
 
-			if (removedPaths.length > 0) {
-				await deleteStorageObjects(removedPaths);
-			}
+			await normaliseFeaturedOrdersInDb(db);
+			return { existingId: existing.id, fullTitle, stock, removedPaths };
+		});
+
+		// Files are only deleted after the database change has committed.
+		if (result.removedPaths.length > 0) {
+			await deleteStorageObjects(result.removedPaths);
 		}
 
-		await normaliseFeaturedOrdersInDb();
+		const { fullTitle, stock } = result;
 		await recordAuditLog({
 			actorEmail: auth.user.email,
 			action: "vehicle_updated",
-			vehicleId: existing.id,
+			vehicleId: result.existingId,
 			vehicleTitle: fullTitle,
 			summary: `Updated ${fullTitle} (${stock})`,
 		});
@@ -828,25 +832,28 @@ export const bulkUpdateVehicleStatusFn = createServerFn({ method: "POST" })
 		const auth = await requireAdminSession();
 		const db = getDb();
 		const now = new Date();
-		const rows = await db
-			.select()
-			.from(vehiclesTable)
-			.where(inArray(vehiclesTable.id, data.ids));
+		const rows = await db.transaction(async (tx) => {
+			const rows = await tx
+				.select()
+				.from(vehiclesTable)
+				.where(inArray(vehiclesTable.id, data.ids));
 
-		for (const v of rows) {
-			await db
-				.update(vehiclesTable)
-				.set({
-					status: data.status,
-					featuredOrder: data.status === "sold" ? null : v.featuredOrder,
-					soldAt: data.status === "sold" ? (v.soldAt ?? now) : null,
-					soldPrice: data.status === "sold" ? (v.soldPrice ?? v.price) : null,
-					updatedAt: now,
-				})
-				.where(eq(vehiclesTable.id, v.id));
-		}
+			for (const v of rows) {
+				await tx
+					.update(vehiclesTable)
+					.set({
+						status: data.status,
+						featuredOrder: data.status === "sold" ? null : v.featuredOrder,
+						soldAt: data.status === "sold" ? (v.soldAt ?? now) : null,
+						soldPrice: data.status === "sold" ? (v.soldPrice ?? v.price) : null,
+						updatedAt: now,
+					})
+					.where(eq(vehiclesTable.id, v.id));
+			}
 
-		await normaliseFeaturedOrdersInDb();
+			await normaliseFeaturedOrdersInDb(tx);
+			return rows;
+		});
 		await recordAuditLog({
 			actorEmail: auth.user.email,
 			action: "status_changed",
@@ -939,16 +946,22 @@ export const reorderFeaturedVehiclesFn = createServerFn({ method: "POST" })
 	.validator(z.object({ orderedIds: z.array(z.number().int().positive()) }))
 	.handler(async ({ data }) => {
 		const auth = await requireAdminSession();
-		const db = getDb();
 		const now = new Date();
 
-		await db.update(vehiclesTable).set({ featuredOrder: null });
-		for (const [idx, id] of data.orderedIds.entries()) {
-			await db
+		await getDb().transaction(async (tx) => {
+			await tx
 				.update(vehiclesTable)
-				.set({ featuredOrder: idx + 1, updatedAt: now })
-				.where(eq(vehiclesTable.id, id));
-		}
+				.set({ featuredOrder: null })
+				.where(isNotNull(vehiclesTable.featuredOrder));
+			for (const [idx, id] of data.orderedIds.entries()) {
+				await tx
+					.update(vehiclesTable)
+					.set({ featuredOrder: idx + 1, updatedAt: now })
+					.where(eq(vehiclesTable.id, id));
+			}
+			// Drops anything not eligible (sold, draft, archived) and closes gaps.
+			await normaliseFeaturedOrdersInDb(tx);
+		});
 
 		await recordAuditLog({
 			actorEmail: auth.user.email,
@@ -1045,13 +1058,8 @@ export const deleteVehiclePermanentlyFn = createServerFn({ method: "POST" })
 	)
 	.handler(async ({ data }) => {
 		const auth = await requireAdminSession();
-		if (auth.user.twoFactorEnabled) {
-			const valid = await consumeStepUpToken(auth.user.id, data.stepUpToken);
-			if (!valid) {
-				throw new Error(
-					"Email 2FA confirmation required to delete permanently.",
-				);
-			}
+		if (!(await verifySensitiveActionStepUp(auth, data.stepUpToken))) {
+			throw new Error("Email 2FA confirmation required to delete permanently.");
 		}
 
 		const db = getDb();
@@ -1090,98 +1098,102 @@ export const duplicateVehicleFn = createServerFn({ method: "POST" })
 	.validator(z.object({ id: z.number().int().positive() }))
 	.handler(async ({ data }) => {
 		const auth = await requireAdminSession();
-		const db = getDb();
-		const [source] = await db
-			.select()
-			.from(vehiclesTable)
-			.where(eq(vehiclesTable.id, data.id))
-			.limit(1);
-		if (!source) throw new Error("Source vehicle not found.");
+		const { copy, source } = await getDb().transaction(async (db) => {
+			const [source] = await db
+				.select()
+				.from(vehiclesTable)
+				.where(eq(vehiclesTable.id, data.id))
+				.limit(1);
+			if (!source) throw new Error("Source vehicle not found.");
 
-		const stock = await generateNextStockInDb();
-		const slug = await ensureUniqueSlug(
-			slugify(`${source.fullTitle}-${stock}`),
-		);
-		const now = new Date();
-
-		const [copy] = await db
-			.insert(vehiclesTable)
-			.values({
-				stock,
-				vin: "",
-				slug,
-				year: source.year,
-				make: source.make,
-				model: source.model,
-				trim: source.trim,
-				title: source.title,
-				fullTitle: source.fullTitle,
-				price: source.price,
-				previousPrice: null,
-				callForPrice: source.callForPrice,
-				showPaymentEstimate: source.showPaymentEstimate,
-				mileage: source.mileage,
-				body: source.body,
-				category: source.category,
-				drivetrain: source.drivetrain,
-				transmission: source.transmission,
-				gearbox: source.gearbox,
-				fuel: source.fuel,
-				engine: source.engine,
-				economy: source.economy,
-				exteriorColor: source.exteriorColor,
-				interiorColor: source.interiorColor,
-				titleStatus: source.titleStatus,
-				status: "coming_soon",
-				featuredOrder: null,
-				published: false,
-				archived: false,
-				description: source.description,
-				highlights: source.highlights,
-				disclosures: source.disclosures,
-				customDisclosure: source.customDisclosure,
-				historyReportUrl: source.historyReportUrl,
-				features: source.features,
-				acquisitionCost: source.acquisitionCost,
-				acquisitionSource: source.acquisitionSource,
-				internalNotes: source.internalNotes,
-				listedAt: now,
-				updatedAt: now,
-			})
-			.returning({ id: vehiclesTable.id, stock: vehiclesTable.stock });
-
-		// Clone media references (keep photoKey/url, do not copy storagePath so deleting draft won't delete original's file)
-		const sourceMedia = await db
-			.select()
-			.from(vehicleMediaTable)
-			.where(eq(vehicleMediaTable.vehicleId, source.id))
-			.orderBy(asc(vehicleMediaTable.sortOrder));
-		if (sourceMedia.length > 0) {
-			await db.insert(vehicleMediaTable).values(
-				sourceMedia.map((m) => ({
-					vehicleId: copy.id,
-					kind: m.kind,
-					photoKey: m.photoKey,
-					storagePath: null,
-					url: m.url,
-					externalVideoUrl: m.externalVideoUrl,
-					name: m.name,
-					mimeType: m.mimeType,
-					sizeBytes: m.sizeBytes,
-					width: m.width,
-					height: m.height,
-					sortOrder: m.sortOrder,
-					isCover: m.isCover,
-				})),
+			const stock = await generateNextStockInDb(db);
+			const slug = await ensureUniqueSlug(
+				slugify(`${source.fullTitle}-${stock}`),
+				undefined,
+				db,
 			);
-		}
+			const now = new Date();
 
-		await db.insert(vehiclePriceHistoryTable).values({
-			vehicleId: copy.id,
-			previousPrice: null,
-			newPrice: source.price,
-			changedBy: auth.user.email,
-			note: `Duplicated from ${source.stock}`,
+			const [copy] = await db
+				.insert(vehiclesTable)
+				.values({
+					stock,
+					vin: "",
+					slug,
+					year: source.year,
+					make: source.make,
+					model: source.model,
+					trim: source.trim,
+					title: source.title,
+					fullTitle: source.fullTitle,
+					price: source.price,
+					previousPrice: null,
+					callForPrice: source.callForPrice,
+					showPaymentEstimate: source.showPaymentEstimate,
+					mileage: source.mileage,
+					body: source.body,
+					category: source.category,
+					drivetrain: source.drivetrain,
+					transmission: source.transmission,
+					gearbox: source.gearbox,
+					fuel: source.fuel,
+					engine: source.engine,
+					economy: source.economy,
+					exteriorColor: source.exteriorColor,
+					interiorColor: source.interiorColor,
+					titleStatus: source.titleStatus,
+					status: "coming_soon",
+					featuredOrder: null,
+					published: false,
+					archived: false,
+					description: source.description,
+					highlights: source.highlights,
+					disclosures: source.disclosures,
+					customDisclosure: source.customDisclosure,
+					historyReportUrl: source.historyReportUrl,
+					features: source.features,
+					acquisitionCost: source.acquisitionCost,
+					acquisitionSource: source.acquisitionSource,
+					internalNotes: source.internalNotes,
+					listedAt: now,
+					updatedAt: now,
+				})
+				.returning({ id: vehiclesTable.id, stock: vehiclesTable.stock });
+
+			// Clone media references (keep photoKey/url, do not copy storagePath so deleting draft won't delete original's file)
+			const sourceMedia = await db
+				.select()
+				.from(vehicleMediaTable)
+				.where(eq(vehicleMediaTable.vehicleId, source.id))
+				.orderBy(asc(vehicleMediaTable.sortOrder));
+			if (sourceMedia.length > 0) {
+				await db.insert(vehicleMediaTable).values(
+					sourceMedia.map((m) => ({
+						vehicleId: copy.id,
+						kind: m.kind,
+						photoKey: m.photoKey,
+						storagePath: null,
+						url: m.url,
+						externalVideoUrl: m.externalVideoUrl,
+						name: m.name,
+						mimeType: m.mimeType,
+						sizeBytes: m.sizeBytes,
+						width: m.width,
+						height: m.height,
+						sortOrder: m.sortOrder,
+						isCover: m.isCover,
+					})),
+				);
+			}
+
+			await db.insert(vehiclePriceHistoryTable).values({
+				vehicleId: copy.id,
+				previousPrice: null,
+				newPrice: source.price,
+				changedBy: auth.user.email,
+				note: `Duplicated from ${source.stock}`,
+			});
+			return { copy, source };
 		});
 
 		await recordAuditLog({
@@ -1248,13 +1260,10 @@ export const createFullBackupFn = createServerFn({ method: "POST" })
 	.validator(z.object({ stepUpToken: z.string().optional() }))
 	.handler(async ({ data }) => {
 		const auth = await requireAdminSession();
-		if (auth.user.twoFactorEnabled) {
-			const valid = await consumeStepUpToken(auth.user.id, data.stepUpToken);
-			if (!valid) {
-				throw new Error(
-					"Email 2FA confirmation required to download full backup.",
-				);
-			}
+		if (!(await verifySensitiveActionStepUp(auth, data.stepUpToken))) {
+			throw new Error(
+				"Email 2FA confirmation required to download full backup.",
+			);
 		}
 
 		const db = getDb();
@@ -1321,127 +1330,188 @@ export const createFullBackupFn = createServerFn({ method: "POST" })
 		};
 	});
 
-/** Restore vehicles from an Auto Royal JSON backup file. */
+/** One vehicle as stored in a JSON backup (an AdminVehicle), validated like the editor input. */
+const backupVehicleSchema = vehicleDraftSchema.extend({
+	stock: z.string().max(40).default(""),
+	slug: z.string().max(200).optional().default(""),
+	title: z.string().max(240).optional(),
+	fullTitle: z.string().max(240).optional(),
+	archived: z.boolean().default(false),
+	listedAt: z.string().optional(),
+	soldAt: z.string().nullable().optional(),
+	soldPrice: z.number().int().min(0).nullable().optional(),
+	priceHistory: z
+		.array(
+			z.object({
+				date: z.string(),
+				previousPrice: z.number().int().nullable(),
+				newPrice: z.number().int(),
+				changedBy: z.string().max(200),
+				note: z.string().max(300).optional(),
+			}),
+		)
+		.default([]),
+});
+
+function parseDateOr(raw: string | null | undefined, fallback: Date): Date {
+	if (!raw) return fallback;
+	const d = new Date(raw);
+	return Number.isNaN(d.getTime()) ? fallback : d;
+}
+
+/**
+ * Restore vehicles (with photos, videos and price history) from an Auto Royal JSON backup.
+ * Vehicles whose stock number already exists are overwritten. Runs as one transaction,
+ * so a bad record leaves the database unchanged. Step-up 2FA enforced when 2FA is on.
+ */
 export const restoreBackupJsonFn = createServerFn({ method: "POST" })
-	.validator(z.object({ rawJson: z.string().min(2) }))
+	.validator(
+		z.object({
+			rawJson: z.string().min(2),
+			stepUpToken: z.string().optional(),
+		}),
+	)
 	.handler(async ({ data }) => {
 		const auth = await requireAdminSession();
+		if (!(await verifySensitiveActionStepUp(auth, data.stepUpToken))) {
+			return {
+				ok: false as const,
+				error: "Email 2FA confirmation required to restore a backup.",
+			};
+		}
+
 		const parsed = parseBackupJson(data.rawJson);
 		if (!parsed.ok) {
 			return { ok: false as const, error: parsed.error };
 		}
 
-		const db = getDb();
-		let restored = 0;
-
-		for (const v of parsed.data.vehicles) {
-			const stock = v.stock || (await generateNextStockInDb());
-			const existing = await db
-				.select({ id: vehiclesTable.id })
-				.from(vehiclesTable)
-				.where(eq(vehiclesTable.stock, stock))
-				.limit(1);
-
-			let vehicleId: number;
-			if (existing.length > 0) {
-				vehicleId = existing[0].id;
-				await db
-					.update(vehiclesTable)
-					.set({
-						vin: v.vin,
-						year: v.year,
-						make: v.make,
-						model: v.model,
-						trim: v.trim,
-						title: v.title,
-						fullTitle: v.fullTitle,
-						price: v.price,
-						previousPrice: v.previousPrice ?? null,
-						callForPrice: Boolean(v.callForPrice),
-						mileage: v.mileage,
-						body: v.body,
-						category: v.category,
-						drivetrain: v.drivetrain,
-						transmission: v.transmission,
-						gearbox: v.gearbox,
-						fuel: v.fuel,
-						engine: v.engine,
-						economy: v.economy,
-						exteriorColor: v.exteriorColor,
-						interiorColor: v.interiorColor,
-						titleStatus: v.titleStatus,
-						status: v.status,
-						featuredOrder: v.featuredOrder,
-						published: v.published ?? true,
-						archived: v.archived ?? false,
-						description: v.description ?? "",
-						highlights: v.highlights ?? [],
-						disclosures: v.disclosures ?? [],
-						customDisclosure: v.customDisclosure ?? "",
-						historyReportUrl: v.historyReportUrl ?? "",
-						features: v.features ?? {},
-						acquisitionCost: v.acquisitionCost ?? null,
-						acquisitionSource: v.acquisitionSource ?? "",
-						internalNotes: v.internalNotes ?? "",
-						updatedAt: new Date(),
-					})
-					.where(eq(vehiclesTable.id, vehicleId));
-			} else {
-				const slug = await ensureUniqueSlug(
-					v.slug || slugify(`${v.fullTitle}-${stock}`),
-				);
-				const [ins] = await db
-					.insert(vehiclesTable)
-					.values({
-						stock,
-						vin: v.vin,
-						slug,
-						year: v.year,
-						make: v.make,
-						model: v.model,
-						trim: v.trim,
-						title: v.title,
-						fullTitle: v.fullTitle,
-						price: v.price,
-						previousPrice: v.previousPrice ?? null,
-						callForPrice: Boolean(v.callForPrice),
-						showPaymentEstimate: v.showPaymentEstimate ?? true,
-						mileage: v.mileage,
-						body: v.body,
-						category: v.category,
-						drivetrain: v.drivetrain,
-						transmission: v.transmission,
-						gearbox: v.gearbox,
-						fuel: v.fuel,
-						engine: v.engine,
-						economy: v.economy,
-						exteriorColor: v.exteriorColor,
-						interiorColor: v.interiorColor,
-						titleStatus: v.titleStatus,
-						status: v.status,
-						featuredOrder: v.featuredOrder,
-						published: v.published ?? true,
-						archived: v.archived ?? false,
-						description: v.description ?? "",
-						highlights: v.highlights ?? [],
-						disclosures: v.disclosures ?? [],
-						customDisclosure: v.customDisclosure ?? "",
-						historyReportUrl: v.historyReportUrl ?? "",
-						features: v.features ?? {},
-						acquisitionCost: v.acquisitionCost ?? null,
-						acquisitionSource: v.acquisitionSource ?? "",
-						internalNotes: v.internalNotes ?? "",
-						listedAt: new Date(v.listedAt || Date.now()),
-						soldAt: v.soldAt ? new Date(v.soldAt) : null,
-						soldPrice: v.soldPrice ?? null,
-					})
-					.returning({ id: vehiclesTable.id });
-				vehicleId = ins.id;
+		const vehicles: z.infer<typeof backupVehicleSchema>[] = [];
+		for (const [i, raw] of parsed.data.vehicles.entries()) {
+			const result = backupVehicleSchema.safeParse(raw);
+			if (!result.success) {
+				const issue = result.error.issues[0];
+				const label = (raw as { stock?: string }).stock || `record ${i + 1}`;
+				return {
+					ok: false as const,
+					error: `Vehicle ${label} in the backup is invalid (${issue?.path.join(".") || "record"}: ${issue?.message}). Nothing was restored.`,
+				};
 			}
-			restored++;
+			vehicles.push(result.data);
 		}
 
-		await normaliseFeaturedOrdersInDb();
+		const restored = await getDb().transaction(async (db) => {
+			let count = 0;
+			for (const v of vehicles) {
+				const now = new Date();
+				const stock =
+					v.stock.trim().toUpperCase() || (await generateNextStockInDb(db));
+				const make = v.make.trim() || "Draft";
+				const model = v.model.trim() || "Vehicle";
+				const trim = v.trim.trim();
+				const title = v.title?.trim() || `${v.year} ${make} ${model}`;
+				const fullTitle =
+					v.fullTitle?.trim() ||
+					[v.year, make, model, trim].filter(Boolean).join(" ");
+				const isSold = v.status === "sold";
+
+				const values = {
+					vin: v.vin.trim().toUpperCase(),
+					classicVinOverride: Boolean(v.classicVinOverride),
+					year: v.year,
+					make,
+					model,
+					trim,
+					title,
+					fullTitle,
+					price: v.price,
+					previousPrice: v.previousPrice,
+					callForPrice: v.callForPrice,
+					showPaymentEstimate: v.showPaymentEstimate,
+					mileage: v.mileage,
+					body: v.body,
+					category: v.category,
+					drivetrain: v.drivetrain,
+					transmission: v.transmission,
+					gearbox: v.gearbox,
+					fuel: v.fuel,
+					engine: v.engine,
+					economy: v.economy,
+					exteriorColor: v.exteriorColor,
+					interiorColor: v.interiorColor,
+					titleStatus: v.titleStatus,
+					status: v.status,
+					featuredOrder: v.featuredOrder,
+					published: v.published,
+					archived: v.archived,
+					description: v.description,
+					highlights: v.highlights,
+					disclosures: v.disclosures,
+					customDisclosure: v.customDisclosure,
+					historyReportUrl: v.historyReportUrl ?? "",
+					features: v.features,
+					decodedFields: v.decodedFields ?? [],
+					acquisitionCost: v.acquisitionCost,
+					acquisitionSource: v.acquisitionSource,
+					internalNotes: v.internalNotes,
+					soldAt: isSold ? parseDateOr(v.soldAt, now) : null,
+					soldPrice: isSold ? (v.soldPrice ?? v.price) : null,
+					updatedAt: now,
+				};
+
+				const [existing] = await db
+					.select({ id: vehiclesTable.id })
+					.from(vehiclesTable)
+					.where(eq(vehiclesTable.stock, stock))
+					.limit(1);
+
+				let vehicleId: number;
+				if (existing) {
+					vehicleId = existing.id;
+					await db
+						.update(vehiclesTable)
+						.set(values)
+						.where(eq(vehiclesTable.id, vehicleId));
+				} else {
+					const slug = await ensureUniqueSlug(
+						v.slug || slugify(`${fullTitle}-${stock}`),
+						undefined,
+						db,
+					);
+					const [ins] = await db
+						.insert(vehiclesTable)
+						.values({
+							...values,
+							stock,
+							slug,
+							listedAt: parseDateOr(v.listedAt, now),
+						})
+						.returning({ id: vehiclesTable.id });
+					vehicleId = ins.id;
+				}
+
+				await replaceVehicleMedia(db, vehicleId, v.media);
+
+				// Bring back price history for vehicles that weren't in the database
+				// (existing vehicles keep their own history to avoid duplicates).
+				if (!existing && v.priceHistory.length > 0) {
+					await db.insert(vehiclePriceHistoryTable).values(
+						v.priceHistory.map((h) => ({
+							vehicleId,
+							previousPrice: h.previousPrice,
+							newPrice: h.newPrice,
+							changedBy: h.changedBy,
+							note: h.note ?? "",
+							createdAt: parseDateOr(h.date, now),
+						})),
+					);
+				}
+				count++;
+			}
+			await normaliseFeaturedOrdersInDb(db);
+			return count;
+		});
+
+		const db = getDb();
 		await db.insert(backupRecordsTable).values({
 			type: "json_restore",
 			scope: "Restored from JSON Backup",
@@ -1452,7 +1522,7 @@ export const restoreBackupJsonFn = createServerFn({ method: "POST" })
 		await recordAuditLog({
 			actorEmail: auth.user.email,
 			action: "backup_restored",
-			summary: `Restored ${restored} vehicles from JSON backup`,
+			summary: `Restored ${restored} vehicles (with media and price history) from JSON backup`,
 		});
 
 		return { ok: true as const, recordCount: restored };

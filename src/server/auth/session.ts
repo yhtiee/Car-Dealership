@@ -4,7 +4,7 @@ import {
 	getRequestHeader,
 	setCookie,
 } from "@tanstack/react-start/server";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, ne } from "drizzle-orm";
 import { getDb, withDbRetry } from "#/server/db";
 import {
 	adminOtpChallengesTable,
@@ -200,17 +200,23 @@ export async function revokeCurrentAdminSession(): Promise<string | null> {
 	return actorEmail;
 }
 
-/** Verify and consume a short-lived server-side step-up Email 2FA token. */
+/**
+ * Verify and consume a short-lived server-side step-up Email 2FA token.
+ * Returns the email address the code was verified at, or null if the token is invalid.
+ */
 export async function consumeStepUpToken(
 	userId: string,
 	stepUpToken: string | undefined,
-): Promise<boolean> {
-	if (!stepUpToken?.trim()) return false;
+): Promise<{ email: string } | null> {
+	if (!stepUpToken?.trim()) return null;
 	const db = getDb();
 	const tokenHash = sha256(stepUpToken.trim());
 	const now = new Date();
 	const rows = await db
-		.select({ id: adminOtpChallengesTable.id })
+		.select({
+			id: adminOtpChallengesTable.id,
+			email: adminOtpChallengesTable.email,
+		})
 		.from(adminOtpChallengesTable)
 		.where(
 			and(
@@ -223,12 +229,51 @@ export async function consumeStepUpToken(
 		)
 		.limit(1);
 
-	if (rows.length === 0) return false;
-	await db
+	if (rows.length === 0) return null;
+	// Conditional update so two concurrent requests cannot both consume one token.
+	const consumed = await db
 		.update(adminOtpChallengesTable)
 		.set({ consumedAt: now })
-		.where(eq(adminOtpChallengesTable.id, rows[0].id));
-	return true;
+		.where(
+			and(
+				eq(adminOtpChallengesTable.id, rows[0].id),
+				isNull(adminOtpChallengesTable.consumedAt),
+			),
+		)
+		.returning({ id: adminOtpChallengesTable.id });
+	if (consumed.length === 0) return null;
+	return { email: rows[0].email.toLowerCase() };
+}
+
+/**
+ * For sensitive actions: when Email 2FA is on, require a step-up token that was
+ * verified at the account's current 2FA email. Returns true when allowed.
+ */
+export async function verifySensitiveActionStepUp(
+	auth: AuthenticatedAdmin,
+	stepUpToken: string | undefined,
+): Promise<boolean> {
+	if (!auth.user.twoFactorEnabled) return true;
+	const verified = await consumeStepUpToken(auth.user.id, stepUpToken);
+	return Boolean(
+		verified && verified.email === auth.user.twoFactorEmail.toLowerCase(),
+	);
+}
+
+/** Sign out every other session for this user (after password or security changes). */
+export async function revokeOtherAdminSessions(
+	userId: string,
+	keepSessionId: string,
+): Promise<void> {
+	const db = getDb();
+	await db
+		.delete(adminSessionsTable)
+		.where(
+			and(
+				eq(adminSessionsTable.userId, userId),
+				ne(adminSessionsTable.id, keepSessionId),
+			),
+		);
 }
 
 export async function recordAuditLog({

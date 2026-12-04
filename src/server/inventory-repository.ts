@@ -205,6 +205,7 @@ async function queryLivePublishedVehicles(): Promise<Vehicle[]> {
 			trim: v.trim,
 			title: v.title,
 			fullTitle: v.fullTitle,
+			soldAt: v.soldAt ? v.soldAt.toISOString() : null,
 			price: v.price,
 			previousPrice: v.previousPrice,
 			callForPrice: v.callForPrice,

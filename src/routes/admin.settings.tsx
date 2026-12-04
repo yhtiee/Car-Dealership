@@ -36,8 +36,8 @@ import {
 	SelectValue,
 } from "#/components/ui/select";
 import { Switch } from "#/components/ui/switch";
-import { MIN_PASSWORD_LENGTH } from "#/lib/admin/auth";
 import { useAdminAuth } from "#/lib/admin/auth-context";
+import { MIN_PASSWORD_LENGTH } from "#/lib/admin/password-policy";
 import {
 	adminChangePasswordFn,
 	adminRegenerateBackupCodesFn,
@@ -67,6 +67,7 @@ function AdminSettingsPage() {
 	const [timeoutMinutes, setTimeoutMinutes] = useState(
 		String(profile?.sessionTimeoutMinutes ?? 30),
 	);
+	const [emailPassword, setEmailPassword] = useState("");
 	const [savingProfile, setSavingProfile] = useState(false);
 	const [savingPrefs, setSavingPrefs] = useState(false);
 
@@ -99,12 +100,12 @@ function AdminSettingsPage() {
 		return <SettingsSkeleton />;
 	}
 
-	const profileDirty =
-		name.trim() !== profile.name ||
-		email.trim().toLowerCase() !== profile.email;
+	const emailChanged = email.trim().toLowerCase() !== profile.email;
+	const profileDirty = name.trim() !== profile.name || emailChanged;
 
 	const twoFactorSettingsDirty =
-		twoFactorEmail.trim().toLowerCase() !== profile.twoFactorEmail ||
+		(!profile.twoFactorEnabled &&
+			twoFactorEmail.trim().toLowerCase() !== profile.twoFactorEmail) ||
 		Number(timeoutMinutes) !== profile.sessionTimeoutMinutes;
 
 	const handleSaveProfile = async (e: React.FormEvent) => {
@@ -119,13 +120,30 @@ function AdminSettingsPage() {
 			toast.error("Enter a valid email address");
 			return;
 		}
+		if (emailChanged && !emailPassword) {
+			toast.error("Enter your current password to change the sign-in email");
+			return;
+		}
 		setSavingProfile(true);
 		try {
-			await adminUpdateOwnerProfileFn({
-				data: { name: cleanName, email: cleanEmail },
+			const res = await adminUpdateOwnerProfileFn({
+				data: {
+					name: cleanName,
+					email: cleanEmail,
+					currentPassword: emailChanged ? emailPassword : undefined,
+				},
 			});
+			if (!res.ok) {
+				toast.error(res.error);
+				return;
+			}
+			setEmailPassword("");
 			await refreshSession();
-			toast.success("Owner details saved to Supabase");
+			toast.success(
+				emailChanged
+					? "Sign-in email changed. Other devices have been signed out."
+					: "Owner details saved",
+			);
 		} catch (err) {
 			toast.error(
 				err instanceof Error ? err.message : "Could not update owner details",
@@ -154,7 +172,9 @@ function AdminSettingsPage() {
 			setCurrentPw("");
 			setNewPw("");
 			setConfirmPw("");
-			toast.success("Password updated. Use your new password on next sign-in.");
+			toast.success(
+				"Password updated. Any other signed-in devices have been signed out.",
+			);
 		} catch (err) {
 			setPwError(
 				err instanceof Error ? err.message : "Could not update password.",
@@ -167,18 +187,25 @@ function AdminSettingsPage() {
 	const handleSaveSecurityPrefs = async (e: React.FormEvent) => {
 		e.preventDefault();
 		const cleanMfaEmail = twoFactorEmail.trim().toLowerCase();
-		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanMfaEmail)) {
+		if (
+			!profile.twoFactorEnabled &&
+			!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanMfaEmail)
+		) {
 			toast.error("Enter a valid 2FA delivery email");
 			return;
 		}
 		setSavingPrefs(true);
 		try {
-			await adminUpdateOwnerProfileFn({
+			const res = await adminUpdateOwnerProfileFn({
 				data: {
-					twoFactorEmail: cleanMfaEmail,
+					twoFactorEmail: profile.twoFactorEnabled ? undefined : cleanMfaEmail,
 					sessionTimeoutMinutes: Number(timeoutMinutes) || 30,
 				},
 			});
+			if (!res.ok) {
+				toast.error(res.error);
+				return;
+			}
 			await refreshSession();
 			toast.success("Security preferences saved");
 		} catch (err) {
@@ -269,6 +296,20 @@ function AdminSettingsPage() {
 										placeholder="admin@autoroyal.com"
 									/>
 								</div>
+								{emailChanged && (
+									<div className="space-y-1.5">
+										<Label htmlFor="owner-email-password" className="text-sm">
+											Current password (required to change sign-in email)
+										</Label>
+										<Input
+											id="owner-email-password"
+											type="password"
+											autoComplete="current-password"
+											value={emailPassword}
+											onChange={(e) => setEmailPassword(e.target.value)}
+										/>
+									</div>
+								)}
 							</div>
 
 							<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
@@ -520,8 +561,15 @@ function AdminSettingsPage() {
 											value={twoFactorEmail}
 											onChange={(e) => setTwoFactorEmail(e.target.value)}
 											className="pl-9"
+											disabled={profile.twoFactorEnabled}
 										/>
 									</div>
+									{profile.twoFactorEnabled && (
+										<p className="text-xs text-muted-foreground">
+											To change it, turn 2FA off, then on again with the new
+											address.
+										</p>
+									)}
 								</div>
 
 								<div className="space-y-1.5">
@@ -651,7 +699,7 @@ function AdminSettingsPage() {
 				targetEmail={
 					mfaAction === "enable"
 						? twoFactorEmail.trim().toLowerCase()
-						: profile.twoFactorEmail
+						: undefined
 				}
 				title={
 					mfaAction === "disable"
@@ -680,7 +728,6 @@ function AdminSettingsPage() {
 							const res = await adminSetTwoFactorFn({
 								data: {
 									enabled: mfaAction === "enable",
-									twoFactorEmail: twoFactorEmail.trim().toLowerCase(),
 									stepUpToken,
 								},
 							});

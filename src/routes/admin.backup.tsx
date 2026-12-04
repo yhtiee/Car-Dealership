@@ -84,6 +84,7 @@ function AdminBackupPage() {
 	const [csvPreset, setCsvPreset] = useState<CsvPreset>("standard");
 
 	const [mfaBackupOpen, setMfaBackupOpen] = useState(false);
+	const [mfaRestoreRaw, setMfaRestoreRaw] = useState<string | null>(null);
 	const [backupPage, setBackupPage] = useState(1);
 	const [auditPage, setAuditPage] = useState(1);
 	const LOG_PAGE_SIZE = 8;
@@ -128,6 +129,19 @@ function AdminBackupPage() {
 			toast.success(`Downloaded ${res.filename} (${res.recordCount} records)`);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Backup failed");
+		}
+	};
+
+	const runRestore = async (raw: string, stepUpToken?: string) => {
+		try {
+			const res = await restoreFromBackupJson(raw, stepUpToken);
+			if (res.ok) {
+				toast.success(`Restored ${res.recordCount} vehicles`);
+			} else {
+				toast.error(res.error);
+			}
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Restore failed");
 		}
 	};
 
@@ -427,6 +441,22 @@ function AdminBackupPage() {
 				}}
 			/>
 
+			{/* 2FA Step-up modal for Restore */}
+			<StepUpMfaDialog
+				open={mfaRestoreRaw !== null}
+				onOpenChange={(open) => {
+					if (!open) setMfaRestoreRaw(null);
+				}}
+				title="Verify to restore backup"
+				description="Restoring overwrites vehicles that share a stock number with the backup. Confirm via Email 2FA to continue."
+				confirmLabel="Verify & restore"
+				onVerified={async (stepUpToken) => {
+					const raw = mfaRestoreRaw;
+					setMfaRestoreRaw(null);
+					if (raw) await runRestore(raw, stepUpToken);
+				}}
+			/>
+
 			{/* Restore confirmation */}
 			<AlertDialog
 				open={Boolean(pendingRestore)}
@@ -447,7 +477,8 @@ function AdminBackupPage() {
 							{pendingRestore
 								? new Date(pendingRestore.exportedAt).toLocaleString()
 								: ""}
-							) into Supabase Postgres.
+							). Vehicles with a matching stock number are overwritten,
+							including their photos, videos and price history.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
@@ -456,13 +487,14 @@ function AdminBackupPage() {
 							size="admin"
 							onClick={async () => {
 								if (!pendingRestore) return;
-								const res = await restoreFromBackupJson(pendingRestore.raw);
-								setPendingRestore(null);
-								if (res.ok) {
-									toast.success(`Restored ${res.recordCount} vehicles`);
-								} else {
-									toast.error(res.error);
+								if (profile?.twoFactorEnabled) {
+									setMfaRestoreRaw(pendingRestore.raw);
+									setPendingRestore(null);
+									return;
 								}
+								const raw = pendingRestore.raw;
+								setPendingRestore(null);
+								await runRestore(raw);
 							}}
 						>
 							Restore backup

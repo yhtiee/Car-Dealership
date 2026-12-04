@@ -18,6 +18,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "#/components/ui/select";
+import { getLeadAttribution } from "#/lib/lead-attribution";
 import { leadSchema } from "#/lib/leads";
 import { submitLead } from "#/server/leads.functions";
 import { BODY_STYLES, bodyLabel } from "#/types/vehicle";
@@ -87,14 +88,18 @@ export function QuoteDialog({
 	open,
 	onOpenChange,
 	makes,
+	initial,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	makes: string[];
+	/** Prefill, e.g. the make and model of a sold car ("Find me one like this"). */
+	initial?: Partial<Pick<Values, "make" | "model" | "message">>;
 }) {
 	const uid = useId();
 	const id = (k: string) => `${uid}-${k}`;
-	const [v, setV] = useState<Values>(EMPTY);
+	const start = { ...EMPTY, ...initial };
+	const [v, setV] = useState<Values>(start);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 	const [submitting, setSubmitting] = useState(false);
 	const [reference, setReference] = useState<string | null>(null);
@@ -108,7 +113,7 @@ export function QuoteDialog({
 		) : null;
 
 	const reset = () => {
-		setV(EMPTY);
+		setV(start);
 		setErrors({});
 		setReference(null);
 	};
@@ -149,7 +154,9 @@ export function QuoteDialog({
 		if (Object.keys(e2).length || !parsed.success) return;
 		setSubmitting(true);
 		try {
-			const res = await submitLead({ data: parsed.data });
+			const res = await submitLead({
+				data: { ...parsed.data, attribution: getLeadAttribution() },
+			});
 			setReference(res.reference);
 		} catch {
 			toast.error("Something went wrong. Please try again.");
