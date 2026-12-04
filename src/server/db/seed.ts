@@ -4,6 +4,7 @@ import { count, eq, isNotNull } from "drizzle-orm";
 import { SEED_VEHICLES } from "#/data/inventory.seed";
 import { photoUrl } from "#/lib/images";
 import {
+	generateOpaqueToken,
 	generateRecoveryBackupCodes,
 	hashPassword,
 	normaliseBackupCode,
@@ -33,8 +34,21 @@ const DEFAULT_FEATURED_STOCKS = [
 dotenv.config({ path: resolve(process.cwd(), ".env.local"), quiet: true });
 
 const INITIAL_OWNER_NAME = "Auto Royal Owner";
-const INITIAL_OWNER_EMAIL = "admin@autoroyal.com";
-const INITIAL_OWNER_PASSWORD = "autoroyaladmin2026";
+const INITIAL_OWNER_EMAIL = (
+	process.env.SEED_OWNER_EMAIL || "admin@autoroyal.com"
+).toLowerCase();
+
+/** Never commit a password: use SEED_OWNER_PASSWORD, or generate one and print it once. */
+function initialOwnerPassword(): { password: string; generated: boolean } {
+	const fromEnv = process.env.SEED_OWNER_PASSWORD?.trim();
+	if (fromEnv) {
+		if (fromEnv.length < 12) {
+			throw new Error("SEED_OWNER_PASSWORD must be at least 12 characters.");
+		}
+		return { password: fromEnv, generated: false };
+	}
+	return { password: generateOpaqueToken(18), generated: true };
+}
 
 function defaultDescription(v: Vehicle): string {
 	const highlights = v.highlights.length ? `${v.highlights.join(", ")}. ` : "";
@@ -53,11 +67,12 @@ async function seed() {
 
 	if (existingOwners.length === 0) {
 		const backupCodes = generateRecoveryBackupCodes(5);
+		const { password, generated } = initialOwnerPassword();
 		await db.insert(adminUsersTable).values({
 			name: INITIAL_OWNER_NAME,
 			email: INITIAL_OWNER_EMAIL,
 			role: "Owner",
-			passwordHash: hashPassword(INITIAL_OWNER_PASSWORD),
+			passwordHash: hashPassword(password),
 			twoFactorEnabled: false, // Disabled by default per owner preference
 			twoFactorEmail: INITIAL_OWNER_EMAIL,
 			backupCodeHashes: backupCodes.map((c) => sha256(normaliseBackupCode(c))),
@@ -66,6 +81,11 @@ async function seed() {
 		console.info(
 			`Seeded owner account: ${INITIAL_OWNER_EMAIL} (Email 2FA disabled by default).`,
 		);
+		if (generated) {
+			console.info(
+				`Generated owner password (shown once, change it after first sign-in): ${password}`,
+			);
+		}
 	} else {
 		console.info(`Owner account ${INITIAL_OWNER_EMAIL} already exists.`);
 	}

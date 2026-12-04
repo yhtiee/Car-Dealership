@@ -5,6 +5,7 @@ import {
 	Car,
 	DatabaseBackup,
 	ExternalLink,
+	Inbox,
 	LogOut,
 	Menu,
 	Moon,
@@ -40,6 +41,12 @@ const NAV_ITEMS = [
 		icon: Car,
 	},
 	{
+		to: "/admin/leads" as const,
+		label: "Leads",
+		shortLabel: "Leads",
+		icon: Inbox,
+	},
+	{
 		to: "/admin/analytics" as const,
 		label: "Analytics",
 		shortLabel: "Analytics",
@@ -69,6 +76,7 @@ function pageTitleFor(pathname: string): string {
 	if (pathname.startsWith("/admin/inventory/new")) return "Add Vehicle";
 	if (pathname.startsWith("/admin/inventory/")) return "Edit Vehicle";
 	if (pathname.startsWith("/admin/inventory")) return "Inventory";
+	if (pathname.startsWith("/admin/leads")) return "Leads";
 	if (pathname.startsWith("/admin/analytics")) return "Analytics";
 	if (pathname.startsWith("/admin/featured")) return "Homepage Featured";
 	if (pathname.startsWith("/admin/backup")) return "Export & Backup";

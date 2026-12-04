@@ -15,6 +15,7 @@ import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
 import { CREDIT_BANDS } from "#/lib/finance";
 import { money } from "#/lib/format";
 import { DAY_NAMES, formatHour } from "#/lib/hours";
+import { getLeadAttribution } from "#/lib/lead-attribution";
 import { type LeadType, leadSchema } from "#/lib/leads";
 import { site } from "#/lib/site";
 import { submitLead } from "#/server/leads.functions";
@@ -313,7 +314,9 @@ export function LeadForm({
 				subject: type === "contact" ? v.subject : undefined,
 				website: v.website || undefined,
 			});
-			const res = await submitLead({ data: payload });
+			const res = await submitLead({
+				data: { ...payload, attribution: getLeadAttribution() },
+			});
 			setReference(res.reference);
 			toast.success("Sent. We'll be in touch shortly.");
 		} catch {

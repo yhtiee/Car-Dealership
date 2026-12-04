@@ -1,9 +1,13 @@
-import { notFound } from "@tanstack/react-router";
+import { notFound, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { isThreeByTwo as PHOTO_RATIO_OK } from "#/lib/images";
 import { inventorySearchSchema } from "#/lib/inventory-search";
 import { inventory, recordVehicleEvent } from "./inventory-repository";
+import { isLikelyBot } from "./request-meta";
+
+/** Sold cars keep their page this long, then redirect to their category (PRD §7.4.3, SET-11). */
+export const SOLD_PAGE_DAYS = 90;
 
 /**
  * Server functions: the only way routes read inventory. They run on the server
@@ -80,8 +84,20 @@ export const getVehicle = createServerFn({ method: "GET" })
 	.validator(z.object({ slug: z.string().min(1).max(160) }))
 	.handler(async ({ data }) => {
 		const vehicle = await inventory.bySlug(data.slug);
-		if (!vehicle || vehicle.status === "sold") throw notFound();
-		void recordVehicleEvent(vehicle.id, "view");
+		if (!vehicle) throw notFound();
+		if (vehicle.status === "sold") {
+			const soldMs = vehicle.soldAt ? Date.parse(vehicle.soldAt) : Number.NaN;
+			const fresh = Date.now() - soldMs <= SOLD_PAGE_DAYS * 86_400_000;
+			if (!fresh) {
+				throw redirect({
+					to: "/inventory",
+					search: { category: vehicle.category },
+					statusCode: 301,
+				});
+			}
+		} else if (!isLikelyBot()) {
+			void recordVehicleEvent(vehicle.id, "view");
+		}
 		const similar = await inventory.similar(vehicle, 8);
 		return { vehicle, similar };
 	});

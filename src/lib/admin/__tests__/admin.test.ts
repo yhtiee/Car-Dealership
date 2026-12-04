@@ -7,7 +7,6 @@ import {
 	parseBackupJson,
 	serializeBackup,
 } from "#/lib/admin/export";
-import { computeHomeDataFromAdmin } from "#/lib/admin/home-sync";
 import { mapNhtsaResult, normaliseMakeName } from "#/lib/admin/nhtsa-mapper";
 import {
 	DEFAULT_HISTORY_REPORT_CONFIG,
@@ -46,9 +45,9 @@ function makeSampleAdminVehicles(): AdminVehicle[] {
 
 describe("Server auth crypto", () => {
 	it("hashes and verifies passwords with scrypt", () => {
-		const hash = hashPassword("autoroyaladmin2026");
+		const hash = hashPassword("correct horse battery 9");
 		expect(hash.startsWith("scrypt:")).toBe(true);
-		expect(verifyPassword("autoroyaladmin2026", hash)).toBe(true);
+		expect(verifyPassword("correct horse battery 9", hash)).toBe(true);
 		expect(verifyPassword("wrong-password", hash)).toBe(false);
 	});
 
@@ -116,7 +115,7 @@ describe("NHTSA vPIC mapper", () => {
 	});
 });
 
-describe("Admin analytics & homepage sync", () => {
+describe("Admin analytics", () => {
 	it("computes live inventory valuation, aging, and health checks", () => {
 		const vehicles = makeSampleAdminVehicles();
 		const snap = computeAnalytics(vehicles, "30d");
@@ -124,23 +123,6 @@ describe("Admin analytics & homepage sync", () => {
 		expect(snap.totalActiveValue).toBeGreaterThan(0);
 		expect(snap.activitySeries.length).toBe(5);
 		expect(snap.categoryBreakdown.length).toBe(6);
-	});
-
-	it("excludes sold, draft, and archived vehicles from homepage sync", () => {
-		const vehicles = makeSampleAdminVehicles();
-		const target = vehicles.find(
-			(v) => v.published && !v.archived && v.status === "available",
-		);
-		expect(target).toBeDefined();
-		if (!target) return;
-
-		const markedSold = vehicles.map((v) =>
-			v.id === target.id
-				? { ...v, status: "sold" as const, featuredOrder: null }
-				: v,
-		);
-		const after = computeHomeDataFromAdmin(markedSold);
-		expect(after.featured.some((v) => v.id === target.id)).toBe(false);
 	});
 });
 

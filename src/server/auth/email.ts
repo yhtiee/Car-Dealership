@@ -3,7 +3,7 @@ import { getServerEnv } from "#/server/env";
 
 let resendClient: Resend | null = null;
 
-function getResend(): Resend {
+export function getResend(): Resend {
 	if (!resendClient) {
 		const { RESEND_API_KEY } = getServerEnv();
 		resendClient = new Resend(RESEND_API_KEY);

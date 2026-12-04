@@ -102,7 +102,8 @@ export type AuditAction =
 	| "vehicle_deleted"
 	| "inventory_exported"
 	| "backup_created"
-	| "backup_restored";
+	| "backup_restored"
+	| "lead_updated";
 
 export interface AuditLogEntry {
 	id: string;

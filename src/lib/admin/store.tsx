@@ -111,6 +111,7 @@ export interface AdminInventoryContextValue {
 	) => Promise<{ filename: string; recordCount: number }>;
 	restoreFromBackupJson: (
 		rawJson: string,
+		stepUpToken?: string,
 	) => Promise<
 		{ ok: true; recordCount: number } | { ok: false; error: string }
 	>;
@@ -351,8 +352,8 @@ export function AdminInventoryProvider({
 	);
 
 	const restoreFromBackupJson = useCallback(
-		async (rawJson: string) => {
-			const res = await restoreBackupJsonFn({ data: { rawJson } });
+		async (rawJson: string, stepUpToken?: string) => {
+			const res = await restoreBackupJsonFn({ data: { rawJson, stepUpToken } });
 			if (res.ok) await refresh();
 			return res;
 		},

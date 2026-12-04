@@ -18,13 +18,16 @@ import { Route as DisclosuresRouteImport } from './routes/disclosures'
 import { Route as FinancingRouteImport } from './routes/financing'
 import { Route as InventoryRouteImport } from './routes/inventory'
 import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SellYourCarRouteImport } from './routes/sell-your-car'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TradeInRouteImport } from './routes/trade-in'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAnalyticsRouteImport } from './routes/admin.analytics'
 import { Route as AdminBackupRouteImport } from './routes/admin.backup'
 import { Route as AdminFeaturedRouteImport } from './routes/admin.featured'
+import { Route as AdminLeadsRouteImport } from './routes/admin.leads'
 import { Route as AdminLoginRouteImport } from './routes/admin.login'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as VehicleSlugRouteImport } from './routes/vehicle.$slug'
@@ -77,9 +80,19 @@ const PrivacyPolicyRoute = PrivacyPolicyRouteImport.update({
   path: '/privacy-policy',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SellYourCarRoute = SellYourCarRouteImport.update({
   id: '/sell-your-car',
   path: '/sell-your-car',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRoute = TermsRouteImport.update({
@@ -110,6 +123,11 @@ const AdminBackupRoute = AdminBackupRouteImport.update({
 const AdminFeaturedRoute = AdminFeaturedRouteImport.update({
   id: '/featured',
   path: '/featured',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminLeadsRoute = AdminLeadsRouteImport.update({
+  id: '/leads',
+  path: '/leads',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminLoginRoute = AdminLoginRouteImport.update({
@@ -153,12 +171,15 @@ export interface FileRoutesByFullPath {
   '/financing': typeof FinancingRoute
   '/inventory': typeof InventoryRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/sell-your-car': typeof SellYourCarRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/trade-in': typeof TradeInRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/backup': typeof AdminBackupRoute
   '/admin/featured': typeof AdminFeaturedRoute
+  '/admin/leads': typeof AdminLeadsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
@@ -176,12 +197,15 @@ export interface FileRoutesByTo {
   '/financing': typeof FinancingRoute
   '/inventory': typeof InventoryRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/sell-your-car': typeof SellYourCarRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/trade-in': typeof TradeInRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/backup': typeof AdminBackupRoute
   '/admin/featured': typeof AdminFeaturedRoute
+  '/admin/leads': typeof AdminLeadsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
@@ -201,12 +225,15 @@ export interface FileRoutesById {
   '/financing': typeof FinancingRoute
   '/inventory': typeof InventoryRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/sell-your-car': typeof SellYourCarRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/trade-in': typeof TradeInRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/backup': typeof AdminBackupRoute
   '/admin/featured': typeof AdminFeaturedRoute
+  '/admin/leads': typeof AdminLeadsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
@@ -227,12 +254,15 @@ export interface FileRouteTypes {
     | '/financing'
     | '/inventory'
     | '/privacy-policy'
+    | '/robots.txt'
     | '/sell-your-car'
+    | '/sitemap.xml'
     | '/terms'
     | '/trade-in'
     | '/admin/analytics'
     | '/admin/backup'
     | '/admin/featured'
+    | '/admin/leads'
     | '/admin/login'
     | '/admin/settings'
     | '/vehicle/$slug'
@@ -250,12 +280,15 @@ export interface FileRouteTypes {
     | '/financing'
     | '/inventory'
     | '/privacy-policy'
+    | '/robots.txt'
     | '/sell-your-car'
+    | '/sitemap.xml'
     | '/terms'
     | '/trade-in'
     | '/admin/analytics'
     | '/admin/backup'
     | '/admin/featured'
+    | '/admin/leads'
     | '/admin/login'
     | '/admin/settings'
     | '/vehicle/$slug'
@@ -274,12 +307,15 @@ export interface FileRouteTypes {
     | '/financing'
     | '/inventory'
     | '/privacy-policy'
+    | '/robots.txt'
     | '/sell-your-car'
+    | '/sitemap.xml'
     | '/terms'
     | '/trade-in'
     | '/admin/analytics'
     | '/admin/backup'
     | '/admin/featured'
+    | '/admin/leads'
     | '/admin/login'
     | '/admin/settings'
     | '/vehicle/$slug'
@@ -299,7 +335,9 @@ export interface RootRouteChildren {
   FinancingRoute: typeof FinancingRoute
   InventoryRoute: typeof InventoryRoute
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
+  RobotsDottxtRoute: typeof RobotsDottxtRoute
   SellYourCarRoute: typeof SellYourCarRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermsRoute: typeof TermsRoute
   TradeInRoute: typeof TradeInRoute
   VehicleSlugRoute: typeof VehicleSlugRoute
@@ -370,11 +408,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrivacyPolicyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sell-your-car': {
       id: '/sell-your-car'
       path: '/sell-your-car'
       fullPath: '/sell-your-car'
       preLoaderRoute: typeof SellYourCarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -417,6 +469,13 @@ declare module '@tanstack/react-router' {
       path: '/featured'
       fullPath: '/admin/featured'
       preLoaderRoute: typeof AdminFeaturedRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/leads': {
+      id: '/admin/leads'
+      path: '/leads'
+      fullPath: '/admin/leads'
+      preLoaderRoute: typeof AdminLeadsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/login': {
@@ -468,6 +527,7 @@ interface AdminRouteChildren {
   AdminAnalyticsRoute: typeof AdminAnalyticsRoute
   AdminBackupRoute: typeof AdminBackupRoute
   AdminFeaturedRoute: typeof AdminFeaturedRoute
+  AdminLeadsRoute: typeof AdminLeadsRoute
   AdminLoginRoute: typeof AdminLoginRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -480,6 +540,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminAnalyticsRoute: AdminAnalyticsRoute,
   AdminBackupRoute: AdminBackupRoute,
   AdminFeaturedRoute: AdminFeaturedRoute,
+  AdminLeadsRoute: AdminLeadsRoute,
   AdminLoginRoute: AdminLoginRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminIndexRoute: AdminIndexRoute,
@@ -500,7 +561,9 @@ const rootRouteChildren: RootRouteChildren = {
   FinancingRoute: FinancingRoute,
   InventoryRoute: InventoryRoute,
   PrivacyPolicyRoute: PrivacyPolicyRoute,
+  RobotsDottxtRoute: RobotsDottxtRoute,
   SellYourCarRoute: SellYourCarRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermsRoute: TermsRoute,
   TradeInRoute: TradeInRoute,
   VehicleSlugRoute: VehicleSlugRoute,

@@ -94,6 +94,15 @@ export const leadSchema = z.object({
 			timeframe: z.string().max(40).optional(),
 		})
 		.optional(),
+	/** Marketing attribution (PRD LD-02), filled in automatically by the browser. */
+	attribution: z
+		.object({
+			pageUrl: z.string().max(500).default(""),
+			landingUrl: z.string().max(500).default(""),
+			referrer: z.string().max(500).default(""),
+			utm: z.record(z.string().max(40), z.string().max(120)).default({}),
+		})
+		.optional(),
 	/** Honeypot (PRD §12.3). Real people never fill this. */
 	website: z.string().max(0).optional(),
 });

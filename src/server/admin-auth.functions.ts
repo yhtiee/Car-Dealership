@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
-import { and, eq } from "drizzle-orm";
+import { and, count, eq, gte, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
+import { MIN_PASSWORD_LENGTH } from "#/lib/admin/password-policy";
 import { getDb } from "#/server/db";
 import { adminOtpChallengesTable, adminUsersTable } from "#/server/db/schema";
 import {
@@ -21,19 +22,89 @@ import {
 	recordAuditLog,
 	requireAdminSession,
 	revokeCurrentAdminSession,
+	revokeOtherAdminSessions,
+	verifySensitiveActionStepUp,
 } from "./auth/session";
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60_000;
 const OTP_TTL_MS = 5 * 60_000;
 const STEP_UP_TOKEN_TTL_MS = 5 * 60_000;
-const MIN_PASSWORD_LENGTH = 12;
+/** A login challenge (password already checked) is usable for this long, incl. resends and backup codes. */
+const LOGIN_CHALLENGE_MAX_AGE_MS = 15 * 60_000;
+/** Max email codes per user and purpose in a rolling window (limits email floods and guessing). */
+const OTP_RATE_WINDOW_MS = 15 * 60_000;
+const MAX_LOGIN_CODES_PER_WINDOW = 5;
+const MAX_STEP_UP_CODES_PER_WINDOW = 6;
+const INVALID_CREDENTIALS = "Invalid email or password.";
+
+/** Used to spend the same scrypt time on unknown emails, so timing doesn't reveal accounts. */
+let dummyPasswordHash: string | null = null;
+function getDummyPasswordHash(): string {
+	dummyPasswordHash ??= hashPassword(generateOpaqueToken(16));
+	return dummyPasswordHash;
+}
 
 function maskEmail(email: string): string {
 	const [local, domain] = email.split("@");
 	if (!local || !domain) return email;
 	const prefix = local.slice(0, Math.min(2, local.length));
 	return `${prefix}•••@${domain}`;
+}
+
+async function recentChallengeCount(
+	userId: string,
+	purpose: "login" | "step_up",
+): Promise<number> {
+	const db = getDb();
+	const [row] = await db
+		.select({ value: count() })
+		.from(adminOtpChallengesTable)
+		.where(
+			and(
+				eq(adminOtpChallengesTable.userId, userId),
+				eq(adminOtpChallengesTable.purpose, purpose),
+				gte(
+					adminOtpChallengesTable.createdAt,
+					new Date(Date.now() - OTP_RATE_WINDOW_MS),
+				),
+			),
+		);
+	return row?.value ?? 0;
+}
+
+/** Mark a challenge consumed only if nobody else consumed it first. Returns true if we won. */
+async function consumeChallenge(id: string, now: Date): Promise<boolean> {
+	const db = getDb();
+	const rows = await db
+		.update(adminOtpChallengesTable)
+		.set({ consumedAt: now })
+		.where(
+			and(
+				eq(adminOtpChallengesTable.id, id),
+				isNull(adminOtpChallengesTable.consumedAt),
+			),
+		)
+		.returning({ id: adminOtpChallengesTable.id });
+	return rows.length > 0;
+}
+
+/** Remove one matching backup code. Returns true if the code was valid and is now spent. */
+async function spendBackupCode(
+	userId: string,
+	backupHashes: string[],
+	cleanedHash: string,
+): Promise<boolean> {
+	const idx = backupHashes.findIndex((h) =>
+		constantTimeHexEqual(h, cleanedHash),
+	);
+	if (idx < 0) return false;
+	const db = getDb();
+	await db
+		.update(adminUsersTable)
+		.set({ backupCodeHashes: backupHashes.filter((_, i) => i !== idx) })
+		.where(eq(adminUsersTable.id, userId));
+	return true;
 }
 
 /** Check current admin session + owner profile (SSR & client safe). */
@@ -78,7 +149,8 @@ export const adminLoginStep1Fn = createServerFn({ method: "POST" })
 			.limit(1);
 
 		if (rows.length === 0) {
-			return { ok: false as const, error: "Invalid email or password." };
+			verifyPassword(data.password, getDummyPasswordHash());
+			return { ok: false as const, error: INVALID_CREDENTIALS };
 		}
 		const user = rows[0];
 		const now = Date.now();
@@ -99,21 +171,9 @@ export const adminLoginStep1Fn = createServerFn({ method: "POST" })
 				nextFailed >= MAX_FAILED_ATTEMPTS ? new Date(now + LOCKOUT_MS) : null;
 			await db
 				.update(adminUsersTable)
-				.set({ failedAttempts: nextFailed, lockedUntil })
+				.set({ failedAttempts: lockedUntil ? 0 : nextFailed, lockedUntil })
 				.where(eq(adminUsersTable.id, user.id));
-
-			if (lockedUntil) {
-				return {
-					ok: false as const,
-					error:
-						"Account temporarily locked for 15 minutes after repeated failed attempts.",
-				};
-			}
-			const left = MAX_FAILED_ATTEMPTS - nextFailed;
-			return {
-				ok: false as const,
-				error: `Invalid email or password (${left} ${left === 1 ? "attempt" : "attempts"} remaining).`,
-			};
+			return { ok: false as const, error: INVALID_CREDENTIALS };
 		}
 
 		// Clear any prior failed attempt count on valid password
@@ -132,6 +192,17 @@ export const adminLoginStep1Fn = createServerFn({ method: "POST" })
 			return {
 				ok: true as const,
 				requiresTwoFactor: false as const,
+			};
+		}
+
+		if (
+			(await recentChallengeCount(user.id, "login")) >=
+			MAX_LOGIN_CODES_PER_WINDOW
+		) {
+			return {
+				ok: false as const,
+				error:
+					"Too many sign-in codes requested. Wait 15 minutes and try again.",
 			};
 		}
 
@@ -208,7 +279,19 @@ export const adminVerifyLoginOtpFn = createServerFn({ method: "POST" })
 		const now = new Date();
 
 		if (challenge.consumedAt) {
-			return { ok: false as const, error: "This code has already been used." };
+			return {
+				ok: false as const,
+				error: "This code is no longer valid. Please sign in again.",
+			};
+		}
+		if (
+			now.getTime() - challenge.createdAt.getTime() >
+			LOGIN_CHALLENGE_MAX_AGE_MS
+		) {
+			return {
+				ok: false as const,
+				error: "This sign-in attempt has expired. Please sign in again.",
+			};
 		}
 		if (challenge.attempts >= 5) {
 			return {
@@ -217,48 +300,42 @@ export const adminVerifyLoginOtpFn = createServerFn({ method: "POST" })
 			};
 		}
 
-		const cleaned = normaliseBackupCode(data.code);
-		const cleanedHash = sha256(cleaned);
-
-		// Check single-use backup code first
-		const backupHashes = Array.isArray(user.backupCodeHashes)
-			? user.backupCodeHashes
-			: [];
-		const backupIdx = backupHashes.findIndex((h) =>
-			constantTimeHexEqual(h, cleanedHash),
-		);
+		const cleanedHash = sha256(normaliseBackupCode(data.code));
+		const otpMatches =
+			challenge.expiresAt.getTime() >= now.getTime() &&
+			constantTimeHexEqual(challenge.codeHash, cleanedHash);
 
 		let usedBackupCode = false;
-		if (backupIdx >= 0) {
-			usedBackupCode = true;
-			const remaining = backupHashes.filter((_, i) => i !== backupIdx);
-			await db
-				.update(adminUsersTable)
-				.set({ backupCodeHashes: remaining })
-				.where(eq(adminUsersTable.id, user.id));
-		} else {
-			if (challenge.expiresAt.getTime() < now.getTime()) {
-				return {
-					ok: false as const,
-					error: "This verification code has expired. Request a new code.",
-				};
-			}
-			if (!constantTimeHexEqual(challenge.codeHash, cleanedHash)) {
+		if (!otpMatches) {
+			const backupHashes = Array.isArray(user.backupCodeHashes)
+				? user.backupCodeHashes
+				: [];
+			usedBackupCode = await spendBackupCode(
+				user.id,
+				backupHashes,
+				cleanedHash,
+			);
+			if (!usedBackupCode) {
 				await db
 					.update(adminOtpChallengesTable)
 					.set({ attempts: challenge.attempts + 1 })
 					.where(eq(adminOtpChallengesTable.id, challenge.id));
 				return {
 					ok: false as const,
-					error: "Incorrect verification code. Check your email and try again.",
+					error:
+						challenge.expiresAt.getTime() < now.getTime()
+							? "This verification code has expired. Request a new code."
+							: "Incorrect verification code. Check your email and try again.",
 				};
 			}
 		}
 
-		await db
-			.update(adminOtpChallengesTable)
-			.set({ consumedAt: now })
-			.where(eq(adminOtpChallengesTable.id, challenge.id));
+		if (!(await consumeChallenge(challenge.id, now))) {
+			return {
+				ok: false as const,
+				error: "This code is no longer valid. Please sign in again.",
+			};
+		}
 
 		await createAdminSessionCookie(user, challenge.trustedDevice);
 		await recordAuditLog({
@@ -270,7 +347,7 @@ export const adminVerifyLoginOtpFn = createServerFn({ method: "POST" })
 		return { ok: true as const, usedBackupCode };
 	});
 
-/** Resend OTP for a pending login challenge. */
+/** Resend OTP for a pending login challenge (replaces the old challenge). */
 export const adminResendLoginOtpFn = createServerFn({ method: "POST" })
 	.validator(z.object({ challengeId: z.string().uuid() }))
 	.handler(async ({ data }) => {
@@ -286,10 +363,29 @@ export const adminResendLoginOtpFn = createServerFn({ method: "POST" })
 			)
 			.limit(1);
 
-		if (rows.length === 0) {
-			return { ok: false as const, error: "Challenge expired. Sign in again." };
-		}
 		const prev = rows[0];
+		const now = Date.now();
+		if (
+			!prev ||
+			prev.consumedAt ||
+			now - prev.createdAt.getTime() > LOGIN_CHALLENGE_MAX_AGE_MS
+		) {
+			return {
+				ok: false as const,
+				error: "This sign-in attempt has expired. Please sign in again.",
+			};
+		}
+		if (
+			(await recentChallengeCount(prev.userId, "login")) >=
+			MAX_LOGIN_CODES_PER_WINDOW
+		) {
+			return {
+				ok: false as const,
+				error:
+					"Too many sign-in codes requested. Wait 15 minutes and try again.",
+			};
+		}
+
 		const code = generateSecureOtp();
 		const sendRes = await sendAdminOtpEmail({
 			to: prev.email,
@@ -300,6 +396,9 @@ export const adminResendLoginOtpFn = createServerFn({ method: "POST" })
 			return { ok: false as const, error: sendRes.error };
 		}
 
+		// Retire the old challenge; the new one keeps the original start time so the
+		// overall sign-in window can't be extended by resending.
+		await consumeChallenge(prev.id, new Date(now));
 		const [next] = await db
 			.insert(adminOtpChallengesTable)
 			.values({
@@ -308,7 +407,8 @@ export const adminResendLoginOtpFn = createServerFn({ method: "POST" })
 				purpose: "login",
 				codeHash: sha256(code),
 				trustedDevice: prev.trustedDevice,
-				expiresAt: new Date(Date.now() + OTP_TTL_MS),
+				expiresAt: new Date(now + OTP_TTL_MS),
+				createdAt: prev.createdAt,
 			})
 			.returning({ id: adminOtpChallengesTable.id });
 
@@ -334,7 +434,12 @@ export const adminLogoutFn = createServerFn({ method: "POST" }).handler(
 	},
 );
 
-/** Request a step-up Email 2FA code for sensitive actions (or enabling 2FA). */
+/**
+ * Request a step-up Email 2FA code for sensitive actions.
+ * While 2FA is on, the code always goes to the saved 2FA email (targetEmail is ignored),
+ * so a hijacked session can't send codes to an address it controls.
+ * targetEmail is only used while 2FA is off, to verify a new address before turning 2FA on.
+ */
 export const adminRequestStepUpOtpFn = createServerFn({ method: "POST" })
 	.validator(
 		z.object({
@@ -346,10 +451,21 @@ export const adminRequestStepUpOtpFn = createServerFn({ method: "POST" })
 		const auth = await requireAdminSession();
 		const db = getDb();
 		const email = (
-			data.targetEmail ||
-			auth.user.twoFactorEmail ||
-			auth.user.email
+			auth.user.twoFactorEnabled
+				? auth.user.twoFactorEmail || auth.user.email
+				: data.targetEmail || auth.user.twoFactorEmail || auth.user.email
 		).toLowerCase();
+
+		if (
+			(await recentChallengeCount(auth.user.id, "step_up")) >=
+			MAX_STEP_UP_CODES_PER_WINDOW
+		) {
+			return {
+				ok: false as const,
+				error:
+					"Too many verification codes requested. Wait 15 minutes and try again.",
+			};
+		}
 
 		const code = generateSecureOtp();
 		const sendRes = await sendAdminOtpEmail({
@@ -428,53 +544,68 @@ export const adminVerifyStepUpOtpFn = createServerFn({ method: "POST" })
 		}
 
 		const cleanedHash = sha256(normaliseBackupCode(data.code));
-		const backupHashes = Array.isArray(user.backupCodeHashes)
-			? user.backupCodeHashes
-			: [];
-		const backupIdx = backupHashes.findIndex((h) =>
-			constantTimeHexEqual(h, cleanedHash),
-		);
+		const otpMatches =
+			challenge.expiresAt.getTime() >= now.getTime() &&
+			constantTimeHexEqual(challenge.codeHash, cleanedHash);
 
-		if (backupIdx >= 0) {
-			const remaining = backupHashes.filter((_, i) => i !== backupIdx);
-			await db
-				.update(adminUsersTable)
-				.set({ backupCodeHashes: remaining })
-				.where(eq(adminUsersTable.id, user.id));
-		} else {
-			if (challenge.expiresAt.getTime() < now.getTime()) {
-				return {
-					ok: false as const,
-					error: "Verification code expired. Request a new code.",
-				};
-			}
-			if (!constantTimeHexEqual(challenge.codeHash, cleanedHash)) {
+		if (!otpMatches) {
+			// Backup codes only stand in for the saved 2FA email, never for a new address.
+			const backupAllowed =
+				challenge.email.toLowerCase() ===
+				(user.twoFactorEmail || user.email).toLowerCase();
+			const backupHashes = Array.isArray(user.backupCodeHashes)
+				? user.backupCodeHashes
+				: [];
+			const usedBackup =
+				backupAllowed &&
+				(await spendBackupCode(user.id, backupHashes, cleanedHash));
+			if (!usedBackup) {
 				await db
 					.update(adminOtpChallengesTable)
 					.set({ attempts: challenge.attempts + 1 })
 					.where(eq(adminOtpChallengesTable.id, challenge.id));
-				return { ok: false as const, error: "Incorrect verification code." };
+				return {
+					ok: false as const,
+					error:
+						challenge.expiresAt.getTime() < now.getTime()
+							? "Verification code expired. Request a new code."
+							: "Incorrect verification code.",
+				};
 			}
 		}
 
 		const stepUpToken = generateOpaqueToken(24);
-		await db
+		const issued = await db
 			.update(adminOtpChallengesTable)
 			.set({
 				stepUpTokenHash: sha256(stepUpToken),
 				stepUpExpiresAt: new Date(now.getTime() + STEP_UP_TOKEN_TTL_MS),
 			})
-			.where(eq(adminOtpChallengesTable.id, challenge.id));
+			.where(
+				and(
+					eq(adminOtpChallengesTable.id, challenge.id),
+					isNull(adminOtpChallengesTable.stepUpTokenHash),
+				),
+			)
+			.returning({ id: adminOtpChallengesTable.id });
+		if (issued.length === 0) {
+			return { ok: false as const, error: "This code has already been used." };
+		}
 
 		return { ok: true as const, stepUpToken };
 	});
 
-/** Update Owner Profile (name, email, 2FA delivery email, session timeout). */
+/**
+ * Update Owner Profile (name, login email, 2FA delivery email, session timeout).
+ * Changing the login email needs the current password. While 2FA is on, the 2FA email
+ * can only be changed by turning 2FA off and on again (which verifies the new address).
+ */
 export const adminUpdateOwnerProfileFn = createServerFn({ method: "POST" })
 	.validator(
 		z.object({
 			name: z.string().trim().min(1).max(80).optional(),
 			email: z.string().trim().email().optional(),
+			currentPassword: z.string().optional(),
 			twoFactorEmail: z.string().trim().email().optional(),
 			sessionTimeoutMinutes: z.number().int().min(15).max(120).optional(),
 		}),
@@ -483,30 +614,85 @@ export const adminUpdateOwnerProfileFn = createServerFn({ method: "POST" })
 		const auth = await requireAdminSession();
 		const db = getDb();
 
-		const nextEmail = data.email?.toLowerCase() ?? auth.user.email;
-		const nextMfaEmail =
-			data.twoFactorEmail?.toLowerCase() ??
-			(auth.user.twoFactorEmail === auth.user.email
-				? nextEmail
-				: auth.user.twoFactorEmail);
+		const [current] = await db
+			.select()
+			.from(adminUsersTable)
+			.where(eq(adminUsersTable.id, auth.user.id))
+			.limit(1);
+		if (!current) throw new Error("Account not found.");
+
+		const nextEmail = data.email?.toLowerCase() ?? current.email;
+		const emailChanged = nextEmail !== current.email;
+		if (emailChanged) {
+			if (
+				!data.currentPassword ||
+				!verifyPassword(data.currentPassword, current.passwordHash)
+			) {
+				return {
+					ok: false as const,
+					error: "Enter your current password to change the sign-in email.",
+				};
+			}
+			const [taken] = await db
+				.select({ id: adminUsersTable.id })
+				.from(adminUsersTable)
+				.where(
+					and(
+						eq(adminUsersTable.email, nextEmail),
+						ne(adminUsersTable.id, current.id),
+					),
+				)
+				.limit(1);
+			if (taken) {
+				return {
+					ok: false as const,
+					error: "That email is already used by another admin account.",
+				};
+			}
+		}
+
+		const requestedMfaEmail = data.twoFactorEmail?.toLowerCase();
+		if (
+			current.twoFactorEnabled &&
+			requestedMfaEmail &&
+			requestedMfaEmail !== current.twoFactorEmail
+		) {
+			return {
+				ok: false as const,
+				error:
+					"To change the 2FA email, turn Email 2FA off, then turn it on again with the new address.",
+			};
+		}
+		const nextMfaEmail = current.twoFactorEnabled
+			? current.twoFactorEmail
+			: (requestedMfaEmail ??
+				(current.twoFactorEmail === current.email
+					? nextEmail
+					: current.twoFactorEmail));
 
 		const [updated] = await db
 			.update(adminUsersTable)
 			.set({
-				name: data.name ?? auth.user.name,
+				name: data.name ?? current.name,
 				email: nextEmail,
 				twoFactorEmail: nextMfaEmail,
 				sessionTimeoutMinutes:
-					data.sessionTimeoutMinutes ?? auth.user.sessionTimeoutMinutes,
+					data.sessionTimeoutMinutes ?? current.sessionTimeoutMinutes,
 				updatedAt: new Date(),
 			})
-			.where(eq(adminUsersTable.id, auth.user.id))
+			.where(eq(adminUsersTable.id, current.id))
 			.returning();
+
+		if (emailChanged) {
+			await revokeOtherAdminSessions(current.id, auth.sessionId);
+		}
 
 		await recordAuditLog({
 			actorEmail: updated.email,
 			action: "profile_updated",
-			summary: `Updated owner profile (${updated.name}, ${updated.email})`,
+			summary: emailChanged
+				? `Changed sign-in email from ${current.email} to ${updated.email}`
+				: `Updated owner profile (${updated.name})`,
 		});
 
 		return {
@@ -527,7 +713,7 @@ export const adminUpdateOwnerProfileFn = createServerFn({ method: "POST" })
 		};
 	});
 
-/** Change Owner Password (scrypt verified). */
+/** Change Owner Password (scrypt verified). Signs out every other session. */
 export const adminChangePasswordFn = createServerFn({ method: "POST" })
 	.validator(
 		z.object({
@@ -568,44 +754,57 @@ export const adminChangePasswordFn = createServerFn({ method: "POST" })
 				updatedAt: new Date(),
 			})
 			.where(eq(adminUsersTable.id, user.id));
+		await revokeOtherAdminSessions(user.id, auth.sessionId);
 
 		await recordAuditLog({
 			actorEmail: user.email,
 			action: "password_changed",
-			summary: "Updated admin account password",
+			summary: "Updated admin account password (other sessions signed out)",
 		});
 
 		return { ok: true as const };
 	});
 
-/** Enable or Disable Email 2FA (requires server-verified stepUpToken). */
+/**
+ * Enable or Disable Email 2FA.
+ * Enabling: the 2FA email becomes the address the step-up code was verified at.
+ * Disabling: needs a code verified at the current 2FA email.
+ */
 export const adminSetTwoFactorFn = createServerFn({ method: "POST" })
 	.validator(
 		z.object({
 			enabled: z.boolean(),
-			twoFactorEmail: z.string().trim().email().optional(),
 			stepUpToken: z.string().min(1),
 		}),
 	)
 	.handler(async ({ data }) => {
 		const auth = await requireAdminSession();
-		const valid = await consumeStepUpToken(auth.user.id, data.stepUpToken);
-		if (!valid) {
-			return {
-				ok: false as const,
-				error: "Email 2FA verification expired. Please verify again.",
-			};
+		let nextMfaEmail = auth.user.twoFactorEmail;
+
+		if (auth.user.twoFactorEnabled) {
+			if (!(await verifySensitiveActionStepUp(auth, data.stepUpToken))) {
+				return {
+					ok: false as const,
+					error: "Email 2FA verification expired. Please verify again.",
+				};
+			}
+		} else {
+			const verified = await consumeStepUpToken(auth.user.id, data.stepUpToken);
+			if (!verified) {
+				return {
+					ok: false as const,
+					error: "Email 2FA verification expired. Please verify again.",
+				};
+			}
+			nextMfaEmail = verified.email;
 		}
 
 		const db = getDb();
-		const nextEmail =
-			data.twoFactorEmail?.toLowerCase() ?? auth.user.twoFactorEmail;
-
 		const [updated] = await db
 			.update(adminUsersTable)
 			.set({
 				twoFactorEnabled: data.enabled,
-				twoFactorEmail: nextEmail,
+				twoFactorEmail: nextMfaEmail,
 				updatedAt: new Date(),
 			})
 			.where(eq(adminUsersTable.id, auth.user.id))
@@ -631,14 +830,11 @@ export const adminRegenerateBackupCodesFn = createServerFn({ method: "POST" })
 	.validator(z.object({ stepUpToken: z.string().optional() }))
 	.handler(async ({ data }) => {
 		const auth = await requireAdminSession();
-		if (auth.user.twoFactorEnabled) {
-			const valid = await consumeStepUpToken(auth.user.id, data.stepUpToken);
-			if (!valid) {
-				return {
-					ok: false as const,
-					error: "Email 2FA confirmation required to regenerate backup codes.",
-				};
-			}
+		if (!(await verifySensitiveActionStepUp(auth, data.stepUpToken))) {
+			return {
+				ok: false as const,
+				error: "Email 2FA confirmation required to regenerate backup codes.",
+			};
 		}
 
 		const db = getDb();
