@@ -270,12 +270,27 @@ export const leadsTable = pgTable("leads", {
 	userAgent: text("user_agent").notNull().default(""),
 	ipHash: text("ip_hash").notNull().default(""),
 	internalNotes: text("internal_notes").notNull().default(""),
+	/** Private storage paths of customer photos (sell / trade-in). */
+	photos: jsonb("photos").$type<string[]>().notNull().default([]),
 	notifiedAt: timestamp("notified_at", { withTimezone: true }),
 	notifyError: text("notify_error"),
 	createdAt: timestamp("created_at", { withTimezone: true })
 		.notNull()
 		.defaultNow(),
 	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+/** Every customer photo upload we issued: rate limits, and proof a submitted path is ours. */
+export const leadPhotoUploadsTable = pgTable("lead_photo_uploads", {
+	path: text("path").primaryKey(),
+	draftId: uuid("draft_id").notNull(),
+	ipHash: text("ip_hash").notNull().default(""),
+	leadId: uuid("lead_id").references(() => leadsTable.id, {
+		onDelete: "set null",
+	}),
+	createdAt: timestamp("created_at", { withTimezone: true })
 		.notNull()
 		.defaultNow(),
 });

@@ -72,6 +72,9 @@ const NAV_ITEMS = [
 	},
 ];
 
+/** Phone bottom bar: five thumb-reachable tabs. Settings lives in the top bar instead. */
+const BOTTOM_NAV_ITEMS = NAV_ITEMS.filter((i) => i.to !== "/admin/settings");
+
 function pageTitleFor(pathname: string): string {
 	if (pathname.startsWith("/admin/inventory/new")) return "Add Vehicle";
 	if (pathname.startsWith("/admin/inventory/")) return "Edit Vehicle";
@@ -314,7 +317,32 @@ export function AdminShell({
 						</h1>
 					</div>
 
-					<div className="flex items-center gap-2">
+					<div className="flex items-center gap-1.5">
+						<Button
+							asChild
+							variant="ghost"
+							size="admin-icon"
+							className={cn(
+								"relative lg:hidden",
+								isActive("/admin/settings") && "bg-muted text-brand",
+							)}
+						>
+							<Link
+								to="/admin/settings"
+								aria-label={
+									twoFactorEnabled ? "Settings" : "Settings (2FA is off)"
+								}
+								aria-current={isActive("/admin/settings") ? "page" : undefined}
+							>
+								<Settings className="size-[18px]" />
+								{!twoFactorEnabled && (
+									<span
+										aria-hidden
+										className="absolute top-1.5 right-1.5 size-2 rounded-full bg-warning ring-2 ring-background"
+									/>
+								)}
+							</Link>
+						</Button>
 						<Button
 							type="button"
 							variant="ghost"
@@ -364,7 +392,7 @@ export function AdminShell({
 				style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
 			>
 				<div className="grid grid-cols-5">
-					{NAV_ITEMS.map((item) => {
+					{BOTTOM_NAV_ITEMS.map((item) => {
 						const Icon = item.icon;
 						const active = isActive(item.to);
 						return (

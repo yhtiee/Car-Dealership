@@ -14,7 +14,7 @@ const WE_BUY: { label: string; photo: PhotoKey }[] = [
 	{ label: "Sedans", photo: "camry" },
 ];
 
-/** Sell / Trade-in page (approved idea: "guided, not a form"). */
+/** Sell / Trade-in page: a short guided form plus what happens next. */
 export function SellTradePage({
 	mode,
 	vehicles,
@@ -27,13 +27,13 @@ export function SellTradePage({
 	const sell = mode === "sell";
 	const timeline = sell
 		? [
-				["Today", "Send your details. About two minutes."],
+				["Today", "Three short steps: your car, photos, your details."],
 				["Within 1 business day", "We send a real, no-obligation offer."],
 				["When it suits you", "A quick look at the car in Everett."],
 				["Same day", "Get paid. We handle any loan payoff."],
 			]
 		: [
-				["Today", "Pick your next car and tell us about yours."],
+				["Today", "Pick your next car (optional) and tell us about yours."],
 				["Within 1 business day", "We send your trade-in value."],
 				["When it suits you", "Test drive, quick look at your trade."],
 				["Same day", "Drive home in your next car."],

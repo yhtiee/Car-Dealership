@@ -60,7 +60,6 @@ function detailRows(lead: Lead): [string, string][] {
 		if (c.vin) rows.push(["Their VIN", c.vin]);
 		if (c.askingPrice) rows.push(["Asking", money(c.askingPrice)]);
 		if (c.flags.length) rows.push(["Notes", c.flags.join(", ")]);
-		if (c.photoCount) rows.push(["Photos", `${c.photoCount} (in the form)`]);
 	}
 	const w = lead.wantedVehicle;
 	if (w) {
@@ -91,8 +90,26 @@ export async function sendDealerLeadNotification(args: {
 	reference: string;
 	vehicle: LeadVehicleSnapshot | null;
 	sourceUrl: string;
+	/** Signed links to the customer's photos (expire after a week). */
+	photoLinks?: string[];
+	photoCount?: number;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
 	const { lead, reference, vehicle } = args;
+	const photoLinks = args.photoLinks ?? [];
+	const photoCount = args.photoCount ?? 0;
+	const photoLinksHtml = photoLinks
+		.map(
+			(u, i) =>
+				`<a href="${esc(u)}" style="display:inline-block;margin:0 10px 6px 0;">Photo ${i + 1}</a>`,
+		)
+		.join("");
+	const photosHtml =
+		photoCount === 0
+			? ""
+			: `<h2 style="margin:20px 0 8px;font-size:15px;color:#111;">Photos (${photoCount})</h2>` +
+				(photoLinks.length > 0
+					? `<p style="margin:0 0 6px;">${photoLinksHtml}</p><p style="margin:0;font-size:12px;color:#737373;">These links expire in 7 days. The photos are always in Admin → Leads.</p>`
+					: `<p style="margin:0;">View them in Admin → Leads.</p>`);
 	const { RESEND_FROM } = getServerEnv();
 	const label = LEAD_LABELS[lead.type];
 	const subject = headerSafe(
@@ -128,6 +145,7 @@ export async function sendDealerLeadNotification(args: {
 <table style="border-collapse:collapse;">${table(contactRows)}</table>
 ${vehicle ? `<h2 style="margin:20px 0 8px;font-size:15px;color:#111;">Vehicle</h2><table style="border-collapse:collapse;">${table(vehicleRows)}</table><p style="margin:8px 0 0;"><a href="${esc(vehicle.url)}">Open the listing</a></p>` : ""}
 ${detailRows(lead).length ? `<h2 style="margin:20px 0 8px;font-size:15px;color:#111;">Details</h2><table style="border-collapse:collapse;">${table(detailRows(lead))}</table>` : ""}
+${photosHtml}
 ${lead.message ? `<h2 style="margin:20px 0 8px;font-size:15px;color:#111;">Message</h2><p style="margin:0;white-space:pre-wrap;color:#111;">${esc(lead.message)}</p>` : ""}
 <p style="margin:20px 0 0;font-size:12px;color:#737373;">Sent from ${esc(args.sourceUrl || site.url)}. Reply to this email to answer the customer directly. All leads are in Admin → Leads.</p>
 </div></body></html>`;
@@ -141,6 +159,14 @@ ${lead.message ? `<h2 style="margin:20px 0 8px;font-size:15px;color:#111;">Messa
 			: []),
 		...(detailRows(lead).length
 			? ["", ...detailRows(lead).map(([k, v]) => `${k}: ${v}`)]
+			: []),
+		...(photoCount > 0
+			? [
+					"",
+					`Photos (${photoCount}):`,
+					...photoLinks,
+					"Links expire in 7 days. Photos are also in Admin → Leads.",
+				]
 			: []),
 		...(lead.message ? ["", "Message:", lead.message] : []),
 	].join("\n");
