@@ -28,6 +28,11 @@ export const LEAD_LABELS: Record<LeadType, string> = {
 	quote: "Free car quote",
 };
 
+/** Customer photo storage paths: leads/<draft uuid>/<random>.jpg|png|webp. */
+export const LEAD_PHOTO_PATH =
+	/^leads\/[0-9a-f-]{36}\/[0-9a-z-]{8,40}\.(jpg|png|webp)$/;
+export const MAX_LEAD_PHOTOS = 15;
+
 const SSN = /\b\d{3}[- ]?\d{2}[- ]?\d{4}\b/;
 const noSensitive = (v: string) => !SSN.test(v);
 const SENSITIVE_MSG =
@@ -79,7 +84,12 @@ export const leadSchema = z.object({
 			condition: z.enum(["excellent", "good", "fair", "rough"]),
 			flags: z.array(z.string().max(40)).max(10).default([]),
 			askingPrice: z.coerce.number().int().positive().max(5_000_000).optional(),
-			photoCount: z.number().int().min(0).max(15).default(0),
+			photoCount: z.number().int().min(0).max(MAX_LEAD_PHOTOS).default(0),
+			/** Uploaded photos (private storage paths from createLeadPhotoUploadFn). */
+			photos: z
+				.array(z.string().regex(LEAD_PHOTO_PATH))
+				.max(MAX_LEAD_PHOTOS)
+				.default([]),
 		})
 		.optional(),
 	/** "Get a free car quote": the car the customer is looking for. */

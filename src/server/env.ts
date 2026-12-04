@@ -16,6 +16,8 @@ const serverEnvSchema = z.object({
 		.default("Auto Royal <support@autoroyal.com>"),
 	/** Comma-separated addresses for new-lead alerts. Defaults to the admin owner's email. */
 	LEAD_NOTIFY_EMAILS: z.string().optional().default(""),
+	/** Private bucket for customer photos from sell / trade-in forms. */
+	LEAD_PHOTOS_BUCKET: z.string().optional().default("lead-photos"),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
@@ -44,6 +46,7 @@ export function getServerEnv(): ServerEnv {
 		RESEND_API_KEY: process.env.RESEND_API_KEY,
 		RESEND_FROM: process.env.RESEND_FROM || undefined,
 		LEAD_NOTIFY_EMAILS: process.env.LEAD_NOTIFY_EMAILS || undefined,
+		LEAD_PHOTOS_BUCKET: process.env.LEAD_PHOTOS_BUCKET || undefined,
 	});
 	if (!parsed.success) {
 		const issues = parsed.error.issues

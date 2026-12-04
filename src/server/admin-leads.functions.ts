@@ -4,35 +4,9 @@ import { z } from "zod";
 import { recordAuditLog, requireAdminSession } from "#/server/auth/session";
 import { getDb, withDbRetry } from "#/server/db";
 import { leadsTable } from "#/server/db/schema";
+import { signLeadPhotoUrls } from "#/server/storage";
 import { type AdminLead, LEAD_STATUSES } from "#/types/lead";
-
-function detailText(value: unknown): string {
-	if (value === null || value === undefined || value === "") return "";
-	if (typeof value === "boolean") return value ? "Yes" : "No";
-	if (Array.isArray(value))
-		return value.map(detailText).filter(Boolean).join(", ");
-	if (typeof value === "object") {
-		return Object.entries(value as Record<string, unknown>)
-			.map(([k, v]) => {
-				const t = detailText(v);
-				return t ? `${k}: ${t}` : "";
-			})
-			.filter(Boolean)
-			.join(", ");
-	}
-	return String(value);
-}
-
-function formatDetails(
-	details: Record<string, unknown>,
-): Record<string, string> {
-	const out: Record<string, string> = {};
-	for (const [k, v] of Object.entries(details)) {
-		const t = detailText(v);
-		if (t) out[k] = t;
-	}
-	return out;
-}
+import { detailSections } from "./leads/detail-sections";
 
 /** All leads, newest first (filtering happens in the browser; volumes are small). */
 export const listAdminLeadsFn = createServerFn({ method: "GET" }).handler(
@@ -61,13 +35,14 @@ export const listAdminLeadsFn = createServerFn({ method: "GET" }).handler(
 			smsConsent: r.smsConsent,
 			vehicleId: r.vehicleId,
 			vehicle: (r.vehicleSnapshot as AdminLead["vehicle"]) ?? null,
-			details: formatDetails(r.details ?? {}),
+			details: detailSections(r.details ?? {}),
 			sourceUrl: r.sourceUrl,
 			landingUrl: r.landingUrl,
 			referrer: r.referrer,
 			utm: r.utm ?? {},
 			deviceType: r.deviceType,
 			internalNotes: r.internalNotes,
+			photos: Array.isArray(r.photos) ? r.photos : [],
 			notified: Boolean(r.notifiedAt),
 			notifyError: r.notifyError,
 			createdAt: r.createdAt.toISOString(),
@@ -75,6 +50,23 @@ export const listAdminLeadsFn = createServerFn({ method: "GET" }).handler(
 		}));
 	},
 );
+
+/** Short-lived links to a lead's private customer photos. */
+export const getLeadPhotoUrlsFn = createServerFn({ method: "POST" })
+	.validator(z.object({ id: z.string().uuid() }))
+	.handler(async ({ data }) => {
+		await requireAdminSession();
+		const db = getDb();
+		const [row] = await db
+			.select({ photos: leadsTable.photos })
+			.from(leadsTable)
+			.where(eq(leadsTable.id, data.id))
+			.limit(1);
+		if (!row) throw new Error("Lead not found.");
+		const paths = Array.isArray(row.photos) ? row.photos : [];
+		const signed = await signLeadPhotoUrls(paths, 60 * 60);
+		return signed.map((p) => p.url);
+	});
 
 /** Move a lead through New → Contacted → Appointment → Sold / Lost, and keep notes. */
 export const updateAdminLeadFn = createServerFn({ method: "POST" })

@@ -71,6 +71,7 @@ export const fullAddress = `${site.address.street}, ${site.address.city}, ${site
 /**
  * Determines which routes are active when `site.features.homeDemoOnly` is enabled.
  * Always permits Home (/), User Inventory (/inventory), Individual Vehicle Listings (/vehicle/*),
+ * Sell your car, Trade-in,
  * and Admin (/admin/*), while keeping secondary informational pages gated until ready.
  */
 export function isPublicRouteEnabled(pathname: string): boolean {
@@ -80,6 +81,8 @@ export function isPublicRouteEnabled(pathname: string): boolean {
 		pathname === "/inventory" ||
 		pathname.startsWith("/inventory/") ||
 		pathname.startsWith("/vehicle/") ||
+		pathname === "/sell-your-car" ||
+		pathname === "/trade-in" ||
 		pathname === "/admin" ||
 		pathname.startsWith("/admin/")
 	);

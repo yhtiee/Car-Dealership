@@ -26,41 +26,12 @@ import { Input } from "#/components/ui/input";
 import { Progress } from "#/components/ui/progress";
 import { readImageDimensions } from "#/lib/admin/media-db";
 import { type PhotoKey, photoUrl } from "#/lib/images";
+import { uploadFileWithProgress } from "#/lib/upload";
 import {
 	createMediaUploadUrlFn,
 	deleteMediaObjectFn,
 } from "#/server/admin-media.functions";
 import type { AdminMediaItem, VehicleDraftInput } from "#/types/admin";
-
-function uploadFileWithProgress(
-	signedUrl: string,
-	file: File,
-	onProgress: (percent: number) => void,
-): Promise<void> {
-	return new Promise((resolve, reject) => {
-		const xhr = new XMLHttpRequest();
-		xhr.open("PUT", signedUrl, true);
-		xhr.setRequestHeader(
-			"Content-Type",
-			file.type || "application/octet-stream",
-		);
-		xhr.upload.onprogress = (evt) => {
-			if (evt.lengthComputable && evt.total > 0) {
-				onProgress(Math.min(99, Math.round((evt.loaded / evt.total) * 100)));
-			}
-		};
-		xhr.onload = () => {
-			if (xhr.status >= 200 && xhr.status < 300) {
-				onProgress(100);
-				resolve();
-			} else {
-				reject(new Error(`Upload failed (${xhr.status})`));
-			}
-		};
-		xhr.onerror = () => reject(new Error("Network error during upload"));
-		xhr.send(file);
-	});
-}
 
 interface UploadingFile {
 	id: string;

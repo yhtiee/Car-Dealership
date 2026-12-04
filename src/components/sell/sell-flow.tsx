@@ -5,8 +5,10 @@ import {
 	ArrowRight,
 	Camera,
 	Check,
+	ImagePlus,
 	Loader2,
-	Plus,
+	Phone,
+	RotateCw,
 	Search,
 	X,
 } from "lucide-react";
@@ -14,78 +16,85 @@ import { AnimatePresence, motion } from "motion/react";
 import type * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { inputCls, selectTriggerCls } from "#/components/leads/lead-form";
+import { inputCls } from "#/components/leads/lead-form";
 import { Button } from "#/components/ui/button";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "#/components/ui/select";
 import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
-import { money } from "#/lib/format";
+import { digitsOnly, groupThousands, money } from "#/lib/format";
 import { getLeadAttribution } from "#/lib/lead-attribution";
-import { leadSchema } from "#/lib/leads";
+import { leadSchema, MAX_LEAD_PHOTOS } from "#/lib/leads";
+import { shrinkPhoto, UnreadablePhotoError } from "#/lib/photo-resize";
 import { site } from "#/lib/site";
+import { uploadFileWithProgress } from "#/lib/upload";
 import {
 	decodeVinNhtsa,
 	isVinFormat,
 	normaliseVin,
 	vinCheckDigitValid,
 } from "#/lib/vin";
-import { submitLead } from "#/server/leads.functions";
+import { createLeadPhotoUploadFn, submitLead } from "#/server/leads.functions";
 import type { Vehicle } from "#/types/vehicle";
 
 type Mode = "sell" | "trade";
-type StepId = "want" | "car" | "condition" | "photos" | "you";
+type StepId = "want" | "car" | "photos" | "you";
 type Condition = "excellent" | "good" | "fair" | "rough";
+type ContactPref = "call" | "text" | "email";
 
-const STEP_LABEL: Record<StepId, string> = {
-	want: "Next car",
+const STEP_TITLE: Record<StepId, string> = {
+	want: "Your next car",
 	car: "Your car",
-	condition: "Condition",
 	photos: "Photos",
-	you: "You",
+	you: "Your details",
 };
 const CONDITIONS: { id: Condition; label: string; hint: string }[] = [
 	{ id: "excellent", label: "Excellent", hint: "Looks and drives like new" },
-	{ id: "good", label: "Good", hint: "Minor wear, no issues" },
-	{ id: "fair", label: "Fair", hint: "Some cosmetic or mechanical needs" },
-	{ id: "rough", label: "Rough", hint: "Needs work or doesn't run" },
+	{ id: "good", label: "Good", hint: "Normal wear, no problems" },
+	{ id: "fair", label: "Fair", hint: "Needs some work" },
+	{ id: "rough", label: "Rough", hint: "Needs a lot of work or doesn't run" },
 ];
 const FLAGS = [
-	"Accident history",
+	"Been in an accident",
 	"Warning lights on",
-	"Mechanical issues",
-	"Still owe money on it",
-	"One key only",
+	"Mechanical problems",
+	"Still paying it off",
+	"Only one key",
 	"Modified",
 ];
-const PHOTO_SLOTS = [
-	{ id: "front", label: "Front ¾" },
-	{ id: "rear", label: "Rear ¾" },
-	{ id: "side", label: "Driver side" },
-	{ id: "interior", label: "Interior" },
-	{ id: "odometer", label: "Odometer" },
-	{ id: "damage", label: "Any damage" },
-] as const;
+const CONTACT_PREFS: { id: ContactPref; label: string }[] = [
+	{ id: "call", label: "Call" },
+	{ id: "text", label: "Text" },
+	{ id: "email", label: "Email" },
+];
+const SUGGESTED_SHOTS = [
+	"Front",
+	"Back",
+	"Both sides",
+	"Inside (front seats)",
+	"Dashboard showing the mileage",
+	"Any damage",
+];
 const MAKES = [
 	"Acura",
 	"Audi",
 	"BMW",
+	"Buick",
+	"Cadillac",
 	"Chevrolet",
+	"Chrysler",
 	"Dodge",
 	"Ford",
 	"GMC",
 	"Honda",
 	"Hyundai",
+	"Infiniti",
 	"Jeep",
 	"Kia",
 	"Land Rover",
 	"Lexus",
+	"Lincoln",
 	"Mazda",
 	"Mercedes-Benz",
+	"Mini",
+	"Mitsubishi",
 	"Nissan",
 	"Porsche",
 	"Ram",
@@ -95,20 +104,61 @@ const MAKES = [
 	"Volkswagen",
 	"Volvo",
 ];
+const THIS_YEAR = new Date().getFullYear();
 const YEARS = Array.from(
-	{ length: new Date().getFullYear() + 2 - 1950 },
-	(_, i) => new Date().getFullYear() + 1 - i,
+	{ length: THIS_YEAR + 2 - 1950 },
+	(_, i) => THIS_YEAR + 1 - i,
 );
 
-interface Photo {
-	url: string;
-	name: string;
+/** "MERCEDES-BENZ" → "Mercedes-Benz", "BMW" stays "BMW" (known makes win). */
+function niceMake(raw: string): string {
+	const known = MAKES.find((m) => m.toLowerCase() === raw.toLowerCase());
+	if (known) return known;
+	return raw.toLowerCase().replace(/(^|[\s-])\w/g, (c) => c.toUpperCase());
 }
 
+type PhotoStatus = "queued" | "working" | "done" | "error";
+interface UploadPhoto {
+	id: string;
+	file: File;
+	preview: string;
+	status: PhotoStatus;
+	progress: number;
+	path?: string;
+	error?: string;
+}
+
+/** Text answers kept for the browser tab, so a reload doesn't lose them. */
+interface Draft {
+	draftId: string;
+	targetStock?: string;
+	vin: string;
+	year: string;
+	make: string;
+	model: string;
+	mileage: string;
+	condition: Condition | null;
+	flags: string[];
+	name: string;
+	phone: string;
+	email: string;
+	pref: ContactPref;
+	asking: string;
+	comments: string;
+	sms: boolean;
+}
+
+const newId = () =>
+	typeof crypto !== "undefined" && "randomUUID" in crypto
+		? crypto.randomUUID()
+		: "00000000-0000-4000-8000-000000000000".replace(/0/g, () =>
+				Math.floor(Math.random() * 16).toString(16),
+			);
+
 /**
- * Guided sell / trade-in flow (PRD §7.6). One focused card, one question group per step,
- * VIN-first, photo slots that tell people what to shoot. Trade-in adds "pick your next car" first
- * and ends on a "Your car → Their car" summary.
+ * Sell / trade-in form (PRD §7.6), built for phones first:
+ * one short step at a time, big targets, plain words, and photos that really upload
+ * (shrunk on the device, stored privately for the dealership).
  */
 export function SellFlow({
 	mode,
@@ -121,15 +171,17 @@ export function SellFlow({
 }) {
 	const steps: StepId[] =
 		mode === "trade"
-			? ["want", "car", "condition", "photos", "you"]
-			: ["car", "condition", "photos", "you"];
+			? ["want", "car", "photos", "you"]
+			: ["car", "photos", "you"];
+	const storageKey = `ar_${mode}_draft_v1`;
+
 	const [step, setStep] = useState(0);
 	const [dir, setDir] = useState(1);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 	const [submitting, setSubmitting] = useState(false);
 	const [done, setDone] = useState<string | null>(null);
 
-	// Data
+	const [draftId, setDraftId] = useState("");
 	const [target, setTarget] = useState<Vehicle | null>(
 		() => vehicles.find((v) => v.stock === initialStock?.toUpperCase()) ?? null,
 	);
@@ -142,114 +194,312 @@ export function SellFlow({
 	const [mileage, setMileage] = useState("");
 	const [condition, setCondition] = useState<Condition | null>(null);
 	const [flags, setFlags] = useState<string[]>([]);
-	const [photos, setPhotos] = useState<Record<string, Photo>>({});
-	const [extras, setExtras] = useState<Photo[]>([]);
+	const [photos, setPhotos] = useState<UploadPhoto[]>([]);
 	const [name, setName] = useState("");
 	const [phone, setPhone] = useState("");
 	const [email, setEmail] = useState("");
+	const [pref, setPref] = useState<ContactPref>("call");
 	const [asking, setAsking] = useState("");
 	const [comments, setComments] = useState("");
-	const [consent, setConsent] = useState(false);
 	const [sms, setSms] = useState(false);
 
-	const topRef = useRef<HTMLFormElement>(null);
-	const photoCount = Object.keys(photos).length + extras.length;
+	const formRef = useRef<HTMLFormElement>(null);
+	const restored = useRef(false);
+	const lastDecodedVin = useRef("");
 	const current = steps[step];
 
-	// Free object URLs when leaving the page.
-	const urls = useRef<string[]>([]);
+	// Restore a saved draft once, after hydration.
+	useEffect(() => {
+		let saved: Partial<Draft> | null = null;
+		try {
+			const raw = window.sessionStorage.getItem(storageKey);
+			saved = raw ? (JSON.parse(raw) as Partial<Draft>) : null;
+		} catch {
+			saved = null;
+		}
+		setDraftId(saved?.draftId || newId());
+		if (saved) {
+			if (!initialStock && saved.targetStock) {
+				setTarget(vehicles.find((v) => v.stock === saved.targetStock) ?? null);
+			}
+			setVin(saved.vin ?? "");
+			lastDecodedVin.current = saved.vin ?? "";
+			setYear(saved.year ?? "");
+			setMake(saved.make ?? "");
+			setModel(saved.model ?? "");
+			setMileage(saved.mileage ?? "");
+			setCondition(saved.condition ?? null);
+			setFlags(saved.flags ?? []);
+			setName(saved.name ?? "");
+			setPhone(saved.phone ?? "");
+			setEmail(saved.email ?? "");
+			setPref(saved.pref ?? "call");
+			setAsking(saved.asking ?? "");
+			setComments(saved.comments ?? "");
+			setSms(saved.sms ?? false);
+		}
+		restored.current = true;
+	}, [storageKey, initialStock, vehicles]);
+
+	// Save the draft as they type.
+	useEffect(() => {
+		if (!restored.current || done) return;
+		const draft: Draft = {
+			draftId,
+			targetStock: target?.stock,
+			vin,
+			year,
+			make,
+			model,
+			mileage,
+			condition,
+			flags,
+			name,
+			phone,
+			email,
+			pref,
+			asking,
+			comments,
+			sms,
+		};
+		try {
+			window.sessionStorage.setItem(storageKey, JSON.stringify(draft));
+		} catch {
+			// Storage can be unavailable (private mode); the form still works.
+		}
+	}, [
+		storageKey,
+		done,
+		draftId,
+		target,
+		vin,
+		year,
+		make,
+		model,
+		mileage,
+		condition,
+		flags,
+		name,
+		phone,
+		email,
+		pref,
+		asking,
+		comments,
+		sms,
+	]);
+
+	// Free photo previews when leaving the page.
+	const photosRef = useRef(photos);
+	photosRef.current = photos;
 	useEffect(
 		() => () => {
-			for (const u of urls.current) URL.revokeObjectURL(u);
+			for (const p of photosRef.current) URL.revokeObjectURL(p.preview);
 		},
 		[],
 	);
-	const toPhoto = (f: File): Photo => {
-		const url = URL.createObjectURL(f);
-		urls.current.push(url);
-		return { url, name: f.name };
-	};
 
-	const decode = async () => {
-		const v = normaliseVin(vin);
-		setVin(v);
-		if (!isVinFormat(v))
-			return setErrors({
-				vin: "A VIN is 17 letters and numbers (no I, O or Q).",
-			});
-		setErrors({});
-		if (!vinCheckDigitValid(v))
-			toast.message(
-				"That VIN's check digit doesn't match. Decoding anyway; please double-check it.",
-			);
+	// Decode the VIN as soon as 17 valid characters are in.
+	useEffect(() => {
+		if (!isVinFormat(vin) || vin === lastDecodedVin.current) return;
+		lastDecodedVin.current = vin;
+		let cancelled = false;
 		setDecoding(true);
+		setDecoded(null);
+		decodeVinNhtsa(vin)
+			.then((d) => {
+				if (cancelled) return;
+				if (!d || (!d.make && !d.model)) {
+					setErrors((e) => ({
+						...e,
+						vin: "We couldn't look up that VIN. Check it, or just fill in the details below.",
+					}));
+					return;
+				}
+				if (d.year) setYear(String(d.year));
+				if (d.make) setMake(niceMake(d.make));
+				if (d.model) setModel([d.model, d.trim].filter(Boolean).join(" "));
+				setDecoded(
+					[d.year, d.make && niceMake(d.make), d.model, d.trim]
+						.filter(Boolean)
+						.join(" "),
+				);
+				setErrors(
+					({ vin: _v, year: _y, make: _m, model: _mo, ...rest }) => rest,
+				);
+			})
+			.catch(() => {
+				if (!cancelled)
+					setErrors((e) => ({
+						...e,
+						vin: "We couldn't look up that VIN right now. Please fill in the details below.",
+					}));
+			})
+			.finally(() => {
+				if (!cancelled) setDecoding(false);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [vin]);
+
+	/* ---------- Photos: shrink, then upload, two at a time ---------- */
+
+	const patchPhoto = (id: string, patch: Partial<UploadPhoto>) =>
+		setPhotos((list) =>
+			list.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+		);
+
+	const uploadOne = async (photo: UploadPhoto) => {
 		try {
-			const d = await decodeVinNhtsa(v);
-			if (!d) throw new Error("none");
-			if (d.year) setYear(d.year);
-			if (d.make) setMake(d.make.charAt(0) + d.make.slice(1).toLowerCase());
-			setModel([d.model, d.trim].filter(Boolean).join(" "));
-			setDecoded([d.year, d.make, d.model, d.trim].filter(Boolean).join(" "));
-		} catch {
-			toast.error(
-				"Couldn't decode that VIN right now. Please enter the details below.",
+			const blob = await shrinkPhoto(photo.file);
+			const mimeType = (
+				["image/jpeg", "image/png", "image/webp"].includes(blob.type)
+					? blob.type
+					: "image/jpeg"
+			) as "image/jpeg" | "image/png" | "image/webp";
+			const { signedUrl, path } = await createLeadPhotoUploadFn({
+				data: { draftId, mimeType, sizeBytes: blob.size },
+			});
+			await uploadFileWithProgress(signedUrl, blob, (progress) =>
+				patchPhoto(photo.id, { progress }),
 			);
-		} finally {
-			setDecoding(false);
+			patchPhoto(photo.id, { status: "done", progress: 100, path });
+		} catch (err) {
+			patchPhoto(photo.id, {
+				status: "error",
+				error:
+					err instanceof UnreadablePhotoError
+						? err.message
+						: err instanceof Error && /up to|Too many/.test(err.message)
+							? err.message
+							: "Didn't upload. Tap to try again.",
+			});
 		}
 	};
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: uploadOne only uses stable setters and draftId.
+	useEffect(() => {
+		if (!draftId) return;
+		const active = photos.filter((p) => p.status === "working").length;
+		const next = photos
+			.filter((p) => p.status === "queued")
+			.slice(0, Math.max(0, 2 - active));
+		if (next.length === 0) return;
+		setPhotos((list) =>
+			list.map((p) =>
+				next.some((n) => n.id === p.id)
+					? { ...p, status: "working", progress: 0, error: undefined }
+					: p,
+			),
+		);
+		for (const p of next) void uploadOne(p);
+	}, [photos, draftId]);
+
+	const addPhotos = (files: FileList | null) => {
+		const list = [...(files ?? [])].filter(
+			(f) => f.type.startsWith("image/") || f.name.match(/\.(heic|heif)$/i),
+		);
+		const room = MAX_LEAD_PHOTOS - photos.length;
+		if (list.length > room) {
+			toast.message(`You can add up to ${MAX_LEAD_PHOTOS} photos.`);
+		}
+		const added = list.slice(0, Math.max(0, room)).map(
+			(file): UploadPhoto => ({
+				id: newId(),
+				file,
+				preview: URL.createObjectURL(file),
+				status: "queued",
+				progress: 0,
+			}),
+		);
+		if (added.length) setPhotos((p) => [...p, ...added]);
+	};
+
+	const removePhoto = (id: string) =>
+		setPhotos((list) => {
+			const gone = list.find((p) => p.id === id);
+			if (gone) URL.revokeObjectURL(gone.preview);
+			return list.filter((p) => p.id !== id);
+		});
+
+	const uploading = photos.filter(
+		(p) => p.status === "queued" || p.status === "working",
+	).length;
+	const uploaded = photos.filter((p) => p.status === "done");
+	const failed = photos.filter((p) => p.status === "error").length;
+
+	/* ---------- Steps ---------- */
 
 	const validate = (id: StepId): Record<string, string> => {
 		const e: Record<string, string> = {};
 		if (id === "car") {
-			if (!year) e.year = "Choose a year.";
-			if (!make.trim()) e.make = "Enter the make.";
-			if (!model.trim()) e.model = "Enter the model.";
-			if (!mileage || Number(mileage.replace(/\D/g, "")) <= 0)
+			if (vin && !isVinFormat(vin))
+				e.vin = "A VIN has 17 letters and numbers. Fix it or clear the box.";
+			if (!year) e.year = "Choose the year.";
+			if (!make.trim()) e.make = "Enter the make, e.g. Toyota.";
+			if (!model.trim()) e.model = "Enter the model, e.g. Camry.";
+			if (!digitsOnly(mileage) || Number(digitsOnly(mileage)) <= 0)
 				e.mileage = "Enter the mileage.";
+			if (!condition) e.condition = "Choose the closest match.";
 		}
-		if (id === "condition" && !condition)
-			e.condition = "Pick the closest match.";
 		if (id === "you") {
-			if (name.trim().length < 2) e.name = "Please enter your name.";
-			if (phone.replace(/\D/g, "").length < 10)
+			if (name.trim().length < 2) e.name = "Enter your name.";
+			if (digitsOnly(phone).length < 10)
 				e.phone = "Enter a 10-digit phone number.";
-			if (!/^\S+@\S+\.\S+$/.test(email)) e.email = "Enter a valid email.";
-			if (!consent) e.consent = "Please confirm so we can send your offer.";
+			if (!/^\S+@\S+\.\S+$/.test(email.trim()))
+				e.email = "Enter an email address like name@example.com.";
 		}
 		return e;
 	};
 
-	const go = (d: number) => {
-		if (d > 0) {
-			const e = validate(current);
-			setErrors(e);
-			if (Object.keys(e).length) return;
-		}
-		setDir(d);
-		setStep((s) => Math.max(0, Math.min(steps.length - 1, s + d)));
-		// Less scrolling: only bring the card top back if it's off-screen.
+	/** Show errors and move the cursor to the first problem. */
+	const showErrors = (e: Record<string, string>) => {
+		setErrors(e);
+		const first = Object.keys(e)[0];
+		if (!first) return;
 		requestAnimationFrame(() => {
-			const el = topRef.current;
+			const el = document.getElementById(`sf-${first}`);
+			el?.scrollIntoView({ behavior: "smooth", block: "center" });
+			el?.focus({ preventScroll: true });
+		});
+	};
+
+	const scrollToTop = () =>
+		requestAnimationFrame(() => {
+			const el = formRef.current;
 			if (!el) return;
 			const top = el.getBoundingClientRect().top;
 			if (top < 64 || top > window.innerHeight * 0.35)
 				el.scrollIntoView({ behavior: "smooth", block: "start" });
 		});
+
+	const go = (d: number) => {
+		if (d > 0) {
+			const e = validate(current);
+			if (Object.keys(e).length) return showErrors(e);
+			if (current === "photos" && uploading > 0) return;
+		}
+		setErrors({});
+		setDir(d);
+		setStep((s) => Math.max(0, Math.min(steps.length - 1, s + d)));
+		scrollToTop();
 	};
 
 	const submit = async () => {
 		const e = validate("you");
-		setErrors(e);
-		if (Object.keys(e).length) return;
+		if (Object.keys(e).length) return showErrors(e);
+		if (uploading > 0) {
+			toast.message("Hang on, your photos are still uploading.");
+			return;
+		}
 		setSubmitting(true);
 		try {
 			const payload = leadSchema.parse({
 				type: mode,
-				name,
+				name: name.trim(),
 				phone,
-				email,
-				contactPreference: "call",
+				email: email.trim(),
+				contactPreference: pref,
 				message: comments,
 				consent: true,
 				smsConsent: sms,
@@ -257,27 +507,35 @@ export function SellFlow({
 				customerVehicle: {
 					vin: vin || undefined,
 					year,
-					make,
-					model,
-					mileage: mileage.replace(/\D/g, ""),
+					make: make.trim(),
+					model: model.trim(),
+					mileage: digitsOnly(mileage),
 					condition: condition ?? "good",
 					flags,
-					askingPrice: asking ? asking.replace(/\D/g, "") : undefined,
-					photoCount,
+					askingPrice: digitsOnly(asking) || undefined,
+					photoCount: uploaded.length,
+					photos: uploaded.flatMap((p) => (p.path ? [p.path] : [])),
 				},
 			});
 			const res = await submitLead({
 				data: { ...payload, attribution: getLeadAttribution() },
 			});
+			try {
+				window.sessionStorage.removeItem(storageKey);
+			} catch {
+				// ignore
+			}
 			setDone(res.reference);
-			topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+			formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 		} catch (err) {
 			const msg =
 				err instanceof Error && /Social Security/.test(err.message)
-					? "Please remove anything that looks like an SSN from your comments."
-					: site.phone
-						? `Something went wrong. Please call us on ${site.phone}.`
-						: "Something went wrong. Please try again or reach out via our contact page.";
+					? "Please remove anything that looks like a Social Security number from your comments."
+					: err instanceof Error && /several requests/.test(err.message)
+						? err.message
+						: site.phone
+							? `Something went wrong. Please try again or call us on ${site.phone}.`
+							: "Something went wrong. Please try again.";
 			toast.error(msg);
 		} finally {
 			setSubmitting(false);
@@ -285,40 +543,34 @@ export function SellFlow({
 	};
 
 	const yourCar = `${year} ${make} ${model}`.trim();
-	const frontPhoto =
-		photos.front?.url ?? Object.values(photos)[0]?.url ?? extras[0]?.url;
 
 	if (done) {
-		return mode === "trade" ? (
-			<TradeResult
-				yourCar={yourCar}
-				yourPhoto={frontPhoto}
-				target={target}
+		return (
+			<Done
+				mode={mode}
 				name={name}
 				reference={done}
-			/>
-		) : (
-			<SellResult
 				yourCar={yourCar}
-				yourPhoto={frontPhoto}
 				mileage={mileage}
-				name={name}
-				reference={done}
+				photo={uploaded[0]?.preview ?? photos[0]?.preview}
+				target={target}
 			/>
 		);
 	}
 
-	const err = (k: string) =>
-		errors[k] && (
-			<span className="text-[13px] text-red-400 light:text-red-700">
-				{errors[k]}
-			</span>
-		);
-	const label = "text-sm font-medium text-text-2";
+	const fieldProps = (key: string) => ({
+		id: `sf-${key}`,
+		"aria-invalid": errors[key] ? true : undefined,
+		"aria-describedby": errors[key] ? `sf-${key}-error` : undefined,
+	});
+	const label = "text-[15px] font-medium";
+	const optional = (
+		<span className="font-normal text-muted-foreground"> (optional)</span>
+	);
 
 	return (
 		<form
-			ref={topRef}
+			ref={formRef}
 			noValidate
 			onSubmit={(e) => {
 				e.preventDefault();
@@ -327,41 +579,19 @@ export function SellFlow({
 			}}
 			className="scroll-mt-[calc(var(--hdr-h)+16px)] overflow-clip rounded-[28px] border bg-card shadow-card"
 		>
-			{/* Progress */}
-			<div className="border-b px-6 pt-5 pb-4 sm:px-9">
-				<ol className="flex items-center gap-2 overflow-x-auto text-[13px] font-medium no-scrollbar">
-					{steps.map((s, i) => (
-						<li
-							key={s}
-							className={cn(
-								"flex flex-none items-center gap-2",
-								i === step
-									? "text-foreground"
-									: i < step
-										? "text-text-2"
-										: "text-muted-foreground",
-							)}
-						>
-							<span
-								className={cn(
-									"grid size-6 place-items-center rounded-full text-[11px] font-semibold tabular-nums",
-									i < step
-										? "bg-foreground text-background"
-										: i === step
-											? "bg-primary text-primary-foreground"
-											: "border border-border-strong",
-								)}
-							>
-								{i < step ? <Check className="size-3.5" /> : i + 1}
-							</span>
-							{STEP_LABEL[s]}
-							{i < steps.length - 1 && (
-								<span aria-hidden className="mx-1 h-px w-6 bg-border-strong" />
-							)}
-						</li>
-					))}
-				</ol>
-				<div className="mt-4 h-[3px] overflow-hidden rounded-full bg-[var(--range-track)]">
+			{/* Progress: "Step 2 of 3 · Photos" */}
+			<div className="border-b px-5 pt-5 pb-4 sm:px-9">
+				<p className="text-sm text-muted-foreground" aria-live="polite">
+					Step {step + 1} of {steps.length}
+					<span aria-hidden> · </span>
+					<span className="font-semibold text-foreground">
+						{STEP_TITLE[current]}
+					</span>
+				</p>
+				<div
+					className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--range-track)]"
+					aria-hidden
+				>
 					<motion.div
 						className="h-full bg-primary"
 						animate={{ width: `${((step + 1) / steps.length) * 100}%` }}
@@ -370,15 +600,15 @@ export function SellFlow({
 				</div>
 			</div>
 
-			<div className="px-6 py-8 sm:px-9 sm:py-10">
+			<div className="px-5 py-7 sm:px-9 sm:py-9">
 				<AnimatePresence mode="wait" initial={false} custom={dir}>
 					<motion.div
 						key={current}
 						custom={dir}
-						initial={{ opacity: 0, x: dir * 24 }}
+						initial={{ opacity: 0, x: dir * 20 }}
 						animate={{ opacity: 1, x: 0 }}
-						exit={{ opacity: 0, x: dir * -24 }}
-						transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+						exit={{ opacity: 0, x: dir * -20 }}
+						transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
 					>
 						{current === "want" && (
 							<PickTarget
@@ -391,88 +621,98 @@ export function SellFlow({
 						{current === "car" && (
 							<div className="grid gap-6">
 								<StepTitle
-									title="Tell us about your car."
-									sub="The VIN fills in most of it. You'll find it on the driver's door jamb or your registration."
+									title="Tell us about your car"
+									sub="Have your VIN? Type it in and we'll fill in the rest for you."
 								/>
+
 								<div className="grid gap-2">
 									<label htmlFor="sf-vin" className={label}>
-										VIN
+										VIN{optional}
 									</label>
-									<div className="flex gap-2">
+									<div className="relative">
 										<input
-											id="sf-vin"
+											{...fieldProps("vin")}
 											value={vin}
 											onChange={(e) => {
-												setVin(normaliseVin(e.target.value));
+												setVin(normaliseVin(e.target.value).slice(0, 17));
 												setDecoded(null);
+												if (errors.vin)
+													setErrors(({ vin: _v, ...rest }) => rest);
 											}}
-											onKeyDown={(e) => {
-												if (e.key === "Enter") {
-													e.preventDefault();
-													void decode();
-												}
-											}}
-											placeholder="17 characters"
+											placeholder="17 letters and numbers"
 											spellCheck={false}
+											autoCapitalize="characters"
 											autoComplete="off"
-											className={cn(
-												inputCls,
-												"h-16 min-h-16 font-mono text-lg tracking-[0.08em] uppercase",
-											)}
+											className={cn(inputCls, "pr-12 uppercase tracking-wider")}
 										/>
-										<Button
-											type="button"
-											onClick={decode}
-											disabled={decoding || vin.length < 11}
-											className="h-16 min-h-16 flex-none rounded-[14px] px-6"
-										>
-											{decoding ? (
-												<Loader2 className="animate-spin" />
-											) : (
-												"Decode"
-											)}
-										</Button>
+										{decoding && (
+											<Loader2 className="absolute top-1/2 right-4 size-5 -translate-y-1/2 animate-spin text-muted-foreground" />
+										)}
 									</div>
-									{err("vin")}
 									{decoded && (
-										<p className="flex items-center gap-2 text-sm font-semibold text-success">
-											<Check className="size-4" /> {decoded}
+										<p className="flex items-center gap-2 text-[15px] font-semibold text-success">
+											<Check className="size-4 flex-none" /> Found it: {decoded}
 										</p>
 									)}
+									{decoded && !vinCheckDigitValid(vin) && (
+										<p className="text-sm text-muted-foreground">
+											Please double-check the VIN; one character may be off.
+										</p>
+									)}
+									<FieldError id="vin" error={errors.vin} />
+									<details className="group text-sm text-text-2">
+										<summary className="w-fit cursor-pointer font-medium text-foreground underline decoration-border-strong underline-offset-4">
+											Where do I find my VIN?
+										</summary>
+										<ul className="mt-2 list-disc space-y-1 pl-5">
+											<li>
+												On the dashboard, driver's side: look through the
+												windshield.
+											</li>
+											<li>On the driver's door frame (open the door).</li>
+											<li>On your registration or insurance card.</li>
+										</ul>
+									</details>
 								</div>
-								<div className="flex items-center gap-4 text-[13px] text-muted-foreground">
-									<span className="h-px flex-1 bg-border" /> or enter it
-									yourself <span className="h-px flex-1 bg-border" />
-								</div>
-								<div className="grid grid-cols-2 gap-3 sm:gap-4">
+
+								<div className="grid gap-4 sm:grid-cols-2">
 									<div className="grid gap-1.5">
 										<label htmlFor="sf-year" className={label}>
 											Year
 										</label>
-										<Select
-											value={year || undefined}
-											onValueChange={(val) => setYear(val)}
+										<select
+											{...fieldProps("year")}
+											value={year}
+											onChange={(e) => setYear(e.target.value)}
+											className={cn(
+												inputCls,
+												"cursor-pointer appearance-none bg-[length:18px] bg-[right_14px_center] bg-no-repeat pr-10",
+												!year && "text-placeholder",
+											)}
+											style={{
+												backgroundImage:
+													"url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
+											}}
 										>
-											<SelectTrigger id="sf-year" className={selectTriggerCls}>
-												<SelectValue placeholder="Year" />
-											</SelectTrigger>
-											<SelectContent>
-												{YEARS.map((y) => (
-													<SelectItem key={y} value={String(y)}>
-														{y}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-										{err("year")}
+											<option value="">Choose year</option>
+											{YEARS.map((y) => (
+												<option key={y} value={String(y)}>
+													{y}
+												</option>
+											))}
+										</select>
+										<FieldError id="year" error={errors.year} />
 									</div>
 									<div className="grid gap-1.5">
 										<label htmlFor="sf-make" className={label}>
 											Make
 										</label>
 										<input
-											id="sf-make"
+											{...fieldProps("make")}
 											list="sf-makes"
+											autoCapitalize="words"
+											autoComplete="off"
+											placeholder="e.g. Toyota"
 											className={inputCls}
 											value={make}
 											onChange={(e) => setMake(e.target.value)}
@@ -482,189 +722,224 @@ export function SellFlow({
 												<option key={m} value={m} />
 											))}
 										</datalist>
-										{err("make")}
+										<FieldError id="make" error={errors.make} />
 									</div>
 									<div className="grid gap-1.5">
 										<label htmlFor="sf-model" className={label}>
-											Model and trim
+											Model
 										</label>
 										<input
-											id="sf-model"
+											{...fieldProps("model")}
+											autoCapitalize="words"
+											autoComplete="off"
 											className={inputCls}
 											value={model}
 											onChange={(e) => setModel(e.target.value)}
-											placeholder="e.g. CR-V EX"
+											placeholder="e.g. Camry SE"
 										/>
-										{err("model")}
+										<FieldError id="model" error={errors.model} />
 									</div>
 									<div className="grid gap-1.5">
-										<label htmlFor="sf-miles" className={label}>
+										<label htmlFor="sf-mileage" className={label}>
 											Mileage
 										</label>
-										<input
-											id="sf-miles"
-											inputMode="numeric"
-											className={cn(inputCls, "tabular-nums")}
-											value={mileage}
-											onChange={(e) => setMileage(e.target.value)}
-											placeholder="e.g. 48,000"
-										/>
-										{err("mileage")}
+										<div className="relative">
+											<input
+												{...fieldProps("mileage")}
+												inputMode="numeric"
+												autoComplete="off"
+												className={cn(inputCls, "pr-16 tabular-nums")}
+												value={mileage}
+												onChange={(e) =>
+													setMileage(groupThousands(e.target.value))
+												}
+												placeholder="e.g. 48,000"
+											/>
+											<span className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-muted-foreground">
+												miles
+											</span>
+										</div>
+										<FieldError id="mileage" error={errors.mileage} />
 									</div>
 								</div>
-							</div>
-						)}
 
-						{current === "condition" && (
-							<div className="grid gap-7">
-								<StepTitle
-									title="How's it looking?"
-									sub="Be honest. It gets the number right the first time."
-								/>
-								<div className="grid grid-cols-2 gap-2.5">
-									{CONDITIONS.map((c) => (
-										<button
-											key={c.id}
-											type="button"
-											aria-pressed={condition === c.id}
-											onClick={() => setCondition(c.id)}
-											className="grid gap-1 rounded-2xl border border-border-strong p-4.5 text-left transition-colors hover:border-foreground aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:shadow-[inset_0_0_0_1px_var(--brand)]"
-										>
-											<b className="text-[17px]">{c.label}</b>
-											<span className="text-sm text-muted-foreground">
-												{c.hint}
-											</span>
-										</button>
-									))}
-								</div>
-								{err("condition")}
-								<div>
-									<p className={cn(label, "mb-3")}>Anything we should know?</p>
-									<div className="flex flex-wrap gap-2">
-										{FLAGS.map((f) => (
-											<button
-												key={f}
-												type="button"
-												aria-pressed={flags.includes(f)}
-												onClick={() =>
-													setFlags((x) =>
-														x.includes(f)
-															? x.filter((y) => y !== f)
-															: [...x, f],
-													)
-												}
-												className="inline-flex min-h-10 items-center rounded-full border border-border-strong px-4 text-sm font-medium text-text-2 transition-colors hover:border-foreground aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+								<fieldset className="grid gap-2.5">
+									<legend className={cn(label, "mb-2.5")}>
+										What condition is it in?
+									</legend>
+									<div className="grid gap-2.5 sm:grid-cols-2">
+										{CONDITIONS.map((c, i) => (
+											<label
+												key={c.id}
+												className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border-strong p-4 transition-colors hover:border-foreground has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-brand-soft"
 											>
-												{f}
-											</button>
+												<input
+													type="radio"
+													name="condition"
+													id={i === 0 ? "sf-condition" : undefined}
+													value={c.id}
+													checked={condition === c.id}
+													onChange={() => setCondition(c.id)}
+													aria-describedby={
+														errors.condition ? "sf-condition-error" : undefined
+													}
+													className="mt-1 size-5 flex-none accent-[var(--primary)]"
+												/>
+												<span className="grid gap-0.5">
+													<b className="text-base">{c.label}</b>
+													<span className="text-sm text-muted-foreground">
+														{c.hint}
+													</span>
+												</span>
+											</label>
 										))}
 									</div>
-								</div>
+									<FieldError id="condition" error={errors.condition} />
+								</fieldset>
+
+								<fieldset>
+									<legend className={cn(label, "mb-1")}>
+										Anything we should know?{optional}
+									</legend>
+									<p className="mb-3 text-sm text-muted-foreground">
+										Tick any that apply.
+									</p>
+									<div className="flex flex-wrap gap-2">
+										{FLAGS.map((f) => (
+											<label
+												key={f}
+												className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border-strong px-4 text-[15px] font-medium text-text-2 transition-colors hover:border-foreground has-[:checked]:border-foreground has-[:checked]:bg-foreground has-[:checked]:text-background has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-brand-soft"
+											>
+												<input
+													type="checkbox"
+													className="sr-only"
+													checked={flags.includes(f)}
+													onChange={() =>
+														setFlags((x) =>
+															x.includes(f)
+																? x.filter((y) => y !== f)
+																: [...x, f],
+														)
+													}
+												/>
+												{flags.includes(f) && <Check className="size-4" />}
+												{f}
+											</label>
+										))}
+									</div>
+								</fieldset>
 							</div>
 						)}
 
 						{current === "photos" && (
-							<div className="grid gap-7">
+							<div className="grid gap-6">
 								<StepTitle
-									title="Show us the car."
-									sub="Six quick shots from your phone. Optional, but cars with photos get stronger offers."
+									title="Add some photos"
+									sub="Optional, but photos help us give you a better, faster offer. Your photos are only seen by our team."
 								/>
-								<div className="grid grid-cols-3 gap-2 sm:gap-3">
-									{PHOTO_SLOTS.map((s) => {
-										const p = photos[s.id];
-										return (
-											<div key={s.id} className="relative">
-												<label
-													className={cn(
-														"relative grid aspect-[4/3] cursor-pointer place-content-center justify-items-center gap-1.5 overflow-hidden rounded-2xl border-[1.5px] border-dashed border-border-strong text-center transition-colors hover:border-brand hover:bg-brand-soft",
-														p && "border-solid border-transparent",
-													)}
-												>
-													<input
-														type="file"
-														accept="image/*"
-														capture="environment"
-														className="absolute inset-0 cursor-pointer opacity-0"
-														onChange={(e) => {
-															const f = e.target.files?.[0];
-															if (f)
-																setPhotos((x) => ({
-																	...x,
-																	[s.id]: toPhoto(f),
-																}));
-															e.target.value = "";
-														}}
-														aria-label={`Add photo: ${s.label}`}
-													/>
-													{p ? (
-														<img
-															src={p.url}
-															alt={s.label}
-															className="absolute inset-0 size-full object-cover"
-														/>
-													) : (
-														<>
-															<Camera className="size-5 text-brand" />
-															<span className="text-sm font-semibold">
-																{s.label}
-															</span>
-														</>
-													)}
-												</label>
-												{p && (
-													<>
-														<span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/70 px-2.5 py-1 text-xs font-semibold text-white">
-															{s.label}
-														</span>
-														<button
-															type="button"
-															onClick={() =>
-																setPhotos(({ [s.id]: _, ...rest }) => rest)
-															}
-															aria-label={`Remove ${s.label} photo`}
-															className="absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-black/70 text-white"
-														>
-															<X className="size-3.5" />
-														</button>
-													</>
-												)}
-											</div>
-										);
-									})}
-								</div>
-								<div className="flex flex-wrap items-center gap-3">
-									<label className="relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border-strong px-4 text-sm font-semibold hover:border-foreground">
-										<Plus className="size-4" /> Add more
+
+								{photos.length < MAX_LEAD_PHOTOS && (
+									<label className="relative flex min-h-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border-strong px-4 py-6 text-center transition-colors hover:border-brand hover:bg-brand-soft has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-brand-soft">
+										<ImagePlus className="size-8 text-brand" />
+										<span className="text-lg font-semibold">
+											Take or choose photos
+										</span>
+										<span className="text-sm text-muted-foreground">
+											You can pick several at once
+										</span>
 										<input
+											id="sf-photos"
 											type="file"
 											accept="image/*"
 											multiple
-											className="absolute inset-0 cursor-pointer opacity-0"
+											className="sr-only"
 											onChange={(e) => {
-												const files = [...(e.target.files ?? [])].slice(
-													0,
-													Math.max(0, 15 - photoCount),
-												);
-												setExtras((x) => [...x, ...files.map(toPhoto)]);
+												addPhotos(e.target.files);
 												e.target.value = "";
 											}}
 										/>
 									</label>
-									<span className="text-[13px] text-muted-foreground tabular-nums">
-										{photoCount} of 15 photos
-									</span>
-									{extras.map((p, i) => (
-										<span
-											key={p.url}
-											className="relative size-11 overflow-hidden rounded-lg"
-										>
-											<img
-												src={p.url}
-												alt={`Extra ${i + 1}`}
-												className="size-full object-cover"
-											/>
-										</span>
-									))}
+								)}
+
+								{photos.length > 0 && (
+									<div>
+										<p className="mb-2 text-sm text-muted-foreground tabular-nums">
+											{photos.length} of {MAX_LEAD_PHOTOS} photos
+											{uploading > 0 && ` · uploading ${uploading}…`}
+										</p>
+										<ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+											{photos.map((p, i) => (
+												<li
+													key={p.id}
+													className="relative aspect-square overflow-hidden rounded-xl bg-shot ring-1 ring-border"
+												>
+													<img
+														src={p.preview}
+														alt={`Your car, ${i + 1} of ${photos.length}`}
+														className={cn(
+															"size-full object-cover",
+															p.status !== "done" && "opacity-60",
+														)}
+													/>
+													{(p.status === "queued" ||
+														p.status === "working") && (
+														<span className="absolute inset-x-2 bottom-2 h-1.5 overflow-hidden rounded-full bg-black/50">
+															<span
+																className="block h-full bg-white transition-[width]"
+																style={{ width: `${p.progress}%` }}
+															/>
+														</span>
+													)}
+													{p.status === "done" && (
+														<span className="absolute bottom-1.5 left-1.5 grid size-6 place-items-center rounded-full bg-success text-white">
+															<Check className="size-3.5" />
+															<span className="sr-only">Uploaded</span>
+														</span>
+													)}
+													{p.status === "error" && (
+														<button
+															type="button"
+															onClick={() =>
+																patchPhoto(p.id, {
+																	status: "queued",
+																	error: undefined,
+																})
+															}
+															className="absolute inset-0 grid place-content-center justify-items-center gap-1 bg-black/60 p-1 text-center text-xs font-semibold text-white"
+														>
+															<RotateCw className="size-5" />
+															{p.error ?? "Try again"}
+														</button>
+													)}
+													<button
+														type="button"
+														onClick={() => removePhoto(p.id)}
+														aria-label={`Remove photo ${i + 1}`}
+														className="absolute top-1.5 right-1.5 grid size-8 place-items-center rounded-full bg-black/70 text-white"
+													>
+														<X className="size-4" />
+													</button>
+												</li>
+											))}
+										</ul>
+										{failed > 0 && uploading === 0 && (
+											<p className="mt-2 text-sm text-muted-foreground">
+												Tap a photo marked "try again" to retry, or remove it.
+												Photos that didn't upload won't be sent.
+											</p>
+										)}
+									</div>
+								)}
+
+								<div className="rounded-2xl bg-surface-inset p-4">
+									<p className="mb-2 flex items-center gap-2 text-[15px] font-medium">
+										<Camera className="size-4 text-brand" /> Good photos to take
+									</p>
+									<ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-text-2">
+										{SUGGESTED_SHOTS.map((s) => (
+											<li key={s}>• {s}</li>
+										))}
+									</ul>
 								</div>
 							</div>
 						)}
@@ -674,131 +949,197 @@ export function SellFlow({
 								<StepTitle
 									title={
 										mode === "trade"
-											? "Where should we send your value?"
+											? "Where should we send your trade-in value?"
 											: "Where should we send your offer?"
 									}
-									sub="Usually within one business day. No obligation."
+									sub="We usually reply within one business day. No obligation."
 								/>
 								<div className="grid gap-4 sm:grid-cols-2">
-									<Field id="sf-name" label="Name" error={errors.name}>
+									<Field id="name" label="Your name" error={errors.name}>
 										<input
-											id="sf-name"
+											{...fieldProps("name")}
 											autoComplete="name"
+											autoCapitalize="words"
 											className={inputCls}
 											value={name}
 											onChange={(e) => setName(e.target.value)}
 										/>
 									</Field>
-									<Field id="sf-phone" label="Phone" error={errors.phone}>
+									<Field id="phone" label="Phone number" error={errors.phone}>
 										<input
-											id="sf-phone"
+											{...fieldProps("phone")}
 											type="tel"
+											inputMode="tel"
 											autoComplete="tel"
 											className={inputCls}
 											value={phone}
 											onChange={(e) => setPhone(e.target.value)}
+											placeholder="(425) 555-0123"
 										/>
 									</Field>
-									<Field id="sf-email" label="Email" error={errors.email}>
+									<Field
+										id="email"
+										label="Email"
+										error={errors.email}
+										className="sm:col-span-2"
+									>
 										<input
-											id="sf-email"
+											{...fieldProps("email")}
 											type="email"
+											inputMode="email"
 											autoComplete="email"
+											autoCapitalize="none"
+											spellCheck={false}
 											className={inputCls}
 											value={email}
 											onChange={(e) => setEmail(e.target.value)}
 										/>
 									</Field>
-									<Field
-										id="sf-ask"
-										label={
-											mode === "trade"
-												? "What do you hope to get? (optional)"
-												: "Asking price (optional)"
-										}
-									>
-										<input
-											id="sf-ask"
-											inputMode="numeric"
-											className={cn(inputCls, "tabular-nums")}
-											value={asking}
-											onChange={(e) => setAsking(e.target.value)}
-											placeholder="$"
-										/>
-									</Field>
 								</div>
-								<Field id="sf-notes" label="Anything else? (optional)">
+
+								<fieldset>
+									<legend className={cn(label, "mb-2")}>
+										Best way to reach you
+									</legend>
+									<div className="grid grid-cols-3 gap-2">
+										{CONTACT_PREFS.map((c) => (
+											<label
+												key={c.id}
+												className="flex min-h-12 cursor-pointer items-center justify-center rounded-[14px] border border-border-strong text-[15px] font-semibold transition-colors hover:border-foreground has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-brand-soft"
+											>
+												<input
+													type="radio"
+													name="contact-pref"
+													value={c.id}
+													checked={pref === c.id}
+													onChange={() => setPref(c.id)}
+													className="sr-only"
+												/>
+												{c.label}
+											</label>
+										))}
+									</div>
+								</fieldset>
+
+								<Field
+									id="asking"
+									label={
+										mode === "trade"
+											? "What would you like for it?"
+											: "Asking price"
+									}
+									optional
+								>
+									<div className="relative">
+										<span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted-foreground">
+											$
+										</span>
+										<input
+											{...fieldProps("asking")}
+											inputMode="numeric"
+											autoComplete="off"
+											className={cn(inputCls, "pl-8 tabular-nums")}
+											value={asking}
+											onChange={(e) =>
+												setAsking(groupThousands(e.target.value))
+											}
+											placeholder="Leave blank if you're not sure"
+										/>
+									</div>
+								</Field>
+
+								<Field id="comments" label="Anything else?" optional>
 									<textarea
-										id="sf-notes"
+										{...fieldProps("comments")}
 										rows={3}
+										maxLength={1000}
 										className={cn(
 											inputCls,
 											"min-h-24 resize-y py-3.5 leading-normal",
 										)}
 										value={comments}
 										onChange={(e) => setComments(e.target.value)}
-										placeholder="Service history, recent work, upgrades…"
+										placeholder="Service history, recent repairs, extras…"
 									/>
 								</Field>
-								<label className="flex cursor-pointer items-start gap-3 text-sm text-text-2">
-									<input
-										type="checkbox"
-										className="mt-0.5 size-5 flex-none accent-[var(--primary)]"
-										checked={consent}
-										onChange={(e) => setConsent(e.target.checked)}
-									/>
-									I agree to be contacted about my car.
-								</label>
-								{err("consent")}
-								<label className="flex cursor-pointer items-start gap-3 text-sm text-text-2">
+
+								<label className="flex cursor-pointer items-start gap-3 text-[15px] text-text-2">
 									<input
 										type="checkbox"
 										className="mt-0.5 size-5 flex-none accent-[var(--primary)]"
 										checked={sms}
 										onChange={(e) => setSms(e.target.checked)}
 									/>
-									Text me my {mode === "trade" ? "value" : "offer"}. Msg &amp;
-									data rates may apply. Reply STOP to opt out.
+									<span>
+										Also text me my {mode === "trade" ? "value" : "offer"}
+										<span className="block text-sm text-muted-foreground">
+											Message and data rates may apply. Reply STOP to opt out.
+										</span>
+									</span>
 								</label>
+
+								<p className="text-sm text-muted-foreground">
+									By sending, you agree we can contact you about your car. We
+									never ask for your Social Security number or bank details.
+								</p>
 							</div>
 						)}
 					</motion.div>
 				</AnimatePresence>
 			</div>
 
-			<div className="sticky bottom-[calc(80px+env(safe-area-inset-bottom))] z-10 flex items-center justify-between gap-3 border-t bg-card px-6 py-4 sm:px-9 lg:bottom-0">
+			<div className="sticky bottom-[calc(80px+env(safe-area-inset-bottom))] z-10 flex items-center gap-3 border-t bg-card px-5 py-4 sm:px-9 lg:bottom-0">
 				{step > 0 ? (
 					<Button
 						type="button"
-						variant="ghost"
+						variant="outline"
 						onClick={() => go(-1)}
-						className="px-4"
+						className="px-5"
 					>
 						<ArrowLeft /> Back
 					</Button>
 				) : (
-					<span className="text-[13px] text-muted-foreground">
+					<span className="hidden text-sm text-muted-foreground sm:inline">
 						Takes about two minutes
 					</span>
 				)}
 				{current === "you" ? (
-					<Button type="submit" disabled={submitting} className="min-w-[200px]">
+					<Button
+						type="submit"
+						disabled={submitting || uploading > 0}
+						className="ml-auto flex-1 sm:flex-none sm:min-w-[220px]"
+					>
 						{submitting ? (
-							<Loader2 className="animate-spin" />
+							<>
+								<Loader2 className="animate-spin" /> Sending…
+							</>
 						) : mode === "trade" ? (
-							"Get my trade-in value"
+							"Send my trade-in"
 						) : (
-							"Get my offer"
+							"Send my details"
 						)}
 					</Button>
 				) : (
-					<Button type="submit" className="min-w-[160px]">
-						{current === "photos" && photoCount === 0
-							? "Skip for now"
-							: current === "want" && !target
-								? "Not sure yet"
-								: "Continue"}{" "}
-						<ArrowRight />
+					<Button
+						type="submit"
+						disabled={current === "photos" && uploading > 0}
+						className="ml-auto flex-1 sm:flex-none sm:min-w-[180px]"
+					>
+						{current === "photos" && uploading > 0 ? (
+							<>
+								<Loader2 className="animate-spin" /> Uploading {uploading}{" "}
+								{uploading === 1 ? "photo" : "photos"}…
+							</>
+						) : (
+							<>
+								{current === "photos" && photos.length === 0
+									? "Skip photos"
+									: current === "want" && !target
+										? "Not sure yet, skip"
+										: "Next"}
+								<ArrowRight />
+							</>
+						)}
 					</Button>
 				)}
 			</div>
@@ -809,11 +1150,23 @@ export function SellFlow({
 function StepTitle({ title, sub }: { title: string; sub: string }) {
 	return (
 		<div>
-			<h2 className="text-[clamp(26px,2.6vw,34px)] font-semibold leading-tight tracking-[-0.03em]">
+			<h2 className="text-[clamp(24px,2.6vw,32px)] font-semibold leading-tight tracking-[-0.025em]">
 				{title}
 			</h2>
-			<p className="mt-2 max-w-[52ch] text-text-2">{sub}</p>
+			<p className="mt-2 max-w-[52ch] text-[15px] text-text-2">{sub}</p>
 		</div>
+	);
+}
+
+function FieldError({ id, error }: { id: string; error?: string }) {
+	if (!error) return null;
+	return (
+		<p
+			id={`sf-${id}-error`}
+			className="text-sm font-medium text-red-500 light:text-red-700"
+		>
+			{error}
+		</p>
 	);
 }
 
@@ -821,24 +1174,27 @@ function Field({
 	id,
 	label,
 	error,
+	optional,
+	className,
 	children,
 }: {
 	id: string;
 	label: string;
 	error?: string;
+	optional?: boolean;
+	className?: string;
 	children: React.ReactNode;
 }) {
 	return (
-		<div className="grid gap-1.5">
-			<label htmlFor={id} className="text-sm font-medium text-text-2">
+		<div className={cn("grid gap-1.5", className)}>
+			<label htmlFor={`sf-${id}`} className="text-[15px] font-medium">
 				{label}
+				{optional && (
+					<span className="font-normal text-muted-foreground"> (optional)</span>
+				)}
 			</label>
 			{children}
-			{error && (
-				<span className="text-[13px] text-red-400 light:text-red-700">
-					{error}
-				</span>
-			)}
+			<FieldError id={id} error={error} />
 		</div>
 	);
 }
@@ -865,8 +1221,8 @@ function PickTarget({
 	return (
 		<div className="grid gap-6">
 			<StepTitle
-				title="Which car are you trading up to?"
-				sub="Pick one now or skip. Your trade value comes off its price."
+				title="Which car would you like next?"
+				sub="Pick one of ours, or skip this if you're not sure yet. Your trade-in value comes off its price."
 			/>
 			<label className="relative block">
 				<span className="sr-only">Search our cars</span>
@@ -875,180 +1231,163 @@ function PickTarget({
 					type="search"
 					value={q}
 					onChange={(e) => setQ(e.target.value)}
-					placeholder="Search our cars"
+					placeholder="Search, e.g. Tacoma or SUV"
 					className={cn(inputCls, "rounded-full pl-12")}
 				/>
 			</label>
-			<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-				{list.map((v) => (
-					<button
-						key={v.id}
-						type="button"
-						aria-pressed={target?.id === v.id}
-						onClick={() => onPick(target?.id === v.id ? null : v)}
-						className="group relative rounded-2xl p-1.5 text-left ring-1 ring-border transition-[box-shadow] hover:ring-border-strong aria-pressed:ring-2 aria-pressed:ring-brand"
-					>
-						<VehiclePhoto
-							photo={v.photos[0]}
-							alt=""
-							className="rounded-xl"
-							sizes="220px"
-						/>
-						<p className="mt-2 truncate px-1 text-sm font-semibold">
-							{v.title}
-						</p>
-						<p className="px-1 pb-1 text-[13px] text-muted-foreground tabular-nums">
-							{money(v.price)}
-						</p>
-						{target?.id === v.id && (
-							<span className="absolute top-3 right-3 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground">
-								<Check className="size-3.5" />
-							</span>
-						)}
-					</button>
-				))}
-			</div>
+			{list.length === 0 ? (
+				<p className="text-[15px] text-muted-foreground">
+					No cars match that. Try another word, or skip this step.
+				</p>
+			) : (
+				<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+					{list.map((v) => (
+						<button
+							key={v.id}
+							type="button"
+							aria-pressed={target?.id === v.id}
+							onClick={() => onPick(target?.id === v.id ? null : v)}
+							className="group relative rounded-2xl p-1.5 text-left ring-1 ring-border transition-[box-shadow] hover:ring-border-strong aria-pressed:ring-2 aria-pressed:ring-brand"
+						>
+							<VehiclePhoto
+								photo={v.photos[0]}
+								src={v.coverImageUrl}
+								alt=""
+								className="rounded-xl"
+								sizes="220px"
+							/>
+							<p className="mt-2 truncate px-1 text-[15px] font-semibold">
+								{v.title}
+							</p>
+							<p className="px-1 pb-1 text-sm text-muted-foreground tabular-nums">
+								{v.callForPrice ? "Call for price" : money(v.price)}
+							</p>
+							{target?.id === v.id && (
+								<span className="absolute top-3 right-3 grid size-7 place-items-center rounded-full bg-primary text-primary-foreground">
+									<Check className="size-4" />
+									<span className="sr-only">Selected</span>
+								</span>
+							)}
+						</button>
+					))}
+				</div>
+			)}
 		</div>
 	);
 }
 
-function SellResult({
-	yourCar,
-	yourPhoto,
-	mileage,
+/** Confirmation: what we got, what happens next, and how to reach us. */
+function Done({
+	mode,
 	name,
 	reference,
+	yourCar,
+	mileage,
+	photo,
+	target,
 }: {
-	yourCar: string;
-	yourPhoto?: string;
-	mileage: string;
+	mode: Mode;
 	name: string;
 	reference: string;
+	yourCar: string;
+	mileage: string;
+	photo?: string;
+	target: Vehicle | null;
 }) {
+	const first = name.trim().split(/\s+/)[0] ?? "";
+	const next =
+		mode === "trade"
+			? [
+					"We look over your car's details and photos.",
+					"We send your trade-in value, usually within one business day.",
+					"Come in for a test drive and a quick look at your car.",
+				]
+			: [
+					"We look over your car's details and photos.",
+					"We send you a real offer, usually within one business day.",
+					"If you accept, a quick look at the car in Everett and you get paid.",
+				];
 	return (
 		<div className="overflow-hidden rounded-[28px] border bg-card shadow-card">
-			<div className="grid gap-8 p-7 sm:p-10 md:grid-cols-[1fr_1.1fr] md:items-center">
+			<div className="grid gap-8 p-6 sm:p-10 md:grid-cols-[1.1fr_1fr] md:items-start">
 				<div>
 					<span className="mb-5 grid size-12 place-items-center rounded-full bg-brand-soft text-brand">
 						<Check className="size-6" />
 					</span>
-					<h2 className="text-[clamp(28px,3vw,40px)] font-semibold leading-tight tracking-[-0.03em]">
-						Thanks, {name.split(" ")[0]}. Your offer is on its way.
+					<h2 className="text-[clamp(26px,3vw,38px)] font-semibold leading-tight tracking-[-0.03em]">
+						Thanks{first ? `, ${first}` : ""}. We've got it.
 					</h2>
-					<p className="mt-3 text-text-2">
-						We'll review your {yourCar} and send a real number, usually within
-						one business day.
+					<p className="mt-3 text-[15px] text-text-2">
+						We've emailed you a confirmation. Here's what happens next:
 					</p>
-					<p className="mt-4 text-xs text-muted-foreground">
-						Reference {reference}
+					<ol className="mt-4 grid gap-3">
+						{next.map((t, i) => (
+							<li key={t} className="flex gap-3 text-[15px]">
+								<span className="grid size-7 flex-none place-items-center rounded-full bg-surface-inset text-sm font-semibold tabular-nums">
+									{i + 1}
+								</span>
+								<span className="pt-0.5">{t}</span>
+							</li>
+						))}
+					</ol>
+					<p className="mt-5 text-sm text-muted-foreground">
+						Your reference: {reference}
 					</p>
 				</div>
-				<CarTile
-					title={yourCar}
-					sub={
-						mileage
-							? `${Number(mileage.replace(/\D/g, "")).toLocaleString("en-US")} mi`
-							: "Your car"
-					}
-					photo={yourPhoto}
-				/>
-			</div>
-			<div className="border-t px-7 py-5 sm:px-10">
-				<Button asChild variant="outline">
-					<Link to="/inventory">Browse inventory while you wait</Link>
-				</Button>
-			</div>
-		</div>
-	);
-}
-
-function TradeResult({
-	yourCar,
-	yourPhoto,
-	target,
-	name,
-	reference,
-}: {
-	yourCar: string;
-	yourPhoto?: string;
-	target: Vehicle | null;
-	name: string;
-	reference: string;
-}) {
-	return (
-		<div className="overflow-hidden rounded-[28px] border bg-card shadow-card">
-			<div className="p-7 sm:p-10">
-				<p className="kicker">Trade-in received · {reference}</p>
-				<h2 className="mt-3 text-[clamp(28px,3vw,40px)] font-semibold leading-tight tracking-[-0.03em]">
-					Nice choice, {name.split(" ")[0]}.
-				</h2>
-				<div className="mt-8 grid items-center gap-4 sm:grid-cols-[1fr_auto_1fr]">
-					<CarTile title={yourCar} sub="Your trade" photo={yourPhoto} />
-					<span className="grid size-12 place-items-center justify-self-center rounded-full bg-primary text-primary-foreground sm:rotate-0">
-						<ArrowRight className="size-5 rotate-90 sm:rotate-0" />
-					</span>
-					{target ? (
-						<div>
-							<div className="overflow-hidden rounded-2xl ring-1 ring-border">
+				<div className="grid gap-4">
+					<CarTile
+						title={yourCar || "Your car"}
+						sub={
+							digitsOnly(mileage)
+								? `${groupThousands(mileage)} miles`
+								: mode === "trade"
+									? "Your trade-in"
+									: "Your car"
+						}
+						photo={photo}
+					/>
+					{mode === "trade" && target && (
+						<div className="flex items-center gap-3 rounded-2xl bg-surface-inset p-3">
+							<div className="w-24 flex-none overflow-hidden rounded-lg">
 								<VehiclePhoto
 									photo={target.photos[0]}
-									alt={target.fullTitle}
-									sizes="400px"
+									src={target.coverImageUrl}
+									alt=""
+									sizes="96px"
 								/>
 							</div>
-							<p className="mt-3 font-semibold">{target.title}</p>
-							<p className="text-sm text-muted-foreground tabular-nums">
-								{money(target.price)}
-							</p>
+							<div className="min-w-0">
+								<p className="text-xs text-muted-foreground">Trading up to</p>
+								<p className="truncate font-semibold">{target.title}</p>
+								<p className="text-sm text-muted-foreground tabular-nums">
+									{target.callForPrice ? "Call for price" : money(target.price)}
+								</p>
+							</div>
 						</div>
-					) : (
-						<CarTile title="Your next car" sub="Pick one any time" />
 					)}
 				</div>
-				{target && (
-					<div className="mt-8 grid gap-1 rounded-2xl bg-surface-inset p-5 text-[15px] tabular-nums sm:grid-cols-3 sm:gap-6">
-						<p>
-							<span className="block text-[13px] text-muted-foreground">
-								{target.title}
-							</span>
-							{money(target.price)}
-						</p>
-						<p>
-							<span className="block text-[13px] text-muted-foreground">
-								Minus your trade value
-							</span>
-							– we'll send it within 1 business day
-						</p>
-						<p>
-							<span className="block text-[13px] text-muted-foreground">
-								Sales tax
-							</span>
-							Generally only on the difference in WA
-						</p>
-					</div>
-				)}
 			</div>
-			<div className="flex flex-wrap gap-3 border-t px-7 py-5 sm:px-10">
-				{target ? (
-					<>
-						<Button asChild>
-							<Link
-								to="/vehicle/$slug"
-								params={{ slug: target.slug }}
-								hash="test-drive"
-							>
-								Book a test drive
-							</Link>
-						</Button>
-						<Button asChild variant="outline">
-							<Link to="/inventory" search={{ v: target.slug }}>
-								See the {target.model}
-							</Link>
-						</Button>
-					</>
+			<div className="flex flex-wrap gap-3 border-t px-6 py-5 sm:px-10">
+				{site.tel && site.phone && (
+					<Button asChild>
+						<a href={`tel:${site.tel}`}>
+							<Phone /> Call us: {site.phone}
+						</a>
+					</Button>
+				)}
+				{mode === "trade" && target ? (
+					<Button asChild variant="outline">
+						<Link
+							to="/vehicle/$slug"
+							params={{ slug: target.slug }}
+							hash="test-drive"
+						>
+							Book a test drive
+						</Link>
+					</Button>
 				) : (
 					<Button asChild variant="outline">
-						<Link to="/inventory">Browse inventory</Link>
+						<Link to="/inventory">Browse our cars</Link>
 					</Button>
 				)}
 			</div>

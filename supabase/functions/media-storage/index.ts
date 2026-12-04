@@ -6,6 +6,17 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const ALLOWED_MIME_PREFIXES = ["image/", "video/"];
+/** Customer-submitted photos (sell / trade-in leads): images only, private bucket only. */
+const LEAD_PHOTO_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const LEAD_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+
+function isSafePath(p: unknown): p is string {
+	return (
+		typeof p === "string" &&
+		(p.startsWith("vehicles/") || p.startsWith("leads/")) &&
+		!p.includes("..")
+	);
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
 	return new Response(JSON.stringify(body), {
@@ -52,6 +63,7 @@ Deno.serve(async (req: Request) => {
 		path?: string;
 		paths?: string[];
 		mimeType?: string;
+		expiresIn?: number;
 	};
 	try {
 		payload = await req.json();
@@ -62,6 +74,62 @@ Deno.serve(async (req: Request) => {
 	const bucket = (payload.bucket ?? "").trim();
 	if (!bucket || !/^[a-z0-9][a-z0-9-_]{1,62}$/i.test(bucket)) {
 		return jsonResponse({ error: "Invalid bucket name" }, 400);
+	}
+
+	/** Lead photos must never land in a public bucket. */
+	const bucketIsPrivate = async (): Promise<boolean> => {
+		const { data, error } = await supabase.storage.getBucket(bucket);
+		return !error && data?.public === false;
+	};
+
+	if (payload.action === "ensure-private-bucket") {
+		const { data: existing } = await supabase.storage.getBucket(bucket);
+		if (existing) {
+			if (existing.public) {
+				return jsonResponse(
+					{ error: `Bucket ${bucket} exists but is public` },
+					409,
+				);
+			}
+			await supabase.storage.updateBucket(bucket, {
+				public: false,
+				fileSizeLimit: LEAD_PHOTO_MAX_BYTES,
+				allowedMimeTypes: LEAD_PHOTO_MIME_TYPES,
+			});
+			return jsonResponse({ ok: true, created: false, bucket });
+		}
+		const { error: createError } = await supabase.storage.createBucket(bucket, {
+			public: false,
+			fileSizeLimit: LEAD_PHOTO_MAX_BYTES,
+			allowedMimeTypes: LEAD_PHOTO_MIME_TYPES,
+		});
+		if (createError) {
+			return jsonResponse({ error: createError.message }, 500);
+		}
+		return jsonResponse({ ok: true, created: true, bucket });
+	}
+
+	if (payload.action === "create-signed-urls") {
+		const paths = Array.isArray(payload.paths)
+			? payload.paths.filter(isSafePath).slice(0, 50)
+			: [];
+		const expiresIn = Math.min(
+			Math.max(Number(payload.expiresIn) || 3600, 60),
+			7 * 24 * 3600,
+		);
+		if (paths.length === 0) return jsonResponse({ ok: true, urls: [] });
+		const { data, error } = await supabase.storage
+			.from(bucket)
+			.createSignedUrls(paths, expiresIn);
+		if (error) return jsonResponse({ error: error.message }, 500);
+		return jsonResponse({
+			ok: true,
+			urls: (data ?? []).map((d) => ({
+				path: d.path,
+				signedUrl: d.signedUrl,
+				error: d.error,
+			})),
+		});
 	}
 
 	if (payload.action === "ensure-bucket") {
@@ -90,8 +158,19 @@ Deno.serve(async (req: Request) => {
 	if (payload.action === "create-signed-upload") {
 		const path = (payload.path ?? "").trim();
 		const mimeType = (payload.mimeType ?? "").trim().toLowerCase();
-		if (!path.startsWith("vehicles/") || path.includes("..")) {
+		if (!isSafePath(path)) {
 			return jsonResponse({ error: "Invalid storage path" }, 400);
+		}
+		if (path.startsWith("leads/")) {
+			if (!LEAD_PHOTO_MIME_TYPES.includes(mimeType)) {
+				return jsonResponse({ error: "Unsupported photo type" }, 400);
+			}
+			if (!(await bucketIsPrivate())) {
+				return jsonResponse(
+					{ error: "Lead photos require a private bucket" },
+					400,
+				);
+			}
 		}
 		if (
 			mimeType &&
@@ -109,24 +188,21 @@ Deno.serve(async (req: Request) => {
 				500,
 			);
 		}
-		const { data: pub } = supabase.storage.from(bucket).getPublicUrl(path);
+		const publicUrl = path.startsWith("leads/")
+			? ""
+			: supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 		return jsonResponse({
 			ok: true,
 			signedUrl: data.signedUrl,
 			token: data.token,
 			path: data.path,
-			publicUrl: pub.publicUrl,
+			publicUrl,
 		});
 	}
 
 	if (payload.action === "delete-objects") {
 		const paths = Array.isArray(payload.paths)
-			? payload.paths.filter(
-					(p): p is string =>
-						typeof p === "string" &&
-						p.startsWith("vehicles/") &&
-						!p.includes(".."),
-				)
+			? payload.paths.filter(isSafePath)
 			: [];
 		if (paths.length === 0) {
 			return jsonResponse({ ok: true, deleted: 0 });
