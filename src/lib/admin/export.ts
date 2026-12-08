@@ -1,6 +1,14 @@
 import type { AnalyticsSnapshot } from "#/lib/admin/analytics";
+import { firstResponseMinutes } from "#/lib/crm/follow-ups";
 import { photoUrl } from "#/lib/images";
+import { LEAD_LABELS, LEAD_TYPES, type LeadType } from "#/lib/leads";
 import type { AdminVehicle, AuditLogEntry, BackupRecord } from "#/types/admin";
+import {
+	type AdminLead,
+	APPOINTMENT_STATUS_LABELS,
+	type AppointmentStatus,
+	LEAD_STATUS_LABELS,
+} from "#/types/lead";
 
 export type CsvScope = "all" | "active" | "sold" | "drafts" | "archived";
 export type CsvPreset = "standard" | "full" | "pricing";
@@ -205,6 +213,113 @@ export function buildInventoryCsv(
 
 	// Prepend UTF-8 BOM so Microsoft Excel opens UTF-8 characters cleanly
 	return { csv: `\uFEFF${lines.join("\r\n")}`, rowCount: rows.length };
+}
+
+/** One answer from a lead's detail sections, e.g. "Preferred date". */
+function leadDetail(lead: AdminLead, label: string): string {
+	for (const section of lead.details)
+		for (const row of section.rows) if (row.label === label) return row.value;
+	return "";
+}
+
+/**
+ * Leads as CSV for a CRM import or a spreadsheet (PRD LD-07).
+ * Exports exactly the rows given (the admin passes its filtered list).
+ */
+export function buildLeadsCsv(leads: AdminLead[]): string {
+	const headers = [
+		"Received",
+		"Reference",
+		"Type",
+		"Status",
+		"Name",
+		"Email",
+		"Phone",
+		"Prefers",
+		"Texts OK",
+		"Vehicle",
+		"Stock",
+		"VIN",
+		"Price at enquiry",
+		"Vehicle URL",
+		"Preferred date",
+		"Preferred time",
+		"Offer",
+		"Message",
+		"Other details",
+		"Source page",
+		"Referrer",
+		"UTM",
+		"Device",
+		"Internal notes",
+		"Next follow-up",
+		"Follow-up note",
+		"Appointment",
+		"Appointment status",
+		"Lost reason",
+		"Sold vehicle ID",
+		"First response (min)",
+	];
+	const lines = [headers.map(escapeCsvCell).join(",")];
+	for (const l of leads) {
+		const typeLabel = (LEAD_TYPES as readonly string[]).includes(l.type)
+			? LEAD_LABELS[l.type as LeadType]
+			: l.type;
+		const shown = new Set(["Preferred date", "Preferred time", "Offer"]);
+		const other = l.details
+			.flatMap((sec) => [
+				...(sec.headline ? [`${sec.title}: ${sec.headline}`] : []),
+				...sec.rows
+					.filter((r) => !shown.has(r.label))
+					.map((r) => `${r.label}: ${r.value}`),
+				...(sec.tags.length
+					? [`${sec.tagsLabel ?? "Notes"}: ${sec.tags.join(", ")}`]
+					: []),
+			])
+			.join("; ");
+		lines.push(
+			[
+				l.createdAt,
+				l.reference,
+				typeLabel,
+				LEAD_STATUS_LABELS[l.status],
+				l.name,
+				l.email,
+				l.phone,
+				l.contactPreference,
+				l.smsConsent ? "Yes" : "No",
+				l.vehicle?.title ?? "",
+				l.vehicle?.stock ?? "",
+				l.vehicle?.vin ?? "",
+				l.vehicle?.price ?? "",
+				l.vehicle?.url ?? "",
+				leadDetail(l, "Preferred date"),
+				leadDetail(l, "Preferred time"),
+				leadDetail(l, "Offer"),
+				l.message,
+				other,
+				l.sourceUrl,
+				l.referrer,
+				Object.entries(l.utm)
+					.map(([k, v]) => `${k}=${v}`)
+					.join("&"),
+				l.deviceType,
+				l.internalNotes,
+				l.nextFollowUpAt,
+				l.followUpNote,
+				l.appointmentAt,
+				l.appointmentStatus
+					? APPOINTMENT_STATUS_LABELS[l.appointmentStatus as AppointmentStatus]
+					: "",
+				l.lostReason,
+				l.soldVehicleId ?? "",
+				firstResponseMinutes(l) ?? "",
+			]
+				.map(escapeCsvCell)
+				.join(","),
+		);
+	}
+	return `﻿${lines.join("\r\n")}`;
 }
 
 export function buildAnalyticsCsv(snapshot: AnalyticsSnapshot): string {

@@ -268,6 +268,10 @@ function AdminAnalyticsPage() {
 							{data.totalInquiries} inquiries · {data.conversionRate}%
 							conversion
 						</p>
+						<p className="text-xs text-muted-foreground tabular-nums">
+							{data.totalCalls} call {data.totalCalls === 1 ? "tap" : "taps"} ·{" "}
+							{data.totalTexts} text {data.totalTexts === 1 ? "tap" : "taps"}
+						</p>
 					</CardContent>
 				</Card>
 			</div>
@@ -558,6 +562,11 @@ function AdminAnalyticsPage() {
 										<p className="text-xs text-muted-foreground">
 											{row.inquiries} inq · {row.conversionRate}%
 										</p>
+										{row.calls + row.texts > 0 && (
+											<p className="text-xs text-muted-foreground">
+												{row.calls} call · {row.texts} text
+											</p>
+										)}
 									</div>
 								</Link>
 							))}

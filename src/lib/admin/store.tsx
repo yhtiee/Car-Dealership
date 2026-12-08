@@ -7,6 +7,7 @@ import {
 	useMemo,
 	useState,
 } from "react";
+import type { VehicleEventType } from "#/lib/admin/analytics";
 import {
 	type CsvPreset,
 	type CsvScope,
@@ -40,7 +41,7 @@ import type { VehicleStatus } from "#/types/vehicle";
 
 export interface VehicleEventRow {
 	vehicleId: number;
-	eventType: "view" | "inquiry";
+	eventType: VehicleEventType;
 	createdAt: string;
 }
 

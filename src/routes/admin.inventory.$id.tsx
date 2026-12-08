@@ -5,6 +5,7 @@ import {
 	ChevronLeft,
 	ChevronRight,
 	History,
+	Inbox,
 	Save,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -34,6 +35,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
 import { useAdminInventory } from "#/lib/admin/store";
 import { money } from "#/lib/format";
+import { countLeadsForVehicleFn } from "#/server/admin-leads.functions";
 import type {
 	AdminVehicle,
 	DecodedVehicleSpecs,
@@ -279,6 +281,7 @@ function EditVehiclePage() {
 						<p className="mt-0.5 text-sm text-muted-foreground tabular-nums">
 							{vehicle.stock} · VIN {vehicle.vin || "Unassigned"}
 						</p>
+						<VehicleLeadCount vehicleId={vehicle.id} stock={vehicle.stock} />
 					</div>
 				</div>
 
@@ -529,5 +532,41 @@ function EditVehiclePage() {
 				</div>
 			</div>
 		</div>
+	);
+}
+
+/** "3 leads on this vehicle (1 open)", linking to the filtered Leads page (PRD LD-06). */
+function VehicleLeadCount({
+	vehicleId,
+	stock,
+}: {
+	vehicleId: number;
+	stock: string;
+}) {
+	const [counts, setCounts] = useState<{ total: number; open: number } | null>(
+		null,
+	);
+	useEffect(() => {
+		let cancelled = false;
+		countLeadsForVehicleFn({ data: { vehicleId } })
+			.then((c) => {
+				if (!cancelled) setCounts(c);
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	}, [vehicleId]);
+	if (!counts || counts.total === 0) return null;
+	return (
+		<Link
+			to="/admin/crm/leads"
+			search={{ vehicle: stock }}
+			className="mt-1 inline-flex items-center gap-1.5 text-sm text-brand underline-offset-4 hover:underline"
+		>
+			<Inbox className="size-3.5" />
+			{counts.total} {counts.total === 1 ? "lead" : "leads"} on this vehicle
+			{counts.open > 0 && ` (${counts.open} open)`}
+		</Link>
 	);
 }

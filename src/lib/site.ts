@@ -40,12 +40,17 @@ export const site = {
 		tiktok: "#",
 		youtube: "#",
 	},
+	/**
+	 * Google Business Profile place ID (Google's "Place ID Finder"). When set, the map shows
+	 * the dealership's card (rating, hours) and directions go to the exact listing.
+	 */
+	mapsPlaceId: "" as string,
 	mapsDirections:
 		"https://www.google.com/maps/dir/?api=1&destination=318%20SE%20Everett%20Mall%20Way%2C%20Suite%20101%2C%20Everett%2C%20WA%2098208",
 	/** Feature switches (PRD FIN-05/06, §11). */
 	features: {
 		/** Restrict site to the homepage only for client demos (redirects other routes to / and disables page links). */
-		homeDemoOnly: true,
+		homeDemoOnly: false,
 		financingApplication: false,
 	},
 } as const;

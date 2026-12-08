@@ -13,12 +13,14 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
-import { MapPlaceholder } from "#/components/common/map-placeholder";
+import { DealerMap } from "#/components/common/dealer-map";
+import { DirectionsButton } from "#/components/common/directions-button";
 import { HoursTable, OpenStatus } from "#/components/common/open-status";
 import { Breadcrumbs } from "#/components/layout/page-header";
 import { LeadForm } from "#/components/leads/lead-form";
 import { Button } from "#/components/ui/button";
 import { hoursLabel, localNow } from "#/lib/hours";
+import { directionsUrl } from "#/lib/maps";
 import { dealerJsonLd, seo } from "#/lib/seo";
 import { site } from "#/lib/site";
 
@@ -232,15 +234,7 @@ function ContactPage() {
 									</p>
 									<HoursTable />
 									<div className="flex flex-wrap gap-3">
-										<Button asChild>
-											<a
-												href={site.mapsDirections}
-												target="_blank"
-												rel="noopener noreferrer"
-											>
-												<Navigation /> Directions
-											</a>
-										</Button>
+										<DirectionsButton page="contact" />
 										{site.tel && (
 											<Button asChild variant="outline">
 												<a href={`tel:${site.tel}`}>
@@ -256,7 +250,7 @@ function ContactPage() {
 				</div>
 
 				<aside className="grid gap-5 lg:sticky lg:top-[calc(var(--hdr-h)+24px)]">
-					<MapPlaceholder className="aspect-[4/3]" />
+					<DealerMap className="aspect-[4/3]" />
 					<div className="rounded-[28px] border bg-card p-7 shadow-card">
 						<address className="text-[22px] font-semibold not-italic leading-snug tracking-[-0.02em]">
 							{site.address.street}
@@ -292,7 +286,7 @@ function ContactPage() {
 								...(!site.tel
 									? [
 											{
-												href: site.mapsDirections,
+												href: directionsUrl("google"),
 												Icon: Navigation,
 												l: "Directions",
 											},

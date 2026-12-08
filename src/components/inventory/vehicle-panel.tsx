@@ -5,6 +5,7 @@ import {
 	ChevronLeft,
 	ChevronRight,
 	ExternalLink,
+	MessageSquare,
 	Phone,
 	X,
 } from "lucide-react";
@@ -37,7 +38,9 @@ import {
 	VehicleOverview,
 	VehicleSpecs,
 	VehicleWalkaround,
+	vehicleUrl,
 } from "#/components/vehicle/vehicle-detail";
+import { smsHref, trackContact, vehicleSmsMessage } from "#/lib/contact-links";
 import { money } from "#/lib/format";
 import { LEAD_LABELS, type LeadType } from "#/lib/leads";
 import { site } from "#/lib/site";
@@ -298,7 +301,9 @@ export function VehiclePanel({
 							<div
 								className={`grid shrink-0 gap-2 border-t bg-background p-3 md:hidden ${
 									site.tel && site.phone
-										? "grid-cols-[auto_1fr]"
+										? site.sms
+											? "grid-cols-[auto_auto_1fr]"
+											: "grid-cols-[auto_1fr]"
 										: "grid-cols-1"
 								}`}
 							>
@@ -312,8 +317,27 @@ export function VehiclePanel({
 										<a
 											href={`tel:${site.tel}`}
 											aria-label={`Call ${site.phone}`}
+											onClick={() => trackContact("call", vehicle.stock)}
 										>
 											<Phone className="size-5" />
+										</a>
+									</Button>
+								)}
+								{site.tel && site.phone && site.sms && (
+									<Button
+										asChild
+										variant="outline"
+										size="icon"
+										className="size-[52px]"
+									>
+										<a
+											href={smsHref(
+												vehicleSmsMessage(vehicle, vehicleUrl(vehicle)),
+											)}
+											aria-label={`Text us about the ${vehicle.fullTitle}`}
+											onClick={() => trackContact("text", vehicle.stock)}
+										>
+											<MessageSquare className="size-5" />
 										</a>
 									</Button>
 								)}

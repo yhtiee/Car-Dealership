@@ -89,12 +89,15 @@ export function QuoteDialog({
 	onOpenChange,
 	makes,
 	initial,
+	stock,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	makes: string[];
 	/** Prefill, e.g. the make and model of a sold car ("Find me one like this"). */
 	initial?: Partial<Pick<Values, "make" | "model" | "message">>;
+	/** The car the request started from (sold vehicle page), so the lead is linked to it. */
+	stock?: string;
 }) {
 	const uid = useId();
 	const id = (k: string) => `${uid}-${k}`;
@@ -125,6 +128,7 @@ export function QuoteDialog({
 			e2.make = "Tell us a make, or pick a body style.";
 		const parsed = leadSchema.safeParse({
 			type: "quote",
+			stock,
 			name: v.name,
 			phone: v.phone,
 			email: v.email,

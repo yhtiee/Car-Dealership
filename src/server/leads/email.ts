@@ -4,13 +4,9 @@ import { site } from "#/lib/site";
 import { getResend } from "#/server/auth/email";
 import { getServerEnv } from "#/server/env";
 
-export interface LeadVehicleSnapshot {
-	stock: string;
-	vin: string;
-	title: string;
-	price: number;
-	url: string;
-}
+import type { LeadVehicleSnapshot } from "./adf";
+
+export type { LeadVehicleSnapshot };
 
 function esc(value: unknown): string {
 	return String(value ?? "")
@@ -90,11 +86,16 @@ export async function sendDealerLeadNotification(args: {
 	reference: string;
 	vehicle: LeadVehicleSnapshot | null;
 	sourceUrl: string;
+	/** Lead id, for a direct "Open in CRM" link. */
+	leadId?: string;
 	/** Signed links to the customer's photos (expire after a week). */
 	photoLinks?: string[];
 	photoCount?: number;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
 	const { lead, reference, vehicle } = args;
+	const crmUrl = args.leadId
+		? `${site.url}/admin/crm/leads?lead=${encodeURIComponent(args.leadId)}`
+		: "";
 	const photoLinks = args.photoLinks ?? [];
 	const photoCount = args.photoCount ?? 0;
 	const photoLinksHtml = photoLinks
@@ -108,8 +109,8 @@ export async function sendDealerLeadNotification(args: {
 			? ""
 			: `<h2 style="margin:20px 0 8px;font-size:15px;color:#111;">Photos (${photoCount})</h2>` +
 				(photoLinks.length > 0
-					? `<p style="margin:0 0 6px;">${photoLinksHtml}</p><p style="margin:0;font-size:12px;color:#737373;">These links expire in 7 days. The photos are always in Admin → Leads.</p>`
-					: `<p style="margin:0;">View them in Admin → Leads.</p>`);
+					? `<p style="margin:0 0 6px;">${photoLinksHtml}</p><p style="margin:0;font-size:12px;color:#737373;">These links expire in 7 days. The photos are always in Admin → CRM.</p>`
+					: `<p style="margin:0;">View them in Admin → CRM.</p>`);
 	const { RESEND_FROM } = getServerEnv();
 	const label = LEAD_LABELS[lead.type];
 	const subject = headerSafe(
@@ -142,16 +143,18 @@ export async function sendDealerLeadNotification(args: {
 <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:24px;">
 <p style="margin:0 0 4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#737373;">${esc(site.name)} · ${esc(reference)}</p>
 <h1 style="margin:0 0 16px;font-size:20px;color:#111;">${esc(label)}</h1>
+${crmUrl ? `<p style="margin:0 0 16px;"><a href="${esc(crmUrl)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:8px 14px;border-radius:6px;">Open in CRM</a></p>` : ""}
 <table style="border-collapse:collapse;">${table(contactRows)}</table>
 ${vehicle ? `<h2 style="margin:20px 0 8px;font-size:15px;color:#111;">Vehicle</h2><table style="border-collapse:collapse;">${table(vehicleRows)}</table><p style="margin:8px 0 0;"><a href="${esc(vehicle.url)}">Open the listing</a></p>` : ""}
 ${detailRows(lead).length ? `<h2 style="margin:20px 0 8px;font-size:15px;color:#111;">Details</h2><table style="border-collapse:collapse;">${table(detailRows(lead))}</table>` : ""}
 ${photosHtml}
 ${lead.message ? `<h2 style="margin:20px 0 8px;font-size:15px;color:#111;">Message</h2><p style="margin:0;white-space:pre-wrap;color:#111;">${esc(lead.message)}</p>` : ""}
-<p style="margin:20px 0 0;font-size:12px;color:#737373;">Sent from ${esc(args.sourceUrl || site.url)}. Reply to this email to answer the customer directly. All leads are in Admin → Leads.</p>
+<p style="margin:20px 0 0;font-size:12px;color:#737373;">Sent from ${esc(args.sourceUrl || site.url)}. Reply to this email to answer the customer directly. All leads are in Admin → CRM.</p>
 </div></body></html>`;
 
 	const text = [
 		`${label} (${reference})`,
+		...(crmUrl ? [`Open in CRM: ${crmUrl}`] : []),
 		"",
 		...contactRows.map(([k, v]) => `${k}: ${v}`),
 		...(vehicle
@@ -165,7 +168,7 @@ ${lead.message ? `<h2 style="margin:20px 0 8px;font-size:15px;color:#111;">Messa
 					"",
 					`Photos (${photoCount}):`,
 					...photoLinks,
-					"Links expire in 7 days. Photos are also in Admin → Leads.",
+					"Links expire in 7 days. Photos are also in Admin → CRM.",
 				]
 			: []),
 		...(lead.message ? ["", "Message:", lead.message] : []),
@@ -221,6 +224,61 @@ ${phoneLine ? `<p style="margin:0 0 12px;">${esc(phoneLine)}</p>` : ""}
 			to: [lead.email],
 			replyTo: args.replyTo,
 			subject: headerSafe(`We received your request – ${site.name}`),
+			html,
+			text,
+		});
+		if (error) return { ok: false, error: error.message || "Resend error" };
+		return { ok: true };
+	} catch (err) {
+		return {
+			ok: false,
+			error: err instanceof Error ? err.message : "Email delivery error",
+		};
+	}
+}
+
+/** CRM: tells the customer their test drive is booked (sent only when the dealer ticks the box). */
+export async function sendAppointmentConfirmation(args: {
+	to: string;
+	name: string;
+	vehicleTitle: string | null;
+	when: string;
+	replyTo?: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+	const { RESEND_FROM } = getServerEnv();
+	const first = args.name.trim().split(/\s+/)[0] ?? "";
+	const what = args.vehicleTitle
+		? `your test drive of the ${args.vehicleTitle}`
+		: "your visit";
+	const address = `${site.address.street}, ${site.address.city}, ${site.address.region} ${site.address.postalCode}`;
+	const phoneLine = site.phone
+		? `Need to change the time? Call or text us on ${site.phone}.`
+		: "Need to change the time? Just reply to this email.";
+	const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f5f5f5;font-family:Inter,-apple-system,'Segoe UI',sans-serif;font-size:15px;line-height:1.5;">
+<div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:24px;color:#111;">
+<p style="margin:0 0 12px;">Hi ${esc(first)},</p>
+<p style="margin:0 0 12px;">You're booked: ${esc(what)} on <strong>${esc(args.when)}</strong>.</p>
+<p style="margin:0 0 12px;">Where: ${esc(site.name)}, ${esc(address)} (<a href="${esc(site.mapsDirections)}">directions</a>)<br/>Please bring a valid driver's licence.</p>
+<p style="margin:0 0 12px;">${esc(phoneLine)}</p>
+<p style="margin:0;">${esc(site.name)}</p>
+</div></body></html>`;
+	const text = `Hi ${first},
+
+You're booked: ${what} on ${args.when}.
+
+Where: ${site.name}, ${address}
+Directions: ${site.mapsDirections}
+Please bring a valid driver's licence.
+
+${phoneLine}
+
+${site.name}`;
+	try {
+		const { error } = await getResend().emails.send({
+			from: RESEND_FROM,
+			to: [args.to],
+			replyTo: args.replyTo,
+			subject: headerSafe(`Your test drive is booked – ${site.name}`),
 			html,
 			text,
 		});

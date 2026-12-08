@@ -26,11 +26,17 @@ import { Route as TradeInRouteImport } from './routes/trade-in'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAnalyticsRouteImport } from './routes/admin.analytics'
 import { Route as AdminBackupRouteImport } from './routes/admin.backup'
+import { Route as AdminCrmRouteImport } from './routes/admin.crm'
 import { Route as AdminFeaturedRouteImport } from './routes/admin.featured'
 import { Route as AdminLeadsRouteImport } from './routes/admin.leads'
 import { Route as AdminLoginRouteImport } from './routes/admin.login'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as VehicleSlugRouteImport } from './routes/vehicle.$slug'
+import { Route as AdminCrmIndexRouteImport } from './routes/admin.crm.index'
+import { Route as AdminCrmAppointmentsRouteImport } from './routes/admin.crm.appointments'
+import { Route as AdminCrmCustomersRouteImport } from './routes/admin.crm.customers'
+import { Route as AdminCrmLeadsRouteImport } from './routes/admin.crm.leads'
+import { Route as AdminCrmTemplatesRouteImport } from './routes/admin.crm.templates'
 import { Route as AdminInventoryIndexRouteImport } from './routes/admin.inventory.index'
 import { Route as AdminInventoryIdRouteImport } from './routes/admin.inventory.$id'
 import { Route as AdminInventoryNewRouteImport } from './routes/admin.inventory.new'
@@ -120,6 +126,11 @@ const AdminBackupRoute = AdminBackupRouteImport.update({
   path: '/backup',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminCrmRoute = AdminCrmRouteImport.update({
+  id: '/crm',
+  path: '/crm',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminFeaturedRoute = AdminFeaturedRouteImport.update({
   id: '/featured',
   path: '/featured',
@@ -144,6 +155,31 @@ const VehicleSlugRoute = VehicleSlugRouteImport.update({
   id: '/vehicle/$slug',
   path: '/vehicle/$slug',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminCrmIndexRoute = AdminCrmIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminCrmRoute,
+} as any)
+const AdminCrmAppointmentsRoute = AdminCrmAppointmentsRouteImport.update({
+  id: '/appointments',
+  path: '/appointments',
+  getParentRoute: () => AdminCrmRoute,
+} as any)
+const AdminCrmCustomersRoute = AdminCrmCustomersRouteImport.update({
+  id: '/customers',
+  path: '/customers',
+  getParentRoute: () => AdminCrmRoute,
+} as any)
+const AdminCrmLeadsRoute = AdminCrmLeadsRouteImport.update({
+  id: '/leads',
+  path: '/leads',
+  getParentRoute: () => AdminCrmRoute,
+} as any)
+const AdminCrmTemplatesRoute = AdminCrmTemplatesRouteImport.update({
+  id: '/templates',
+  path: '/templates',
+  getParentRoute: () => AdminCrmRoute,
 } as any)
 const AdminInventoryIndexRoute = AdminInventoryIndexRouteImport.update({
   id: '/inventory/',
@@ -178,14 +214,20 @@ export interface FileRoutesByFullPath {
   '/trade-in': typeof TradeInRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/backup': typeof AdminBackupRoute
+  '/admin/crm': typeof AdminCrmRouteWithChildren
   '/admin/featured': typeof AdminFeaturedRoute
   '/admin/leads': typeof AdminLeadsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
   '/admin/': typeof AdminIndexRoute
+  '/admin/crm/appointments': typeof AdminCrmAppointmentsRoute
+  '/admin/crm/customers': typeof AdminCrmCustomersRoute
+  '/admin/crm/leads': typeof AdminCrmLeadsRoute
+  '/admin/crm/templates': typeof AdminCrmTemplatesRoute
   '/admin/inventory/$id': typeof AdminInventoryIdRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/admin/crm/': typeof AdminCrmIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
 }
 export interface FileRoutesByTo {
@@ -210,8 +252,13 @@ export interface FileRoutesByTo {
   '/admin/settings': typeof AdminSettingsRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
   '/admin': typeof AdminIndexRoute
+  '/admin/crm/appointments': typeof AdminCrmAppointmentsRoute
+  '/admin/crm/customers': typeof AdminCrmCustomersRoute
+  '/admin/crm/leads': typeof AdminCrmLeadsRoute
+  '/admin/crm/templates': typeof AdminCrmTemplatesRoute
   '/admin/inventory/$id': typeof AdminInventoryIdRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/admin/crm': typeof AdminCrmIndexRoute
   '/admin/inventory': typeof AdminInventoryIndexRoute
 }
 export interface FileRoutesById {
@@ -232,14 +279,20 @@ export interface FileRoutesById {
   '/trade-in': typeof TradeInRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/backup': typeof AdminBackupRoute
+  '/admin/crm': typeof AdminCrmRouteWithChildren
   '/admin/featured': typeof AdminFeaturedRoute
   '/admin/leads': typeof AdminLeadsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
   '/admin/': typeof AdminIndexRoute
+  '/admin/crm/appointments': typeof AdminCrmAppointmentsRoute
+  '/admin/crm/customers': typeof AdminCrmCustomersRoute
+  '/admin/crm/leads': typeof AdminCrmLeadsRoute
+  '/admin/crm/templates': typeof AdminCrmTemplatesRoute
   '/admin/inventory/$id': typeof AdminInventoryIdRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/admin/crm/': typeof AdminCrmIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
 }
 export interface FileRouteTypes {
@@ -261,14 +314,20 @@ export interface FileRouteTypes {
     | '/trade-in'
     | '/admin/analytics'
     | '/admin/backup'
+    | '/admin/crm'
     | '/admin/featured'
     | '/admin/leads'
     | '/admin/login'
     | '/admin/settings'
     | '/vehicle/$slug'
     | '/admin/'
+    | '/admin/crm/appointments'
+    | '/admin/crm/customers'
+    | '/admin/crm/leads'
+    | '/admin/crm/templates'
     | '/admin/inventory/$id'
     | '/admin/inventory/new'
+    | '/admin/crm/'
     | '/admin/inventory/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -293,8 +352,13 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/vehicle/$slug'
     | '/admin'
+    | '/admin/crm/appointments'
+    | '/admin/crm/customers'
+    | '/admin/crm/leads'
+    | '/admin/crm/templates'
     | '/admin/inventory/$id'
     | '/admin/inventory/new'
+    | '/admin/crm'
     | '/admin/inventory'
   id:
     | '__root__'
@@ -314,14 +378,20 @@ export interface FileRouteTypes {
     | '/trade-in'
     | '/admin/analytics'
     | '/admin/backup'
+    | '/admin/crm'
     | '/admin/featured'
     | '/admin/leads'
     | '/admin/login'
     | '/admin/settings'
     | '/vehicle/$slug'
     | '/admin/'
+    | '/admin/crm/appointments'
+    | '/admin/crm/customers'
+    | '/admin/crm/leads'
+    | '/admin/crm/templates'
     | '/admin/inventory/$id'
     | '/admin/inventory/new'
+    | '/admin/crm/'
     | '/admin/inventory/'
   fileRoutesById: FileRoutesById
 }
@@ -464,6 +534,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminBackupRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/crm': {
+      id: '/admin/crm'
+      path: '/crm'
+      fullPath: '/admin/crm'
+      preLoaderRoute: typeof AdminCrmRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/featured': {
       id: '/admin/featured'
       path: '/featured'
@@ -499,6 +576,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VehicleSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/crm/': {
+      id: '/admin/crm/'
+      path: '/'
+      fullPath: '/admin/crm/'
+      preLoaderRoute: typeof AdminCrmIndexRouteImport
+      parentRoute: typeof AdminCrmRoute
+    }
+    '/admin/crm/appointments': {
+      id: '/admin/crm/appointments'
+      path: '/appointments'
+      fullPath: '/admin/crm/appointments'
+      preLoaderRoute: typeof AdminCrmAppointmentsRouteImport
+      parentRoute: typeof AdminCrmRoute
+    }
+    '/admin/crm/customers': {
+      id: '/admin/crm/customers'
+      path: '/customers'
+      fullPath: '/admin/crm/customers'
+      preLoaderRoute: typeof AdminCrmCustomersRouteImport
+      parentRoute: typeof AdminCrmRoute
+    }
+    '/admin/crm/leads': {
+      id: '/admin/crm/leads'
+      path: '/leads'
+      fullPath: '/admin/crm/leads'
+      preLoaderRoute: typeof AdminCrmLeadsRouteImport
+      parentRoute: typeof AdminCrmRoute
+    }
+    '/admin/crm/templates': {
+      id: '/admin/crm/templates'
+      path: '/templates'
+      fullPath: '/admin/crm/templates'
+      preLoaderRoute: typeof AdminCrmTemplatesRouteImport
+      parentRoute: typeof AdminCrmRoute
+    }
     '/admin/inventory/': {
       id: '/admin/inventory/'
       path: '/inventory'
@@ -523,9 +635,30 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AdminCrmRouteChildren {
+  AdminCrmAppointmentsRoute: typeof AdminCrmAppointmentsRoute
+  AdminCrmCustomersRoute: typeof AdminCrmCustomersRoute
+  AdminCrmLeadsRoute: typeof AdminCrmLeadsRoute
+  AdminCrmTemplatesRoute: typeof AdminCrmTemplatesRoute
+  AdminCrmIndexRoute: typeof AdminCrmIndexRoute
+}
+
+const AdminCrmRouteChildren: AdminCrmRouteChildren = {
+  AdminCrmAppointmentsRoute: AdminCrmAppointmentsRoute,
+  AdminCrmCustomersRoute: AdminCrmCustomersRoute,
+  AdminCrmLeadsRoute: AdminCrmLeadsRoute,
+  AdminCrmTemplatesRoute: AdminCrmTemplatesRoute,
+  AdminCrmIndexRoute: AdminCrmIndexRoute,
+}
+
+const AdminCrmRouteWithChildren = AdminCrmRoute._addFileChildren(
+  AdminCrmRouteChildren,
+)
+
 interface AdminRouteChildren {
   AdminAnalyticsRoute: typeof AdminAnalyticsRoute
   AdminBackupRoute: typeof AdminBackupRoute
+  AdminCrmRoute: typeof AdminCrmRouteWithChildren
   AdminFeaturedRoute: typeof AdminFeaturedRoute
   AdminLeadsRoute: typeof AdminLeadsRoute
   AdminLoginRoute: typeof AdminLoginRoute
@@ -539,6 +672,7 @@ interface AdminRouteChildren {
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAnalyticsRoute: AdminAnalyticsRoute,
   AdminBackupRoute: AdminBackupRoute,
+  AdminCrmRoute: AdminCrmRouteWithChildren,
   AdminFeaturedRoute: AdminFeaturedRoute,
   AdminLeadsRoute: AdminLeadsRoute,
   AdminLoginRoute: AdminLoginRoute,

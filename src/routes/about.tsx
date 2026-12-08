@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Navigation, User } from "lucide-react";
+import { ArrowRight, User } from "lucide-react";
 import { Carousel } from "#/components/carousel/carousel";
+import { DirectionsButton } from "#/components/common/directions-button";
 import { OpenStatus } from "#/components/common/open-status";
 import { Reveal } from "#/components/common/reveal";
 import { Breadcrumbs } from "#/components/layout/page-header";
@@ -210,15 +211,7 @@ function AboutPage() {
 							<OpenStatus pill className="mt-6" />
 						</div>
 						<div className="flex flex-wrap gap-3 lg:justify-end">
-							<Button asChild>
-								<a
-									href={site.mapsDirections}
-									target="_blank"
-									rel="noopener noreferrer"
-								>
-									<Navigation /> Directions
-								</a>
-							</Button>
+							<DirectionsButton page="about" />
 							<Button asChild variant="outline">
 								<Link to="/inventory">
 									Browse inventory <ArrowRight />

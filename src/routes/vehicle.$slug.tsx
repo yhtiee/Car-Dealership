@@ -31,8 +31,10 @@ import {
 	VehicleOverview,
 	VehicleSpecs,
 	VehicleWalkaround,
+	vehicleUrl,
 } from "#/components/vehicle/vehicle-detail";
 import { VehicleSlide } from "#/components/vehicle/vehicle-slide";
+import { vehicleSmsMessage } from "#/lib/contact-links";
 import { miles, money } from "#/lib/format";
 import { LEAD_LABELS, type LeadType } from "#/lib/leads";
 import { jsonLd, seo } from "#/lib/seo";
@@ -312,6 +314,7 @@ function VehiclePage() {
 				open={findOneOpen}
 				onOpenChange={setFindOneOpen}
 				makes={[v.make]}
+				stock={v.stock}
 				initial={{
 					make: v.make,
 					model: v.model,
@@ -339,6 +342,8 @@ function VehiclePage() {
 						</button>
 					)
 				}
+				smsBody={vehicleSmsMessage(v, vehicleUrl(v))}
+				stock={v.stock}
 			/>
 		</div>
 	);

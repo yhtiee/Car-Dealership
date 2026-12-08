@@ -18,6 +18,12 @@ const serverEnvSchema = z.object({
 	LEAD_NOTIFY_EMAILS: z.string().optional().default(""),
 	/** Private bucket for customer photos from sell / trade-in forms. */
 	LEAD_PHOTOS_BUCKET: z.string().optional().default("lead-photos"),
+	/** CRM hand-off (PRD LD-07). Each is off while empty. */
+	LEAD_WEBHOOK_URL: z.string().optional().default(""),
+	/** Signs webhook bodies: X-AutoRoyal-Signature: sha256=<hex hmac>. */
+	LEAD_WEBHOOK_SECRET: z.string().optional().default(""),
+	/** Comma-separated CRM lead inboxes that read ADF/XML (VinSolutions, DealerSocket, Elead…). */
+	LEAD_ADF_EMAILS: z.string().optional().default(""),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
@@ -47,6 +53,9 @@ export function getServerEnv(): ServerEnv {
 		RESEND_FROM: process.env.RESEND_FROM || undefined,
 		LEAD_NOTIFY_EMAILS: process.env.LEAD_NOTIFY_EMAILS || undefined,
 		LEAD_PHOTOS_BUCKET: process.env.LEAD_PHOTOS_BUCKET || undefined,
+		LEAD_WEBHOOK_URL: process.env.LEAD_WEBHOOK_URL || undefined,
+		LEAD_WEBHOOK_SECRET: process.env.LEAD_WEBHOOK_SECRET || undefined,
+		LEAD_ADF_EMAILS: process.env.LEAD_ADF_EMAILS || undefined,
 	});
 	if (!parsed.success) {
 		const issues = parsed.error.issues
