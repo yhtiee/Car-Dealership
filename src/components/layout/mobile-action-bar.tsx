@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { LayoutGrid, MessageSquare, Phone } from "lucide-react";
 import type * as React from "react";
+import { smsHref, trackContact } from "#/lib/contact-links";
 import { site } from "#/lib/site";
 
 const item =
@@ -10,7 +11,17 @@ const item =
  * Thumb-reachable Call / Text / primary action on phones (PRD VDP-27, GL-03).
  * Pages can replace the primary action (e.g. vehicle page → "Availability").
  */
-export function MobileActionBar({ primary }: { primary?: React.ReactNode }) {
+export function MobileActionBar({
+	primary,
+	smsBody,
+	stock,
+}: {
+	primary?: React.ReactNode;
+	/** Pre-filled text (vehicle pages name the car). */
+	smsBody?: string;
+	/** Vehicle the Call / Text taps are about (analytics). */
+	stock?: string;
+}) {
 	const hasPhone = Boolean(site.tel && site.sms);
 	return (
 		<nav
@@ -21,10 +32,18 @@ export function MobileActionBar({ primary }: { primary?: React.ReactNode }) {
 		>
 			{hasPhone ? (
 				<>
-					<a href={`tel:${site.tel}`} className={item}>
+					<a
+						href={`tel:${site.tel}`}
+						className={item}
+						onClick={() => trackContact("call", stock)}
+					>
 						<Phone className="size-[18px]" /> Call
 					</a>
-					<a href={`sms:${site.sms}`} className={item}>
+					<a
+						href={smsHref(smsBody)}
+						className={item}
+						onClick={() => trackContact("text", stock)}
+					>
 						<MessageSquare className="size-[18px]" /> Text
 					</a>
 				</>

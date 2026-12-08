@@ -231,6 +231,11 @@ export const dealerSettingsTable = pgTable("dealer_settings", {
 		.notNull()
 		.default(""),
 	historyReportApiKey: text("history_report_api_key").notNull().default(""),
+	/** CRM reply templates (Admin → CRM → Templates). Empty = use the built-in defaults. */
+	replyTemplates: jsonb("reply_templates")
+		.$type<{ id: string; name: string; body: string }[]>()
+		.notNull()
+		.default([]),
 	updatedBy: text("updated_by").notNull().default(""),
 	updatedAt: timestamp("updated_at", { withTimezone: true })
 		.notNull()
@@ -274,6 +279,21 @@ export const leadsTable = pgTable("leads", {
 	photos: jsonb("photos").$type<string[]>().notNull().default([]),
 	notifiedAt: timestamp("notified_at", { withTimezone: true }),
 	notifyError: text("notify_error"),
+	/** Delivered to the CRM webhook and/or ADF inbox (PRD LD-07); null if off or failed. */
+	crmSentAt: timestamp("crm_sent_at", { withTimezone: true }),
+	/** CRM: next reminder to get back to the customer. */
+	nextFollowUpAt: timestamp("next_follow_up_at", { withTimezone: true }),
+	followUpNote: text("follow_up_note").notNull().default(""),
+	/** CRM: confirmed test drive / visit (may differ from the requested time). */
+	appointmentAt: timestamp("appointment_at", { withTimezone: true }),
+	/** "" | scheduled | showed | no_show | cancelled */
+	appointmentStatus: text("appointment_status").notNull().default(""),
+	/** First logged call / text / email, or the move to Contacted (speed-to-lead). */
+	firstContactedAt: timestamp("first_contacted_at", { withTimezone: true }),
+	lostReason: text("lost_reason").notNull().default(""),
+	soldVehicleId: integer("sold_vehicle_id").references(() => vehiclesTable.id, {
+		onDelete: "set null",
+	}),
 	createdAt: timestamp("created_at", { withTimezone: true })
 		.notNull()
 		.defaultNow(),
@@ -294,3 +314,26 @@ export const leadPhotoUploadsTable = pgTable("lead_photo_uploads", {
 		.notNull()
 		.defaultNow(),
 });
+
+/** CRM timeline: what happened on a lead, newest first in the UI. */
+export const leadActivitiesTable = pgTable("lead_activities", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	leadId: uuid("lead_id")
+		.notNull()
+		.references(() => leadsTable.id, { onDelete: "cascade" }),
+	/** note | call | text | email | status | appointment | follow_up | system */
+	kind: text("kind").notNull(),
+	/** reached | voicemail | no_answer | replied | sent ("" for non-contact kinds) */
+	outcome: text("outcome").notNull().default(""),
+	body: text("body").notNull().default(""),
+	actorEmail: text("actor_email").notNull().default(""),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+/** Row types for *.functions.ts files: import with `import type` so the schema stays server-side. */
+export type LeadRow = typeof leadsTable.$inferSelect;
+export type LeadUpdate = Partial<typeof leadsTable.$inferInsert>;
+export type LeadActivityRow = typeof leadActivitiesTable.$inferSelect;
+export type LeadActivityInsert = typeof leadActivitiesTable.$inferInsert;

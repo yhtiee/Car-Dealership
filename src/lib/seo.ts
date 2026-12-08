@@ -1,3 +1,4 @@
+import { googleMapsPlaceUrl } from "./maps";
 import { site } from "./site";
 
 /**
@@ -81,6 +82,7 @@ export function dealerJsonLd() {
 			postalCode: site.address.postalCode,
 			addressCountry: site.address.country,
 		},
+		hasMap: googleMapsPlaceUrl(),
 		geo: {
 			"@type": "GeoCoordinates",
 			latitude: site.geo.lat,

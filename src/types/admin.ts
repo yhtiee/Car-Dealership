@@ -103,7 +103,8 @@ export type AuditAction =
 	| "inventory_exported"
 	| "backup_created"
 	| "backup_restored"
-	| "lead_updated";
+	| "lead_updated"
+	| "crm_templates_updated";
 
 export interface AuditLogEntry {
 	id: string;

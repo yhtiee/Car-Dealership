@@ -1,13 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import {
-	ArrowRight,
-	FileText,
-	MessageSquare,
-	Navigation,
-	Star,
-	Tag,
-} from "lucide-react";
-import { MapPlaceholder } from "#/components/common/map-placeholder";
+import { ArrowRight, FileText, MessageSquare, Star, Tag } from "lucide-react";
+import { DealerMap } from "#/components/common/dealer-map";
+import { DirectionsButton } from "#/components/common/directions-button";
 import { HoursTable, OpenStatus } from "#/components/common/open-status";
 import { Reveal } from "#/components/common/reveal";
 import { SectionHeading } from "#/components/layout/page-header";
@@ -262,7 +256,7 @@ export function VisitUs() {
 		<section className="section" aria-labelledby="visit-h">
 			<div className="container-page grid gap-4 lg:grid-cols-[7fr_5fr] lg:gap-5">
 				<Reveal>
-					<MapPlaceholder className="aspect-[4/3] lg:aspect-auto lg:h-full lg:min-h-[520px]" />
+					<DealerMap className="aspect-[4/3] lg:aspect-auto lg:h-full lg:min-h-[520px]" />
 				</Reveal>
 				<Reveal
 					delay={60}
@@ -280,15 +274,7 @@ export function VisitUs() {
 					<OpenStatus pill className="mt-4.5 mb-2" />
 					<HoursTable className="mt-2" />
 					<div className="mt-6 flex flex-wrap gap-2.5">
-						<Button asChild className="flex-[1_1_160px]">
-							<a
-								href={site.mapsDirections}
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								<Navigation /> Directions
-							</a>
-						</Button>
+						<DirectionsButton page="home" className="flex-[1_1_160px]" />
 						<Button asChild variant="outline" className="flex-[1_1_160px]">
 							<Link to="/contact">
 								<MessageSquare /> Contact us

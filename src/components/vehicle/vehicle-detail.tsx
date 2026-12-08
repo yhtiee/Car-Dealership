@@ -40,6 +40,7 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "#/components/ui/popover";
+import { smsHref, trackContact, vehicleSmsMessage } from "#/lib/contact-links";
 import { estimateMonthly } from "#/lib/finance";
 import { miles, money } from "#/lib/format";
 import { resolveVehicleHistoryReport } from "#/lib/history-report";
@@ -558,9 +559,7 @@ export function LeadActions({
 	vehicle: Vehicle;
 	onLead: (t: LeadType) => void;
 }) {
-	const smsBody = encodeURIComponent(
-		`Hi, I'm interested in the ${v.fullTitle} (Stock ${v.stock}): ${vehicleUrl(v)}`,
-	);
+	const smsBody = vehicleSmsMessage(v, vehicleUrl(v));
 	return (
 		<div className="grid w-full min-w-0 gap-2.5">
 			<Button onClick={() => onLead("availability")} className="w-full">
@@ -601,7 +600,10 @@ export function LeadActions({
 						variant="outline"
 						className="w-full min-w-0"
 					>
-						<a href={`tel:${site.tel}`}>
+						<a
+							href={`tel:${site.tel}`}
+							onClick={() => trackContact("call", v.stock)}
+						>
 							<Phone className="size-4 shrink-0" /> Call
 						</a>
 					</Button>
@@ -611,7 +613,10 @@ export function LeadActions({
 						variant="outline"
 						className="w-full min-w-0"
 					>
-						<a href={`sms:${site.sms}?&body=${smsBody}`}>
+						<a
+							href={smsHref(smsBody)}
+							onClick={() => trackContact("text", v.stock)}
+						>
 							<MessageSquare className="size-4 shrink-0" /> Text
 						</a>
 					</Button>

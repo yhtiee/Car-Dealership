@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
+import type { VehicleEventType } from "#/lib/admin/analytics";
 import {
 	buildInventoryCsv,
 	type FullBackupPayload,
@@ -412,7 +413,7 @@ export const getAdminBootstrapFn = createServerFn({ method: "GET" }).handler(
 			backupHistory,
 			events: events.map((e) => ({
 				vehicleId: e.vehicleId,
-				eventType: e.eventType as "view" | "inquiry",
+				eventType: e.eventType as VehicleEventType,
 				createdAt: e.createdAt.toISOString(),
 			})),
 		};

@@ -6,18 +6,21 @@ import { site } from "#/lib/site";
 import { getDb } from "#/server/db";
 import {
 	adminUsersTable,
+	leadActivitiesTable,
 	leadPhotoUploadsTable,
 	leadsTable,
 } from "#/server/db/schema";
 import { getServerEnv, hasDatabaseUrl } from "#/server/env";
 import { inventory, recordVehicleEvent } from "./inventory-repository";
+import type { LeadVehicleSnapshot } from "./leads/adf";
+import { deliverLeadToCrm } from "./leads/crm";
 import {
-	type LeadVehicleSnapshot,
 	sendCustomerLeadAutoReply,
 	sendDealerLeadNotification,
 } from "./leads/email";
 import {
 	deviceTypeFrom,
+	isLikelyBot,
 	requestIpHash,
 	requestUserAgent,
 } from "./request-meta";
@@ -51,6 +54,42 @@ async function leadRecipients(): Promise<string[]> {
 		.from(adminUsersTable);
 	return owners.map((o) => o.email);
 }
+
+/** Call/text taps per visitor per window (best effort, per server instance). */
+const MAX_CLICKS_PER_WINDOW = 30;
+const CLICK_WINDOW_MS = 10 * 60_000;
+const clickLog = new Map<string, number[]>();
+
+function allowClick(key: string): boolean {
+	const now = Date.now();
+	const recent = (clickLog.get(key) ?? []).filter(
+		(t) => now - t < CLICK_WINDOW_MS,
+	);
+	if (recent.length >= MAX_CLICKS_PER_WINDOW) return false;
+	recent.push(now);
+	clickLog.set(key, recent);
+	if (clickLog.size > 5000) clickLog.clear();
+	return true;
+}
+
+/**
+ * Public: a visitor tapped Call or Text about a vehicle (PRD §9.1).
+ * Counted as a vehicle analytics event, not a form lead. Never throws.
+ */
+export const trackContactClickFn = createServerFn({ method: "POST" })
+	.validator(
+		z.object({
+			kind: z.enum(["call", "text"]),
+			stock: z.string().max(20).optional(),
+		}),
+	)
+	.handler(async ({ data }) => {
+		if (!data.stock || isLikelyBot()) return { ok: true as const };
+		if (!allowClick(requestIpHash() || "anon")) return { ok: true as const };
+		const vehicle = await inventory.byStock(data.stock).catch(() => null);
+		if (vehicle) await recordVehicleEvent(vehicle.id, data.kind);
+		return { ok: true as const };
+	});
 
 /**
  * Public: signed upload URL for one customer photo (sell / trade-in form).
@@ -123,9 +162,14 @@ export const submitLead = createServerFn({ method: "POST" })
 		const vehicle = data.stock ? await inventory.byStock(data.stock) : null;
 		const snapshot: LeadVehicleSnapshot | null = vehicle
 			? {
+					id: vehicle.id,
 					stock: vehicle.stock,
 					vin: vehicle.vin,
 					title: vehicle.fullTitle,
+					year: vehicle.year,
+					make: vehicle.make,
+					model: vehicle.model,
+					trim: vehicle.trim || undefined,
 					price: vehicle.price,
 					url: `${site.url}/vehicle/${vehicle.slug}`,
 				}
@@ -235,7 +279,7 @@ export const submitLead = createServerFn({ method: "POST" })
 				ipHash,
 				photos,
 			})
-			.returning({ id: leadsTable.id });
+			.returning({ id: leadsTable.id, createdAt: leadsTable.createdAt });
 
 		if (photos.length > 0) {
 			await db
@@ -245,6 +289,11 @@ export const submitLead = createServerFn({ method: "POST" })
 		}
 
 		if (vehicle) void recordVehicleEvent(vehicle.id, "inquiry");
+		// CRM timeline starts at the enquiry. Best effort: never fail the submission.
+		await db
+			.insert(leadActivitiesTable)
+			.values({ leadId: saved.id, kind: "system", body: "Enquiry received" })
+			.catch((err) => console.error("[lead] activity insert failed", err));
 
 		// Await the emails: serverless functions can stop as soon as the response is sent.
 		const recipients = await leadRecipients();
@@ -257,7 +306,7 @@ export const submitLead = createServerFn({ method: "POST" })
 						},
 					)
 				: [];
-		const [dealer, customer] = await Promise.all([
+		const [dealer, customer, crm] = await Promise.all([
 			recipients.length > 0
 				? sendDealerLeadNotification({
 						to: recipients,
@@ -265,6 +314,7 @@ export const submitLead = createServerFn({ method: "POST" })
 						reference,
 						vehicle: snapshot,
 						sourceUrl: attribution?.pageUrl ?? "",
+						leadId: saved.id,
 						photoLinks: photoLinks.map((p) => p.url),
 						photoCount: photos.length,
 					})
@@ -278,17 +328,26 @@ export const submitLead = createServerFn({ method: "POST" })
 				vehicle: snapshot,
 				replyTo: recipients[0],
 			}),
+			deliverLeadToCrm({
+				lead,
+				reference,
+				createdAt: saved.createdAt,
+				vehicle: snapshot,
+				attribution,
+			}),
 		]);
 
 		const errors = [
 			dealer.ok ? null : `dealer: ${dealer.error}`,
 			customer.ok ? null : `customer: ${customer.error}`,
+			...crm.errors.map((e) => `crm ${e}`),
 		].filter(Boolean);
 		if (errors.length) console.error("[lead] email problem", reference, errors);
 		await db
 			.update(leadsTable)
 			.set({
 				notifiedAt: dealer.ok ? new Date() : null,
+				crmSentAt: crm.sent ? new Date() : null,
 				notifyError: errors.length ? errors.join("; ").slice(0, 500) : null,
 			})
 			.where(eq(leadsTable.id, saved.id));

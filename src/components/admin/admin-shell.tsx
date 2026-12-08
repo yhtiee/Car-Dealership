@@ -3,9 +3,9 @@ import { cn } from "cn";
 import {
 	BarChart3,
 	Car,
+	Contact,
 	DatabaseBackup,
 	ExternalLink,
-	Inbox,
 	LogOut,
 	Menu,
 	Moon,
@@ -16,7 +16,7 @@ import {
 	Star,
 	Sun,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Separator } from "#/components/ui/separator";
@@ -31,6 +31,7 @@ import { useAdminAuth } from "#/lib/admin/auth-context";
 import { useAdminInventory } from "#/lib/admin/store";
 import { useTheme } from "#/lib/theme";
 import { adminLogoutFn } from "#/server/admin-auth.functions";
+import { crmBadgeFn } from "#/server/admin-leads.functions";
 import type { AdminSession } from "#/types/admin";
 
 const NAV_ITEMS = [
@@ -41,10 +42,10 @@ const NAV_ITEMS = [
 		icon: Car,
 	},
 	{
-		to: "/admin/leads" as const,
-		label: "Leads",
-		shortLabel: "Leads",
-		icon: Inbox,
+		to: "/admin/crm" as const,
+		label: "CRM",
+		shortLabel: "CRM",
+		icon: Contact,
 	},
 	{
 		to: "/admin/analytics" as const,
@@ -79,7 +80,8 @@ function pageTitleFor(pathname: string): string {
 	if (pathname.startsWith("/admin/inventory/new")) return "Add Vehicle";
 	if (pathname.startsWith("/admin/inventory/")) return "Edit Vehicle";
 	if (pathname.startsWith("/admin/inventory")) return "Inventory";
-	if (pathname.startsWith("/admin/leads")) return "Leads";
+	if (pathname.startsWith("/admin/crm") || pathname.startsWith("/admin/leads"))
+		return "CRM";
 	if (pathname.startsWith("/admin/analytics")) return "Analytics";
 	if (pathname.startsWith("/admin/featured")) return "Homepage Featured";
 	if (pathname.startsWith("/admin/backup")) return "Export & Backup";
@@ -100,6 +102,20 @@ export function AdminShell({
 	const { vehicles } = useAdminInventory();
 	const { profile, refreshSession } = useAdminAuth();
 	const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+	/** New leads + follow-ups due: refreshed on every page change. */
+	const [crmBadge, setCrmBadge] = useState(0);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: refetch when the page changes
+	useEffect(() => {
+		let cancelled = false;
+		crmBadgeFn()
+			.then((b) => {
+				if (!cancelled) setCrmBadge(b.newCount + b.dueCount);
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	}, [location.pathname]);
 	const twoFactorEnabled = profile?.twoFactorEnabled ?? false;
 
 	const activeCount = vehicles.filter(
@@ -207,6 +223,14 @@ export function AdminShell({
 							{count !== null && (
 								<span className="text-xs font-medium tabular-nums text-muted-foreground">
 									{count}
+								</span>
+							)}
+							{item.to === "/admin/crm" && crmBadge > 0 && (
+								<span
+									className="min-w-5 rounded-full bg-brand px-1.5 text-center text-[11px] font-semibold leading-5 text-white tabular-nums"
+									title="New leads and follow-ups due"
+								>
+									{crmBadge}
 								</span>
 							)}
 						</Link>
@@ -404,7 +428,14 @@ export function AdminShell({
 									active ? "text-brand" : "text-muted-foreground",
 								)}
 							>
-								<Icon className="size-[18px]" aria-hidden />
+								<span className="relative">
+									<Icon className="size-[18px]" aria-hidden />
+									{item.to === "/admin/crm" && crmBadge > 0 && (
+										<span className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-semibold leading-4 text-white tabular-nums">
+											{crmBadge > 99 ? "99+" : crmBadge}
+										</span>
+									)}
+								</span>
 								<span>{item.shortLabel}</span>
 							</Link>
 						);

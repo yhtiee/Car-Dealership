@@ -49,6 +49,10 @@ export interface AdminLead {
 		title: string;
 		price: number;
 		url: string;
+		year?: number;
+		make?: string;
+		model?: string;
+		trim?: string;
 	} | null;
 	/** Type-specific answers, grouped and formatted for display. */
 	details: LeadDetailSection[];
@@ -62,6 +66,92 @@ export interface AdminLead {
 	photos: string[];
 	notified: boolean;
 	notifyError: string | null;
+	/** CRM hand-off (webhook / ADF): delivered, failed, or not configured / not attempted. */
+	crm: "sent" | "failed" | "off";
+	/** Raw answers (e.g. preferredDate "2026-12-12", preferredTime "10 AM – 11 AM"). */
+	preferredDate: string;
+	preferredTime: string;
+	/** CRM fields (ISO strings, "" when unset). */
+	nextFollowUpAt: string;
+	followUpNote: string;
+	appointmentAt: string;
+	appointmentStatus: AppointmentStatus | "";
+	firstContactedAt: string;
+	lostReason: string;
+	soldVehicleId: number | null;
+	/** Same person across enquiries (email or phone match). Set by groupCustomers. */
+	customerKey: string;
 	createdAt: string;
 	updatedAt: string;
+}
+
+export const APPOINTMENT_STATUSES = [
+	"scheduled",
+	"showed",
+	"no_show",
+	"cancelled",
+] as const;
+export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
+export const APPOINTMENT_STATUS_LABELS: Record<AppointmentStatus, string> = {
+	scheduled: "Scheduled",
+	showed: "Showed",
+	no_show: "No-show",
+	cancelled: "Cancelled",
+};
+
+export const LOST_REASONS = [
+	"Bought elsewhere",
+	"No response",
+	"Financing",
+	"Price",
+	"Not ready to buy",
+	"Vehicle sold to someone else",
+	"Other",
+] as const;
+
+export const ACTIVITY_KINDS = [
+	"note",
+	"call",
+	"text",
+	"email",
+	"status",
+	"appointment",
+	"follow_up",
+	"system",
+] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+/** Kinds the dealer logs by hand (the rest are written automatically). */
+export const CONTACT_KINDS = ["call", "text", "email"] as const;
+export type ContactKind = (typeof CONTACT_KINDS)[number];
+
+export const ACTIVITY_OUTCOMES = [
+	"reached",
+	"voicemail",
+	"no_answer",
+	"replied",
+	"sent",
+] as const;
+export type ActivityOutcome = (typeof ACTIVITY_OUTCOMES)[number];
+export const ACTIVITY_OUTCOME_LABELS: Record<ActivityOutcome, string> = {
+	reached: "Reached",
+	voicemail: "Left voicemail",
+	no_answer: "No answer",
+	replied: "They replied",
+	sent: "Sent",
+};
+
+export interface LeadActivity {
+	id: string;
+	leadId: string;
+	kind: ActivityKind;
+	outcome: ActivityOutcome | "";
+	body: string;
+	actorEmail: string;
+	createdAt: string;
+}
+
+export interface ReplyTemplate {
+	id: string;
+	name: string;
+	body: string;
 }

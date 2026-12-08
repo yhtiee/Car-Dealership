@@ -1,5 +1,6 @@
 import { and, asc, desc, eq } from "drizzle-orm";
 import { SEED_VEHICLES } from "#/data/inventory.seed";
+import type { VehicleEventType } from "#/lib/admin/analytics";
 import { resolveVehicleHistoryReport } from "#/lib/history-report";
 import { isThreeByTwo, PHOTOS, type PhotoKey } from "#/lib/images";
 import {
@@ -104,7 +105,7 @@ export function invalidatePublicInventoryCache(): void {
 /** Best-effort analytics tracking for live vehicle views and inquiries. */
 export async function recordVehicleEvent(
 	vehicleId: number,
-	eventType: "view" | "inquiry",
+	eventType: VehicleEventType,
 ): Promise<void> {
 	if (!hasDatabaseUrl()) return;
 	try {

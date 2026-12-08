@@ -7,6 +7,9 @@ import {
 
 export type AnalyticsTimeframe = "7d" | "30d" | "90d" | "ytd";
 
+/** Stored in vehicle_events.event_type. "call"/"text" = taps on Call / Text about the car. */
+export type VehicleEventType = "view" | "inquiry" | "call" | "text";
+
 export interface ActivityPoint {
 	label: string;
 	views: number;
@@ -36,6 +39,8 @@ export interface VehiclePerformanceRow {
 	daysOnLot: number;
 	views: number;
 	inquiries: number;
+	calls: number;
+	texts: number;
 	conversionRate: number;
 	featured: boolean;
 }
@@ -59,6 +64,9 @@ export interface AnalyticsSnapshot {
 	soldRevenue: number;
 	totalViews: number;
 	totalInquiries: number;
+	/** Taps on Call / Text about a vehicle (real events only; 0 in the demo simulation). */
+	totalCalls: number;
+	totalTexts: number;
 	conversionRate: number;
 	featuredCount: number;
 	activitySeries: ActivityPoint[];
@@ -159,7 +167,7 @@ export function computeAnalytics(
 	now = Date.now(),
 	realEvents?: {
 		vehicleId: number;
-		eventType: "view" | "inquiry";
+		eventType: VehicleEventType;
 		createdAt: string;
 	}[],
 ): AnalyticsSnapshot {
@@ -183,7 +191,7 @@ export function computeAnalytics(
 	const hasRealEvents = Boolean(realEvents && realEvents.length > 0);
 	const eventCountsByVehicle = new Map<
 		number,
-		{ views: number; inquiries: number }
+		{ views: number; inquiries: number; calls: number; texts: number }
 	>();
 	if (hasRealEvents && realEvents) {
 		for (const ev of realEvents) {
@@ -192,9 +200,13 @@ export function computeAnalytics(
 			const cur = eventCountsByVehicle.get(ev.vehicleId) ?? {
 				views: 0,
 				inquiries: 0,
+				calls: 0,
+				texts: 0,
 			};
 			if (ev.eventType === "inquiry") cur.inquiries++;
-			else cur.views++;
+			else if (ev.eventType === "call") cur.calls++;
+			else if (ev.eventType === "text") cur.texts++;
+			else if (ev.eventType === "view") cur.views++;
 			eventCountsByVehicle.set(ev.vehicleId, cur);
 		}
 	}
@@ -202,8 +214,13 @@ export function computeAnalytics(
 	const perfRows: VehiclePerformanceRow[] = active.map((v) => {
 		const daysOnLot = daysSince(v.listedAt, now);
 		const eng = hasRealEvents
-			? (eventCountsByVehicle.get(v.id) ?? { views: 0, inquiries: 0 })
-			: simulateVehicleEngagement(v, timeframe, now);
+			? (eventCountsByVehicle.get(v.id) ?? {
+					views: 0,
+					inquiries: 0,
+					calls: 0,
+					texts: 0,
+				})
+			: { ...simulateVehicleEngagement(v, timeframe, now), calls: 0, texts: 0 };
 		return {
 			id: v.id,
 			title: v.fullTitle,
@@ -213,6 +230,8 @@ export function computeAnalytics(
 			daysOnLot,
 			views: eng.views,
 			inquiries: eng.inquiries,
+			calls: eng.calls,
+			texts: eng.texts,
 			conversionRate:
 				eng.views > 0
 					? Number(((eng.inquiries / eng.views) * 100).toFixed(1))
@@ -242,6 +261,8 @@ export function computeAnalytics(
 
 	const totalViews = perfRows.reduce((s, r) => s + r.views, 0);
 	const totalInquiries = perfRows.reduce((s, r) => s + r.inquiries, 0);
+	const totalCalls = perfRows.reduce((s, r) => s + r.calls, 0);
+	const totalTexts = perfRows.reduce((s, r) => s + r.texts, 0);
 	const conversionRate =
 		totalViews > 0
 			? Number(((totalInquiries / totalViews) * 100).toFixed(1))
@@ -320,6 +341,8 @@ export function computeAnalytics(
 		soldRevenue,
 		totalViews,
 		totalInquiries,
+		totalCalls,
+		totalTexts,
 		conversionRate,
 		featuredCount,
 		activitySeries: buildSeries(
