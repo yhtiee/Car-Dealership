@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { TeamTableSkeleton } from "#/components/admin/admin-skeletons";
 import { StepUpMfaDialog } from "#/components/admin/step-up-mfa-dialog";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -54,7 +55,6 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "#/components/ui/sheet";
-import { Skeleton } from "#/components/ui/skeleton";
 import { Switch } from "#/components/ui/switch";
 import {
 	Table,
@@ -392,7 +392,7 @@ function AdminTeamPage() {
 			</div>
 
 			{!members ? (
-				<Skeleton className="h-56 rounded-xl" />
+				<TeamTableSkeleton />
 			) : (
 				<>
 					{/* Desktop Table */}

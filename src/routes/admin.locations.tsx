@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { LocationsTableSkeleton } from "#/components/admin/admin-skeletons";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -54,7 +55,6 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "#/components/ui/sheet";
-import { Skeleton } from "#/components/ui/skeleton";
 import { Switch } from "#/components/ui/switch";
 import {
 	Table,
@@ -390,7 +390,7 @@ function AdminLocationsPage() {
 			</div>
 
 			{!locations ? (
-				<Skeleton className="h-56 rounded-xl" />
+				<LocationsTableSkeleton />
 			) : (
 				<>
 					{/* Desktop Table */}

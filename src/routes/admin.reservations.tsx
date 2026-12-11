@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { ReservationsListSkeleton } from "#/components/admin/admin-skeletons";
 import { StepUpMfaDialog } from "#/components/admin/step-up-mfa-dialog";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -21,7 +22,6 @@ import {
 } from "#/components/ui/card";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
-import { Skeleton } from "#/components/ui/skeleton";
 import { Switch } from "#/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
 import { Textarea } from "#/components/ui/textarea";
@@ -221,7 +221,7 @@ function AdminReservationsPage() {
 
 				<TabsContent value="list" className="mt-4 space-y-3">
 					{!data ? (
-						<Skeleton className="h-44 rounded-xl" />
+						<ReservationsListSkeleton />
 					) : data.reservations.length === 0 ? (
 						<Card>
 							<CardContent className="py-10 text-center text-sm text-muted-foreground">

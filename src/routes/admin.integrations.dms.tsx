@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { IntegrationCardsSkeleton } from "#/components/admin/admin-skeletons";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import {
@@ -38,7 +39,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "#/components/ui/select";
-import { Skeleton } from "#/components/ui/skeleton";
 import { Switch } from "#/components/ui/switch";
 import { Textarea } from "#/components/ui/textarea";
 import { DMS_PROVIDER_CATALOG, type DmsProvider } from "#/lib/dms-sync";
@@ -325,7 +325,7 @@ function AdminDmsIntegrationsPage() {
 
 			{/* Configured Automated Connections */}
 			{!data ? (
-				<Skeleton className="h-32 rounded-xl" />
+				<IntegrationCardsSkeleton />
 			) : (
 				data.connections.length > 0 && (
 					<div className="grid gap-4 md:grid-cols-2">
