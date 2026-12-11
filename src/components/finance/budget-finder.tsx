@@ -292,12 +292,12 @@ export function BudgetFinder({ vehicles }: { vehicles: Vehicle[] }) {
 				}
 			/>
 
-			<p className="text-[13px] leading-relaxed text-muted-foreground">
+			{/* <p className="text-[13px] leading-relaxed text-muted-foreground">
 				Example APRs by credit band are for illustration only and are not rate
 				quotes or offers of credit. Your actual rate and terms depend on lender
 				approval. Estimates exclude sales tax, title, licence and documentary
 				service fee.
-			</p>
+			</p> */}
 		</div>
 	);
 }

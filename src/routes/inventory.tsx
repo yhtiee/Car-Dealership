@@ -435,9 +435,9 @@ function InventoryPage() {
 						</p>
 					</div>
 				)}
-				<p className="mt-14 max-w-[90ch] text-[13px] leading-relaxed text-muted-foreground">
+				{/* <p className="mt-14 max-w-[90ch] text-[13px] leading-relaxed text-muted-foreground">
 					{ESTIMATE_FOOTNOTE} Sold vehicles are removed automatically.
-				</p>
+				</p> */}
 			</div>
 
 			<FilterDialog

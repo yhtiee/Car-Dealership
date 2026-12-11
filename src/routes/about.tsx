@@ -70,7 +70,7 @@ function AboutPage() {
 							<span className="text-brand">we'd drive ourselves.</span>
 						</h1>
 						<p className="lead max-w-[38ch] lg:pb-2">
-							{site.slogan} {site.name} offers quality pre-owned cars, SUVs and
+							We offer quality pre-owned cars, SUVs and
 							trucks at competitive prices in Everett, WA.
 						</p>
 					</div>
@@ -220,10 +220,10 @@ function AboutPage() {
 						</div>
 					</div>
 				</div>
-				<p className="mt-4 text-[13px] text-muted-foreground">
+				{/* <p className="mt-4 text-[13px] text-muted-foreground">
 					Figures in brackets are placeholders for the client to confirm. WA
 					Dealer License #{site.dealerLicence}.
-				</p>
+				</p> */}
 			</section>
 		</>
 	);
