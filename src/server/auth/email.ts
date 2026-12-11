@@ -1,6 +1,7 @@
 import { Resend } from "resend";
 import { site } from "#/lib/site";
 import {
+	emailButton,
 	esc,
 	headerSafe,
 	helloGreeting,
@@ -124,5 +125,80 @@ export async function sendAdminOtpEmail({
 		const msg = err instanceof Error ? err.message : "Email delivery error";
 		console.error("[resend] Exception sending OTP email:", err);
 		return { ok: false, error: msg };
+	}
+}
+
+export async function sendStaffInviteEmail({
+	to,
+	inviteeName,
+	inviterName,
+	roleLabel,
+	acceptUrl,
+}: {
+	to: string;
+	inviteeName: string;
+	inviterName: string;
+	roleLabel: string;
+	acceptUrl: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+	const { RESEND_FROM } = getServerEnv();
+	const subject = headerSafe(
+		`You're invited to ${site.name} Admin (${roleLabel})`,
+	);
+
+	const bodyHtml = `<p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#18181B;">${esc(helloGreeting(inviteeName))}</p>
+<p style="margin:0 0 18px;font-size:15px;line-height:1.65;color:#27272A;">
+	<strong>${esc(inviterName)}</strong> invited you to join <strong>${esc(site.name)} Admin</strong> as <strong>${esc(roleLabel)}</strong>.
+</p>
+<p style="margin:0 0 22px;font-size:14px;line-height:1.6;color:#52525B;">
+	Click the button below to set your password and activate your account. This invitation link expires in <strong>48 hours</strong> and can only be used once.
+</p>
+<p style="margin:0 0 22px;">${emailButton("Accept invitation", acceptUrl, "dark")}</p>
+<p style="margin:0;font-size:12px;line-height:1.6;color:#71717A;word-break:break-all;">
+	Or paste this link into your browser: ${esc(acceptUrl)}
+</p>`;
+
+	const html = renderEmailShell({
+		preheader: `${inviterName} invited you to join ${site.name} Admin as ${roleLabel}.`,
+		headerStyle: "compact",
+		headerTag: "Team invitation",
+		eyebrow: "Auto Royal Admin",
+		title: `Join as ${roleLabel}`,
+		bodyHtml,
+		footerNote:
+			"If you weren't expecting this invitation, you can safely ignore this email.",
+		showDealershipFooter: false,
+	});
+
+	const text = [
+		helloGreeting(inviteeName),
+		"",
+		`${inviterName} invited you to join ${site.name} Admin as ${roleLabel}.`,
+		"",
+		`Accept your invitation (expires in 48 hours): ${acceptUrl}`,
+		"",
+		"If you weren't expecting this invitation, you can ignore this email.",
+	].join("\n");
+
+	try {
+		const { error } = await getResend().emails.send({
+			from: RESEND_FROM,
+			to: [to],
+			subject,
+			html,
+			text,
+		});
+		if (error) {
+			return {
+				ok: false,
+				error: error.message || "Failed to send invitation email.",
+			};
+		}
+		return { ok: true };
+	} catch (err) {
+		return {
+			ok: false,
+			error: err instanceof Error ? err.message : "Email delivery error",
+		};
 	}
 }

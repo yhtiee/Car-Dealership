@@ -1,3 +1,4 @@
+import type { AdminRole, Permission } from "#/lib/admin/permissions";
 import type { PhotoKey } from "#/lib/images";
 import type {
 	BodyStyle,
@@ -77,9 +78,13 @@ export interface AdminVehicle extends Vehicle {
 }
 
 export interface AdminSession {
+	userId: string;
 	email: string;
 	name: string;
-	role: "Owner";
+	role: AdminRole;
+	permissions: Permission[];
+	allLocations: boolean;
+	locationIds: string[];
 	authenticatedAt: string;
 	lastActivityAt: string;
 	trustedDevice: boolean;
@@ -113,7 +118,24 @@ export type AuditAction =
 	| "location_created"
 	| "location_updated"
 	| "location_deactivated"
-	| "vehicles_transferred";
+	| "vehicles_transferred"
+	| "staff_invited"
+	| "staff_invite_revoked"
+	| "staff_updated"
+	| "staff_deactivated"
+	| "staff_reactivated"
+	| "lead_assigned"
+	| "reservation_policy_updated"
+	| "reservation_extended"
+	| "reservation_converted"
+	| "reservation_refunded"
+	| "financing_provider_saved"
+	| "financing_compliance_signed"
+	| "financing_provider_toggled"
+	| "feed_saved"
+	| "feed_token_rotated"
+	| "dms_connection_saved"
+	| "dms_sync_completed";
 
 export interface AuditLogEntry {
 	id: string;

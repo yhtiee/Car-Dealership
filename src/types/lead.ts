@@ -43,6 +43,9 @@ export interface AdminLead {
 	message: string;
 	smsConsent: boolean;
 	vehicleId: number | null;
+	locationId?: string | null;
+	assignedToUserId?: string | null;
+	assignedToName?: string;
 	vehicle: {
 		stock: string;
 		vin: string;

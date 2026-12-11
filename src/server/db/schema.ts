@@ -5,6 +5,7 @@ import {
 	integer,
 	jsonb,
 	pgTable,
+	primaryKey,
 	serial,
 	text,
 	timestamp,
@@ -173,11 +174,28 @@ export const vehiclePriceHistoryTable = pgTable("vehicle_price_history", {
 		.defaultNow(),
 });
 
+export interface PermissionOverridesJson {
+	grant?: string[];
+	revoke?: string[];
+}
+
 export const adminUsersTable = pgTable("admin_users", {
 	id: uuid("id").defaultRandom().primaryKey(),
 	name: text("name").notNull(),
 	email: text("email").notNull().unique(),
-	role: text("role").notNull().default("Owner"),
+	/** owner | manager | sales | inventory_photo */
+	role: text("role").notNull().default("owner"),
+	/** active | suspended */
+	status: text("status").notNull().default("active"),
+	allLocations: boolean("all_locations").notNull().default(true),
+	permissionOverrides: jsonb("permission_overrides")
+		.$type<PermissionOverridesJson>()
+		.notNull()
+		.default({}),
+	phone: text("phone").notNull().default(""),
+	title: text("title").notNull().default(""),
+	deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
+	invitedBy: uuid("invited_by"),
 	passwordHash: text("password_hash").notNull(),
 	twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
 	twoFactorEmail: text("two_factor_email").notNull(),
@@ -195,6 +213,46 @@ export const adminUsersTable = pgTable("admin_users", {
 		.notNull()
 		.defaultNow(),
 	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const adminUserLocationsTable = pgTable(
+	"admin_user_locations",
+	{
+		userId: uuid("user_id")
+			.notNull()
+			.references(() => adminUsersTable.id, { onDelete: "cascade" }),
+		locationId: uuid("location_id")
+			.notNull()
+			.references(() => locationsTable.id, { onDelete: "cascade" }),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.locationId] })],
+);
+
+export const adminInvitationsTable = pgTable("admin_invitations", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	email: text("email").notNull(),
+	name: text("name").notNull(),
+	role: text("role").notNull().default("sales"),
+	title: text("title").notNull().default(""),
+	allLocations: boolean("all_locations").notNull().default(true),
+	locationIds: uuid("location_ids").array().notNull().default([]),
+	permissionOverrides: jsonb("permission_overrides")
+		.$type<PermissionOverridesJson>()
+		.notNull()
+		.default({}),
+	tokenHash: text("token_hash").notNull().unique(),
+	invitedBy: uuid("invited_by").references(() => adminUsersTable.id, {
+		onDelete: "set null",
+	}),
+	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+	acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+	revokedAt: timestamp("revoked_at", { withTimezone: true }),
+	createdAt: timestamp("created_at", { withTimezone: true })
 		.notNull()
 		.defaultNow(),
 });
@@ -333,6 +391,11 @@ export const leadsTable = pgTable("leads", {
 	locationId: uuid("location_id").references(() => locationsTable.id, {
 		onDelete: "set null",
 	}),
+	assignedToUserId: uuid("assigned_to_user_id").references(
+		() => adminUsersTable.id,
+		{ onDelete: "set null" },
+	),
+	assignedAt: timestamp("assigned_at", { withTimezone: true }),
 	type: text("type").notNull(),
 	status: text("status").notNull().default("new"),
 	name: text("name").notNull(),
@@ -420,6 +483,9 @@ export const leadActivitiesTable = pgTable("lead_activities", {
 	outcome: text("outcome").notNull().default(""),
 	body: text("body").notNull().default(""),
 	actorEmail: text("actor_email").notNull().default(""),
+	actorUserId: uuid("actor_user_id").references(() => adminUsersTable.id, {
+		onDelete: "set null",
+	}),
 	createdAt: timestamp("created_at", { withTimezone: true })
 		.notNull()
 		.defaultNow(),
@@ -431,3 +497,406 @@ export type LeadUpdate = Partial<typeof leadsTable.$inferInsert>;
 export type LeadActivityRow = typeof leadActivitiesTable.$inferSelect;
 export type LeadActivityInsert = typeof leadActivitiesTable.$inferInsert;
 export type LocationRow = typeof locationsTable.$inferSelect;
+
+/** Reservation & deposit policy (global 'default' + optional per-location override). */
+export const reservationPoliciesTable = pgTable("reservation_policies", {
+	id: text("id").primaryKey().default("default"),
+	locationId: uuid("location_id")
+		.unique()
+		.references(() => locationsTable.id, { onDelete: "cascade" }),
+	enabled: boolean("enabled").notNull().default(false),
+	paymentProvider: text("payment_provider").notNull().default("stripe"),
+	depositType: text("deposit_type").notNull().default("fixed"),
+	depositAmountCents: integer("deposit_amount_cents").notNull().default(50000),
+	depositPercent: doublePrecision("deposit_percent"),
+	depositMinCents: integer("deposit_min_cents").notNull().default(25000),
+	depositMaxCents: integer("deposit_max_cents").notNull().default(250000),
+	captureMode: text("capture_mode").notNull().default("charge"),
+	holdDurationHours: integer("hold_duration_hours").notNull().default(48),
+	checkoutLockMinutes: integer("checkout_lock_minutes").notNull().default(15),
+	refundable: boolean("refundable").notNull().default(true),
+	allowCallForPrice: boolean("allow_call_for_price").notNull().default(false),
+	excludedCategories: text("excluded_categories").array().notNull().default([]),
+	minVehiclePrice: integer("min_vehicle_price").notNull().default(0),
+	policySummary: text("policy_summary").notNull().default(""),
+	termsMarkdown: text("terms_markdown").notNull().default(""),
+	termsVersion: text("terms_version").notNull().default("2026-12-v1"),
+	updatedBy: text("updated_by").notNull().default(""),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+/** Online vehicle reservations with partial unique lock in Postgres. */
+export const vehicleReservationsTable = pgTable("vehicle_reservations", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	reference: text("reference").notNull().unique(),
+	accessTokenHash: text("access_token_hash").notNull(),
+	vehicleId: integer("vehicle_id")
+		.notNull()
+		.references(() => vehiclesTable.id, { onDelete: "restrict" }),
+	locationId: uuid("location_id")
+		.notNull()
+		.references(() => locationsTable.id, { onDelete: "restrict" }),
+	leadId: uuid("lead_id").references(() => leadsTable.id, {
+		onDelete: "set null",
+	}),
+	/** pending_payment | active | converted | refunded | released | expired | failed */
+	status: text("status").notNull().default("pending_payment"),
+	customerName: text("customer_name").notNull(),
+	customerEmail: text("customer_email").notNull(),
+	customerPhone: text("customer_phone").notNull(),
+	smsConsent: boolean("sms_consent").notNull().default(false),
+	provider: text("provider").notNull().default("stripe"),
+	providerCheckoutId: text("provider_checkout_id").unique(),
+	providerPaymentId: text("provider_payment_id").unique(),
+	amountCents: integer("amount_cents").notNull(),
+	currency: text("currency").notNull().default("usd"),
+	captureMode: text("capture_mode").notNull().default("charge"),
+	paidAt: timestamp("paid_at", { withTimezone: true }),
+	refundedCents: integer("refunded_cents").notNull().default(0),
+	refundedAt: timestamp("refunded_at", { withTimezone: true }),
+	refundReason: text("refund_reason").notNull().default(""),
+	checkoutExpiresAt: timestamp("checkout_expires_at", {
+		withTimezone: true,
+	}).notNull(),
+	holdExpiresAt: timestamp("hold_expires_at", { withTimezone: true }),
+	extendedCount: integer("extended_count").notNull().default(0),
+	convertedAt: timestamp("converted_at", { withTimezone: true }),
+	releasedAt: timestamp("released_at", { withTimezone: true }),
+	termsVersion: text("terms_version").notNull(),
+	termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	policySnapshot: jsonb("policy_snapshot")
+		.$type<Record<string, unknown>>()
+		.notNull()
+		.default({}),
+	vehicleSnapshot: jsonb("vehicle_snapshot")
+		.$type<Record<string, unknown>>()
+		.notNull()
+		.default({}),
+	ipHash: text("ip_hash").notNull().default(""),
+	managedByUserId: uuid("managed_by_user_id").references(
+		() => adminUsersTable.id,
+		{ onDelete: "set null" },
+	),
+	internalNotes: text("internal_notes").notNull().default(""),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const paymentWebhookEventsTable = pgTable(
+	"payment_webhook_events",
+	{
+		provider: text("provider").notNull(),
+		providerEventId: text("provider_event_id").notNull(),
+		eventType: text("event_type").notNull(),
+		processedAt: timestamp("processed_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [primaryKey({ columns: [t.provider, t.providerEventId] })],
+);
+
+export interface FinancingProviderConfigJson {
+	launchUrl?: string;
+	dealerCode?: string;
+	allowedIframeOrigin?: string;
+	sandboxMode?: boolean;
+	paramMap?: Record<string, string>;
+}
+
+export interface FinancingEligibilityJson {
+	locationIds?: string[];
+	minPrice?: number | null;
+	maxPrice?: number | null;
+	minYear?: number | null;
+	maxMileage?: number | null;
+	allowedCategories?: string[];
+	excludedTitleStatuses?: string[];
+}
+
+export const financingProvidersTable = pgTable("financing_providers", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	slug: text("slug").notNull().unique(),
+	displayName: text("display_name").notNull(),
+	adapterType: text("adapter_type").notNull().default("hosted_redirect"),
+	category: text("category").notNull().default("full_application"),
+	enabled: boolean("enabled").notNull().default(false),
+	priority: integer("priority").notNull().default(100),
+	headline: text("headline").notNull().default(""),
+	description: text("description").notNull().default(""),
+	ctaLabel: text("cta_label").notNull().default("Apply for Financing"),
+	disclosureText: text("disclosure_text").notNull().default(""),
+	config: jsonb("config")
+		.$type<FinancingProviderConfigJson>()
+		.notNull()
+		.default({}),
+	encryptedCredentials: text("encrypted_credentials").notNull().default(""),
+	eligibility: jsonb("eligibility")
+		.$type<FinancingEligibilityJson>()
+		.notNull()
+		.default({}),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const financingComplianceSignoffsTable = pgTable(
+	"financing_compliance_signoffs",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		providerId: uuid("provider_id")
+			.notNull()
+			.references(() => financingProvidersTable.id, { onDelete: "cascade" }),
+		contractSigned: boolean("contract_signed").notNull().default(false),
+		securityPostureConfirmed: boolean("security_posture_confirmed")
+			.notNull()
+			.default(false),
+		privacyPolicyUpdated: boolean("privacy_policy_updated")
+			.notNull()
+			.default(false),
+		disclosuresCounselApproved: boolean("disclosures_counsel_approved")
+			.notNull()
+			.default(false),
+		ftcSafeguardsReviewed: boolean("ftc_safeguards_reviewed")
+			.notNull()
+			.default(false),
+		sandboxE2eTested: boolean("sandbox_e2e_tested").notNull().default(false),
+		notes: text("notes").notNull().default(""),
+		approvedByUserId: uuid("approved_by_user_id")
+			.notNull()
+			.references(() => adminUsersTable.id, { onDelete: "restrict" }),
+		approvedByEmail: text("approved_by_email").notNull(),
+		approvedAt: timestamp("approved_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		revokedAt: timestamp("revoked_at", { withTimezone: true }),
+	},
+);
+
+export const financingHandoffsTable = pgTable("financing_handoffs", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	handoffToken: text("handoff_token").notNull().unique(),
+	providerId: uuid("provider_id")
+		.notNull()
+		.references(() => financingProvidersTable.id, { onDelete: "cascade" }),
+	vehicleId: integer("vehicle_id").references(() => vehiclesTable.id, {
+		onDelete: "set null",
+	}),
+	locationId: uuid("location_id").references(() => locationsTable.id, {
+		onDelete: "set null",
+	}),
+	leadId: uuid("lead_id").references(() => leadsTable.id, {
+		onDelete: "set null",
+	}),
+	status: text("status").notNull().default("started"),
+	externalReferenceId: text("external_reference_id").notNull().default(""),
+	estimatedDownPayment: integer("estimated_down_payment"),
+	estimatedTermMonths: integer("estimated_term_months"),
+	utm: jsonb("utm").$type<Record<string, string>>().notNull().default({}),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+/** Direct emails sent from Admin -> CRM to customers via Resend (Track 5 §4.5.0). */
+export const leadEmailsTable = pgTable("lead_emails", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	leadId: uuid("lead_id")
+		.notNull()
+		.references(() => leadsTable.id, { onDelete: "cascade" }),
+	locationId: uuid("location_id").references(() => locationsTable.id, {
+		onDelete: "set null",
+	}),
+	sentByUserId: uuid("sent_by_user_id").references(() => adminUsersTable.id, {
+		onDelete: "set null",
+	}),
+	sentByEmail: text("sent_by_email").notNull().default(""),
+	toEmail: text("to_email").notNull(),
+	replyTo: text("reply_to").notNull().default(""),
+	subject: text("subject").notNull(),
+	bodyText: text("body_text").notNull(),
+	bodyHtml: text("body_html").notNull(),
+	resendMessageId: text("resend_message_id").notNull().default(""),
+	status: text("status").notNull().default("sent"),
+	error: text("error"),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export interface MarketplaceFeedRulesJson {
+	locationIds?: string[];
+	includeStatuses?: string[];
+	excludeCallForPrice?: boolean;
+	minPhotos?: number;
+	requireVin?: boolean;
+	utmSource?: string;
+	utmMedium?: string;
+	utmCampaign?: string;
+	dealerChannelId?: string;
+}
+
+export const marketplaceFeedsTable = pgTable("marketplace_feeds", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	slug: text("slug").notNull().unique(),
+	name: text("name").notNull(),
+	channel: text("channel").notNull(),
+	enabled: boolean("enabled").notNull().default(false),
+	deliveryMode: text("delivery_mode").notNull().default("pull_url"),
+	format: text("format").notNull().default("csv"),
+	pullTokenHash: text("pull_token_hash").notNull().default(""),
+	rules: jsonb("rules").$type<MarketplaceFeedRulesJson>().notNull().default({}),
+	lastGeneratedAt: timestamp("last_generated_at", { withTimezone: true }),
+	lastVehicleCount: integer("last_vehicle_count").notNull().default(0),
+	lastWarningCount: integer("last_warning_count").notNull().default(0),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const vehicleFeedOverridesTable = pgTable(
+	"vehicle_feed_overrides",
+	{
+		vehicleId: integer("vehicle_id")
+			.notNull()
+			.references(() => vehiclesTable.id, { onDelete: "cascade" }),
+		feedId: uuid("feed_id")
+			.notNull()
+			.references(() => marketplaceFeedsTable.id, { onDelete: "cascade" }),
+		excluded: boolean("excluded").notNull().default(false),
+		customPrice: integer("custom_price"),
+		customTitle: text("custom_title").notNull().default(""),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [primaryKey({ columns: [t.vehicleId, t.feedId] })],
+);
+
+export const feedRunLogsTable = pgTable("feed_run_logs", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	feedId: uuid("feed_id")
+		.notNull()
+		.references(() => marketplaceFeedsTable.id, { onDelete: "cascade" }),
+	trigger: text("trigger").notNull().default("pull"),
+	status: text("status").notNull().default("success"),
+	totalCandidates: integer("total_candidates").notNull().default(0),
+	exportedCount: integer("exported_count").notNull().default(0),
+	skippedCount: integer("skipped_count").notNull().default(0),
+	validationIssues: jsonb("validation_issues")
+		.$type<Record<string, unknown>[]>()
+		.notNull()
+		.default([]),
+	durationMs: integer("duration_ms").notNull().default(0),
+	errorMessage: text("error_message"),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export interface DmsFieldOwnershipJson {
+	pricing: "dms_wins" | "ims_wins";
+	status: "dms_wins" | "ims_wins";
+	merchandising: "dms_wins" | "ims_wins" | "fill_if_empty";
+}
+
+export const dmsConnectionsTable = pgTable("dms_connections", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	name: text("name").notNull(),
+	locationId: uuid("location_id").references(() => locationsTable.id, {
+		onDelete: "set null",
+	}),
+	provider: text("provider").notNull().default("csv_upload"),
+	enabled: boolean("enabled").notNull().default(false),
+	syncIntervalMinutes: integer("sync_interval_minutes").notNull().default(30),
+	fieldOwnership: jsonb("field_ownership")
+		.$type<DmsFieldOwnershipJson>()
+		.notNull()
+		.default({
+			pricing: "dms_wins",
+			status: "dms_wins",
+			merchandising: "ims_wins",
+		}),
+	staleUnitPolicy: text("stale_unit_policy").notNull().default("ignore"),
+	autoPublishNew: boolean("auto_publish_new").notNull().default(false),
+	columnMapping: jsonb("column_mapping")
+		.$type<Record<string, string>>()
+		.notNull()
+		.default({}),
+	config: jsonb("config")
+		.$type<{ csvUrl?: string; notes?: string }>()
+		.notNull()
+		.default({}),
+	encryptedCredentials: text("encrypted_credentials").notNull().default(""),
+	webhookSecretHash: text("webhook_secret_hash").notNull().default(""),
+	lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+	lastSyncStatus: text("last_sync_status").notNull().default(""),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const dmsEntityMappingsTable = pgTable("dms_entity_mappings", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	connectionId: uuid("connection_id")
+		.notNull()
+		.references(() => dmsConnectionsTable.id, { onDelete: "cascade" }),
+	vehicleId: integer("vehicle_id")
+		.notNull()
+		.references(() => vehiclesTable.id, { onDelete: "cascade" }),
+	externalVehicleId: text("external_vehicle_id").notNull(),
+	vin: text("vin").notNull().default(""),
+	stock: text("stock").notNull().default(""),
+	lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	missedRuns: integer("missed_runs").notNull().default(0),
+	lastPayloadHash: text("last_payload_hash").notNull().default(""),
+});
+
+export const dmsSyncRunsTable = pgTable("dms_sync_runs", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	connectionId: uuid("connection_id").references(() => dmsConnectionsTable.id, {
+		onDelete: "cascade",
+	}),
+	mode: text("mode").notNull().default("dry_run"),
+	trigger: text("trigger").notNull().default("manual"),
+	status: text("status").notNull().default("running"),
+	createdCount: integer("created_count").notNull().default(0),
+	updatedCount: integer("updated_count").notNull().default(0),
+	unchangedCount: integer("unchanged_count").notNull().default(0),
+	markedStaleCount: integer("marked_stale_count").notNull().default(0),
+	conflictCount: integer("conflict_count").notNull().default(0),
+	errorCount: integer("error_count").notNull().default(0),
+	diffSummary: jsonb("diff_summary")
+		.$type<Record<string, unknown>[]>()
+		.notNull()
+		.default([]),
+	actorEmail: text("actor_email").notNull().default(""),
+	startedAt: timestamp("started_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	finishedAt: timestamp("finished_at", { withTimezone: true }),
+});

@@ -2,7 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { locationSlug } from "#/lib/locations";
-import { recordAuditLog, requireAdminSession } from "#/server/auth/session";
+import {
+	recordAuditLog,
+	requireAdminSession,
+	requirePermission,
+} from "#/server/auth/session";
 import { getDb, withDbRetry } from "#/server/db";
 import { locationsTable, vehiclesTable } from "#/server/db/schema";
 import { invalidatePublicInventoryCache } from "#/server/inventory-repository";
@@ -131,7 +135,7 @@ export const adminListLocationsFn = createServerFn({ method: "GET" }).handler(
 export const adminSaveLocationFn = createServerFn({ method: "POST" })
 	.validator(locationInputSchema)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("locations.manage");
 		const slug = locationSlug(data.slug || data.name);
 		if (!slug) throw new Error("Enter a valid location name or URL slug.");
 		if (data.code.length < 2) {
@@ -261,7 +265,7 @@ export const adminSetLocationActiveFn = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("locations.manage");
 		const now = new Date();
 		const result = await getDb().transaction(async (db) => {
 			const [loc] = await db

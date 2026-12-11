@@ -33,19 +33,21 @@ function AdminRootWrapper() {
 function AdminLayoutGate() {
 	const location = useLocation();
 	const navigate = useNavigate();
-	const isLoginRoute = location.pathname === "/admin/login";
+	const isPublicAdminRoute =
+		location.pathname === "/admin/login" ||
+		location.pathname === "/admin/accept-invite";
 	const { checked, authenticated, session } = useAdminAuth();
 
 	useEffect(() => {
-		if (checked && !authenticated && !isLoginRoute) {
+		if (checked && !authenticated && !isPublicAdminRoute) {
 			navigate({ to: "/admin/login", replace: true });
 		}
-	}, [checked, authenticated, isLoginRoute, navigate]);
+	}, [checked, authenticated, isPublicAdminRoute, navigate]);
 
 	return (
-		<AdminInventoryProvider enabled={authenticated && !isLoginRoute}>
+		<AdminInventoryProvider enabled={authenticated && !isPublicAdminRoute}>
 			<TooltipProvider delayDuration={250}>
-				{isLoginRoute ? (
+				{isPublicAdminRoute ? (
 					<Outlet />
 				) : !checked || !session ? (
 					<AdminSessionSplash />
