@@ -46,13 +46,16 @@ import { Route as AdminCrmLeadsRouteImport } from './routes/admin.crm.leads'
 import { Route as AdminCrmSpamRouteImport } from './routes/admin.crm.spam'
 import { Route as AdminCrmTemplatesRouteImport } from './routes/admin.crm.templates'
 import { Route as AdminIntegrationsIndexRouteImport } from './routes/admin.integrations.index'
+import { Route as AdminIntegrationsDmsRouteImport } from './routes/admin.integrations.dms'
 import { Route as AdminIntegrationsFeedsRouteImport } from './routes/admin.integrations.feeds'
 import { Route as AdminIntegrationsFinancingRouteImport } from './routes/admin.integrations.financing'
 import { Route as AdminInventoryIndexRouteImport } from './routes/admin.inventory.index'
 import { Route as AdminInventoryIdRouteImport } from './routes/admin.inventory.$id'
 import { Route as AdminInventoryNewRouteImport } from './routes/admin.inventory.new'
+import { Route as ApiCronDmsSyncRouteImport } from './routes/api/cron/dms-sync'
 import { Route as ApiCronReservationsExpireRouteImport } from './routes/api/cron/reservations-expire'
 import { Route as ApiFeedsSlugRouteImport } from './routes/api/feeds/$slug'
+import { Route as ApiIntegrationsDmsPushRouteImport } from './routes/api/integrations/dms/push'
 import { Route as ApiWebhooksPaymentsStripeRouteImport } from './routes/api/webhooks/payments/stripe'
 
 const IndexRoute = IndexRouteImport.update({
@@ -240,6 +243,11 @@ const AdminIntegrationsIndexRoute = AdminIntegrationsIndexRouteImport.update({
   path: '/integrations/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminIntegrationsDmsRoute = AdminIntegrationsDmsRouteImport.update({
+  id: '/integrations/dms',
+  path: '/integrations/dms',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminIntegrationsFeedsRoute = AdminIntegrationsFeedsRouteImport.update({
   id: '/integrations/feeds',
   path: '/integrations/feeds',
@@ -266,6 +274,11 @@ const AdminInventoryNewRoute = AdminInventoryNewRouteImport.update({
   path: '/inventory/new',
   getParentRoute: () => AdminRoute,
 } as any)
+const ApiCronDmsSyncRoute = ApiCronDmsSyncRouteImport.update({
+  id: '/api/cron/dms-sync',
+  path: '/api/cron/dms-sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCronReservationsExpireRoute =
   ApiCronReservationsExpireRouteImport.update({
     id: '/api/cron/reservations-expire',
@@ -275,6 +288,11 @@ const ApiCronReservationsExpireRoute =
 const ApiFeedsSlugRoute = ApiFeedsSlugRouteImport.update({
   id: '/api/feeds/$slug',
   path: '/api/feeds/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiIntegrationsDmsPushRoute = ApiIntegrationsDmsPushRouteImport.update({
+  id: '/api/integrations/dms/push',
+  path: '/api/integrations/dms/push',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWebhooksPaymentsStripeRoute =
@@ -320,15 +338,18 @@ export interface FileRoutesByFullPath {
   '/admin/crm/leads': typeof AdminCrmLeadsRoute
   '/admin/crm/spam': typeof AdminCrmSpamRoute
   '/admin/crm/templates': typeof AdminCrmTemplatesRoute
+  '/admin/integrations/dms': typeof AdminIntegrationsDmsRoute
   '/admin/integrations/feeds': typeof AdminIntegrationsFeedsRoute
   '/admin/integrations/financing': typeof AdminIntegrationsFinancingRoute
   '/admin/inventory/$id': typeof AdminInventoryIdRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/api/cron/dms-sync': typeof ApiCronDmsSyncRoute
   '/api/cron/reservations-expire': typeof ApiCronReservationsExpireRoute
   '/api/feeds/$slug': typeof ApiFeedsSlugRoute
   '/admin/crm/': typeof AdminCrmIndexRoute
   '/admin/integrations/': typeof AdminIntegrationsIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
+  '/api/integrations/dms/push': typeof ApiIntegrationsDmsPushRoute
   '/api/webhooks/payments/stripe': typeof ApiWebhooksPaymentsStripeRoute
 }
 export interface FileRoutesByTo {
@@ -365,15 +386,18 @@ export interface FileRoutesByTo {
   '/admin/crm/leads': typeof AdminCrmLeadsRoute
   '/admin/crm/spam': typeof AdminCrmSpamRoute
   '/admin/crm/templates': typeof AdminCrmTemplatesRoute
+  '/admin/integrations/dms': typeof AdminIntegrationsDmsRoute
   '/admin/integrations/feeds': typeof AdminIntegrationsFeedsRoute
   '/admin/integrations/financing': typeof AdminIntegrationsFinancingRoute
   '/admin/inventory/$id': typeof AdminInventoryIdRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/api/cron/dms-sync': typeof ApiCronDmsSyncRoute
   '/api/cron/reservations-expire': typeof ApiCronReservationsExpireRoute
   '/api/feeds/$slug': typeof ApiFeedsSlugRoute
   '/admin/crm': typeof AdminCrmIndexRoute
   '/admin/integrations': typeof AdminIntegrationsIndexRoute
   '/admin/inventory': typeof AdminInventoryIndexRoute
+  '/api/integrations/dms/push': typeof ApiIntegrationsDmsPushRoute
   '/api/webhooks/payments/stripe': typeof ApiWebhooksPaymentsStripeRoute
 }
 export interface FileRoutesById {
@@ -413,15 +437,18 @@ export interface FileRoutesById {
   '/admin/crm/leads': typeof AdminCrmLeadsRoute
   '/admin/crm/spam': typeof AdminCrmSpamRoute
   '/admin/crm/templates': typeof AdminCrmTemplatesRoute
+  '/admin/integrations/dms': typeof AdminIntegrationsDmsRoute
   '/admin/integrations/feeds': typeof AdminIntegrationsFeedsRoute
   '/admin/integrations/financing': typeof AdminIntegrationsFinancingRoute
   '/admin/inventory/$id': typeof AdminInventoryIdRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/api/cron/dms-sync': typeof ApiCronDmsSyncRoute
   '/api/cron/reservations-expire': typeof ApiCronReservationsExpireRoute
   '/api/feeds/$slug': typeof ApiFeedsSlugRoute
   '/admin/crm/': typeof AdminCrmIndexRoute
   '/admin/integrations/': typeof AdminIntegrationsIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
+  '/api/integrations/dms/push': typeof ApiIntegrationsDmsPushRoute
   '/api/webhooks/payments/stripe': typeof ApiWebhooksPaymentsStripeRoute
 }
 export interface FileRouteTypes {
@@ -462,15 +489,18 @@ export interface FileRouteTypes {
     | '/admin/crm/leads'
     | '/admin/crm/spam'
     | '/admin/crm/templates'
+    | '/admin/integrations/dms'
     | '/admin/integrations/feeds'
     | '/admin/integrations/financing'
     | '/admin/inventory/$id'
     | '/admin/inventory/new'
+    | '/api/cron/dms-sync'
     | '/api/cron/reservations-expire'
     | '/api/feeds/$slug'
     | '/admin/crm/'
     | '/admin/integrations/'
     | '/admin/inventory/'
+    | '/api/integrations/dms/push'
     | '/api/webhooks/payments/stripe'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -507,15 +537,18 @@ export interface FileRouteTypes {
     | '/admin/crm/leads'
     | '/admin/crm/spam'
     | '/admin/crm/templates'
+    | '/admin/integrations/dms'
     | '/admin/integrations/feeds'
     | '/admin/integrations/financing'
     | '/admin/inventory/$id'
     | '/admin/inventory/new'
+    | '/api/cron/dms-sync'
     | '/api/cron/reservations-expire'
     | '/api/feeds/$slug'
     | '/admin/crm'
     | '/admin/integrations'
     | '/admin/inventory'
+    | '/api/integrations/dms/push'
     | '/api/webhooks/payments/stripe'
   id:
     | '__root__'
@@ -554,15 +587,18 @@ export interface FileRouteTypes {
     | '/admin/crm/leads'
     | '/admin/crm/spam'
     | '/admin/crm/templates'
+    | '/admin/integrations/dms'
     | '/admin/integrations/feeds'
     | '/admin/integrations/financing'
     | '/admin/inventory/$id'
     | '/admin/inventory/new'
+    | '/api/cron/dms-sync'
     | '/api/cron/reservations-expire'
     | '/api/feeds/$slug'
     | '/admin/crm/'
     | '/admin/integrations/'
     | '/admin/inventory/'
+    | '/api/integrations/dms/push'
     | '/api/webhooks/payments/stripe'
   fileRoutesById: FileRoutesById
 }
@@ -585,8 +621,10 @@ export interface RootRouteChildren {
   ReservationReferenceRoute: typeof ReservationReferenceRoute
   VehicleSlugRoute: typeof VehicleSlugRoute
   LocationsIndexRoute: typeof LocationsIndexRoute
+  ApiCronDmsSyncRoute: typeof ApiCronDmsSyncRoute
   ApiCronReservationsExpireRoute: typeof ApiCronReservationsExpireRoute
   ApiFeedsSlugRoute: typeof ApiFeedsSlugRoute
+  ApiIntegrationsDmsPushRoute: typeof ApiIntegrationsDmsPushRoute
   ApiWebhooksPaymentsStripeRoute: typeof ApiWebhooksPaymentsStripeRoute
 }
 
@@ -851,6 +889,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIntegrationsIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/integrations/dms': {
+      id: '/admin/integrations/dms'
+      path: '/integrations/dms'
+      fullPath: '/admin/integrations/dms'
+      preLoaderRoute: typeof AdminIntegrationsDmsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/integrations/feeds': {
       id: '/admin/integrations/feeds'
       path: '/integrations/feeds'
@@ -886,6 +931,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminInventoryNewRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/api/cron/dms-sync': {
+      id: '/api/cron/dms-sync'
+      path: '/api/cron/dms-sync'
+      fullPath: '/api/cron/dms-sync'
+      preLoaderRoute: typeof ApiCronDmsSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cron/reservations-expire': {
       id: '/api/cron/reservations-expire'
       path: '/api/cron/reservations-expire'
@@ -898,6 +950,13 @@ declare module '@tanstack/react-router' {
       path: '/api/feeds/$slug'
       fullPath: '/api/feeds/$slug'
       preLoaderRoute: typeof ApiFeedsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/integrations/dms/push': {
+      id: '/api/integrations/dms/push'
+      path: '/api/integrations/dms/push'
+      fullPath: '/api/integrations/dms/push'
+      preLoaderRoute: typeof ApiIntegrationsDmsPushRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/webhooks/payments/stripe': {
@@ -945,6 +1004,7 @@ interface AdminRouteChildren {
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminTeamRoute: typeof AdminTeamRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminIntegrationsDmsRoute: typeof AdminIntegrationsDmsRoute
   AdminIntegrationsFeedsRoute: typeof AdminIntegrationsFeedsRoute
   AdminIntegrationsFinancingRoute: typeof AdminIntegrationsFinancingRoute
   AdminInventoryIdRoute: typeof AdminInventoryIdRoute
@@ -966,6 +1026,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminSettingsRoute: AdminSettingsRoute,
   AdminTeamRoute: AdminTeamRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminIntegrationsDmsRoute: AdminIntegrationsDmsRoute,
   AdminIntegrationsFeedsRoute: AdminIntegrationsFeedsRoute,
   AdminIntegrationsFinancingRoute: AdminIntegrationsFinancingRoute,
   AdminInventoryIdRoute: AdminInventoryIdRoute,
@@ -995,8 +1056,10 @@ const rootRouteChildren: RootRouteChildren = {
   ReservationReferenceRoute: ReservationReferenceRoute,
   VehicleSlugRoute: VehicleSlugRoute,
   LocationsIndexRoute: LocationsIndexRoute,
+  ApiCronDmsSyncRoute: ApiCronDmsSyncRoute,
   ApiCronReservationsExpireRoute: ApiCronReservationsExpireRoute,
   ApiFeedsSlugRoute: ApiFeedsSlugRoute,
+  ApiIntegrationsDmsPushRoute: ApiIntegrationsDmsPushRoute,
   ApiWebhooksPaymentsStripeRoute: ApiWebhooksPaymentsStripeRoute,
 }
 export const routeTree = rootRouteImport

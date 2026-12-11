@@ -133,7 +133,9 @@ export type AuditAction =
 	| "financing_compliance_signed"
 	| "financing_provider_toggled"
 	| "feed_saved"
-	| "feed_token_rotated";
+	| "feed_token_rotated"
+	| "dms_connection_saved"
+	| "dms_sync_completed";
 
 export interface AuditLogEntry {
 	id: string;

@@ -812,3 +812,91 @@ export const feedRunLogsTable = pgTable("feed_run_logs", {
 		.notNull()
 		.defaultNow(),
 });
+
+export interface DmsFieldOwnershipJson {
+	pricing: "dms_wins" | "ims_wins";
+	status: "dms_wins" | "ims_wins";
+	merchandising: "dms_wins" | "ims_wins" | "fill_if_empty";
+}
+
+export const dmsConnectionsTable = pgTable("dms_connections", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	name: text("name").notNull(),
+	locationId: uuid("location_id").references(() => locationsTable.id, {
+		onDelete: "set null",
+	}),
+	provider: text("provider").notNull().default("csv_upload"),
+	enabled: boolean("enabled").notNull().default(false),
+	syncIntervalMinutes: integer("sync_interval_minutes").notNull().default(30),
+	fieldOwnership: jsonb("field_ownership")
+		.$type<DmsFieldOwnershipJson>()
+		.notNull()
+		.default({
+			pricing: "dms_wins",
+			status: "dms_wins",
+			merchandising: "ims_wins",
+		}),
+	staleUnitPolicy: text("stale_unit_policy").notNull().default("ignore"),
+	autoPublishNew: boolean("auto_publish_new").notNull().default(false),
+	columnMapping: jsonb("column_mapping")
+		.$type<Record<string, string>>()
+		.notNull()
+		.default({}),
+	config: jsonb("config")
+		.$type<{ csvUrl?: string; notes?: string }>()
+		.notNull()
+		.default({}),
+	encryptedCredentials: text("encrypted_credentials").notNull().default(""),
+	webhookSecretHash: text("webhook_secret_hash").notNull().default(""),
+	lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+	lastSyncStatus: text("last_sync_status").notNull().default(""),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const dmsEntityMappingsTable = pgTable("dms_entity_mappings", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	connectionId: uuid("connection_id")
+		.notNull()
+		.references(() => dmsConnectionsTable.id, { onDelete: "cascade" }),
+	vehicleId: integer("vehicle_id")
+		.notNull()
+		.references(() => vehiclesTable.id, { onDelete: "cascade" }),
+	externalVehicleId: text("external_vehicle_id").notNull(),
+	vin: text("vin").notNull().default(""),
+	stock: text("stock").notNull().default(""),
+	lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	missedRuns: integer("missed_runs").notNull().default(0),
+	lastPayloadHash: text("last_payload_hash").notNull().default(""),
+});
+
+export const dmsSyncRunsTable = pgTable("dms_sync_runs", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	connectionId: uuid("connection_id").references(() => dmsConnectionsTable.id, {
+		onDelete: "cascade",
+	}),
+	mode: text("mode").notNull().default("dry_run"),
+	trigger: text("trigger").notNull().default("manual"),
+	status: text("status").notNull().default("running"),
+	createdCount: integer("created_count").notNull().default(0),
+	updatedCount: integer("updated_count").notNull().default(0),
+	unchangedCount: integer("unchanged_count").notNull().default(0),
+	markedStaleCount: integer("marked_stale_count").notNull().default(0),
+	conflictCount: integer("conflict_count").notNull().default(0),
+	errorCount: integer("error_count").notNull().default(0),
+	diffSummary: jsonb("diff_summary")
+		.$type<Record<string, unknown>[]>()
+		.notNull()
+		.default([]),
+	actorEmail: text("actor_email").notNull().default(""),
+	startedAt: timestamp("started_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	finishedAt: timestamp("finished_at", { withTimezone: true }),
+});

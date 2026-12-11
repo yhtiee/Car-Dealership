@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, CreditCard, Database, Landmark, Rss } from "lucide-react";
-import { Badge } from "#/components/ui/badge";
 import {
 	Card,
 	CardDescription,
@@ -84,18 +83,23 @@ function AdminIntegrationsHubPage() {
 					</Card>
 				</Link>
 
-				<Card className="h-full opacity-80">
-					<CardHeader>
-						<div className="flex items-center justify-between">
-							<Database className="size-5 text-muted-foreground" />
-							<Badge variant="outline">Milestone 6</Badge>
-						</div>
-						<CardTitle className="mt-2 text-base">DMS Inventory Sync</CardTitle>
-						<CardDescription>
-							CSV upload wizard, scheduled CSV URL pull and HMAC webhook sync.
-						</CardDescription>
-					</CardHeader>
-				</Card>
+				<Link to="/admin/integrations/dms" className="group block">
+					<Card className="h-full transition-colors group-hover:border-foreground/40">
+						<CardHeader>
+							<div className="flex items-center justify-between">
+								<Database className="size-5 text-brand" />
+								<ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+							</div>
+							<CardTitle className="mt-2 text-base">
+								DMS Inventory Sync
+							</CardTitle>
+							<CardDescription>
+								CSV upload wizard, scheduled CSV URL pull and webhook sync with
+								field-ownership protection.
+							</CardDescription>
+						</CardHeader>
+					</Card>
+				</Link>
 			</div>
 		</div>
 	);
