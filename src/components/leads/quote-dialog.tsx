@@ -3,6 +3,12 @@ import { Check, Loader2 } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { inputCls, selectTriggerCls } from "#/components/leads/lead-form";
+import {
+	HoneypotField,
+	leadSubmitErrorMessage,
+	TurnstileWidget,
+	useSpamGuard,
+} from "#/components/leads/turnstile-widget";
 import { Button } from "#/components/ui/button";
 import {
 	Dialog,
@@ -61,7 +67,6 @@ interface Values {
 	email: string;
 	contactPreference: "call" | "text" | "email";
 	consent: boolean;
-	website: string;
 }
 
 const EMPTY: Values = {
@@ -80,7 +85,6 @@ const EMPTY: Values = {
 	email: "",
 	contactPreference: "call",
 	consent: false,
-	website: "",
 };
 
 /** "Get a free car quote": one short form for the car the customer wants + how to reach them. */
@@ -106,6 +110,7 @@ export function QuoteDialog({
 	const [errors, setErrors] = useState<Record<string, string>>({});
 	const [submitting, setSubmitting] = useState(false);
 	const [reference, setReference] = useState<string | null>(null);
+	const spam = useSpamGuard();
 	const set = <K extends keyof Values>(k: K, val: Values[K]) =>
 		setV((x) => ({ ...x, [k]: val }));
 	const err = (k: string) =>
@@ -119,6 +124,7 @@ export function QuoteDialog({
 		setV(start);
 		setErrors({});
 		setReference(null);
+		spam.resetAll();
 	};
 
 	const submit = async (e: React.FormEvent) => {
@@ -146,7 +152,7 @@ export function QuoteDialog({
 				maxMileage: v.maxMileage,
 				timeframe: v.timeframe,
 			},
-			website: v.website,
+			...spam.getPayload(),
 		});
 		if (!parsed.success) {
 			for (const issue of parsed.error.issues) {
@@ -156,14 +162,19 @@ export function QuoteDialog({
 		}
 		setErrors(e2);
 		if (Object.keys(e2).length || !parsed.success) return;
+		if (spam.turnstileConfigured && !spam.turnstileToken && !spam.website) {
+			toast.error("Please complete the security check before sending.");
+			return;
+		}
 		setSubmitting(true);
 		try {
 			const res = await submitLead({
 				data: { ...parsed.data, attribution: getLeadAttribution() },
 			});
 			setReference(res.reference);
-		} catch {
-			toast.error("Something went wrong. Please try again.");
+		} catch (err) {
+			spam.resetTurnstile();
+			toast.error(leadSubmitErrorMessage(err));
 		} finally {
 			setSubmitting(false);
 		}
@@ -487,14 +498,20 @@ export function QuoteDialog({
 							</fieldset>
 
 							{/* Honeypot (PRD §12.3): hidden from people and assistive tech. */}
-							<input
-								tabIndex={-1}
-								autoComplete="off"
-								aria-hidden
-								className="absolute -left-[9999px] h-0 w-0 opacity-0"
-								value={v.website}
-								onChange={(e) => set("website", e.target.value)}
+							<HoneypotField value={spam.website} onChange={spam.setWebsite} />
+
+							<TurnstileWidget
+								action="lead_quote"
+								onToken={spam.setTurnstileToken}
+								onError={spam.setTurnstileError}
+								resetKey={spam.resetKey}
 							/>
+							{spam.turnstileError && (
+								<p className="text-[13px] text-amber-600 dark:text-amber-400">
+									Security check couldn&apos;t load. Refresh the page or call us
+									if you have trouble sending.
+								</p>
+							)}
 
 							<Button type="submit" disabled={submitting} className="w-full">
 								{submitting && <Loader2 className="animate-spin" />}

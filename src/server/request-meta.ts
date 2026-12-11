@@ -21,12 +21,19 @@ export function deviceTypeFrom(userAgent: string): string {
 	return "desktop";
 }
 
-/** Keyed hash of the visitor IP: enough for rate limits, without storing the raw address. */
-export function requestIpHash(): string {
-	const ip =
+/** Raw client IP from proxy headers. Used only for Turnstile remoteip; never persisted. */
+export function requestRawIp(): string {
+	return (
+		getRequestHeader("cf-connecting-ip")?.trim() ||
 		getRequestHeader("x-forwarded-for")?.split(",")[0]?.trim() ||
 		getRequestHeader("x-real-ip")?.trim() ||
-		"";
+		""
+	);
+}
+
+/** Keyed hash of the visitor IP: enough for rate limits, without storing the raw address. */
+export function requestIpHash(): string {
+	const ip = requestRawIp();
 	if (!ip) return "";
 	return hmacSha256(getServerEnv().AUTH_SECRET, `ip:${ip}`).slice(0, 32);
 }

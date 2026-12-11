@@ -236,6 +236,14 @@ export const dealerSettingsTable = pgTable("dealer_settings", {
 		.$type<{ id: string; name: string; body: string }[]>()
 		.notNull()
 		.default([]),
+	/** Website spam protection settings (PRD §12.3). */
+	spamProtectionEnabled: boolean("spam_protection_enabled")
+		.notNull()
+		.default(true),
+	spamFlagDisposableEmails: boolean("spam_flag_disposable_emails")
+		.notNull()
+		.default(true),
+	spamRetentionDays: integer("spam_retention_days").notNull().default(30),
 	updatedBy: text("updated_by").notNull().default(""),
 	updatedAt: timestamp("updated_at", { withTimezone: true })
 		.notNull()
@@ -294,6 +302,12 @@ export const leadsTable = pgTable("leads", {
 	soldVehicleId: integer("sold_vehicle_id").references(() => vehiclesTable.id, {
 		onDelete: "set null",
 	}),
+	/** Spam protection quarantine (PRD §12.3): suspected spam is held, never silently deleted. */
+	isSpam: boolean("is_spam").notNull().default(false),
+	spamScore: integer("spam_score").notNull().default(0),
+	spamReasons: jsonb("spam_reasons").$type<string[]>().notNull().default([]),
+	spamReviewedAt: timestamp("spam_reviewed_at", { withTimezone: true }),
+	spamReviewedBy: text("spam_reviewed_by").notNull().default(""),
 	createdAt: timestamp("created_at", { withTimezone: true })
 		.notNull()
 		.defaultNow(),

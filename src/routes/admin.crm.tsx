@@ -28,6 +28,7 @@ const TABS = [
 	{ to: "/admin/crm/customers", label: "Customers" },
 	{ to: "/admin/crm/appointments", label: "Appointments" },
 	{ to: "/admin/crm/templates", label: "Templates" },
+	{ to: "/admin/crm/spam", label: "Spam" },
 ] as const;
 
 function CrmLayout() {
@@ -39,7 +40,7 @@ function CrmLayout() {
 }
 
 function CrmFrame() {
-	const { loading, refresh } = useCrm();
+	const { loading, refresh, spamCount } = useCrm();
 	const { pathname } = useLocation();
 	const active = (to: string, exact?: boolean) =>
 		exact ? pathname === to || pathname === `${to}/` : pathname.startsWith(to);
@@ -78,13 +79,18 @@ function CrmFrame() {
 							key={t.to}
 							to={t.to}
 							className={cn(
-								"-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+								"-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors",
 								active(t.to, "exact" in t ? t.exact : false)
 									? "border-brand text-foreground"
 									: "border-transparent text-muted-foreground hover:text-foreground",
 							)}
 						>
 							{t.label}
+							{t.to === "/admin/crm/spam" && spamCount > 0 && (
+								<span className="rounded-full bg-muted px-1.5 py-px text-[11px] font-semibold tabular-nums text-muted-foreground">
+									{spamCount}
+								</span>
+							)}
 						</Link>
 					))}
 				</div>

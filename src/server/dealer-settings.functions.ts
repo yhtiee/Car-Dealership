@@ -7,6 +7,7 @@ import { getDb } from "#/server/db";
 import { dealerSettingsTable } from "#/server/db/schema";
 import {
 	getDealerHistoryReportConfig,
+	getDealerSpamSettings,
 	invalidateDealerSettingsCache,
 } from "#/server/dealer-settings";
 import { invalidatePublicInventoryCache } from "#/server/inventory-repository";
@@ -135,4 +136,58 @@ export const updateAdminHistoryReportSettingsFn = createServerFn({
 		});
 
 		return getDealerHistoryReportConfig();
+	});
+
+const updateSpamSettingsSchema = z.object({
+	enabled: z.boolean(),
+	flagDisposableEmails: z.boolean(),
+	retentionDays: z.number().int().min(7).max(365),
+});
+
+/** Admin-only: read website spam protection settings & Turnstile status. */
+export const getAdminSpamSettingsFn = createServerFn({
+	method: "GET",
+}).handler(async () => {
+	await requireAdminSession();
+	return getDealerSpamSettings();
+});
+
+/** Admin-only: update website spam protection settings (PRD §12.3). */
+export const updateAdminSpamSettingsFn = createServerFn({ method: "POST" })
+	.validator(updateSpamSettingsSchema)
+	.handler(async ({ data }) => {
+		const auth = await requireAdminSession();
+		const db = getDb();
+		const now = new Date();
+
+		await db
+			.insert(dealerSettingsTable)
+			.values({
+				id: "default",
+				spamProtectionEnabled: data.enabled,
+				spamFlagDisposableEmails: data.flagDisposableEmails,
+				spamRetentionDays: data.retentionDays,
+				updatedBy: auth.user.email,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: dealerSettingsTable.id,
+				set: {
+					spamProtectionEnabled: data.enabled,
+					spamFlagDisposableEmails: data.flagDisposableEmails,
+					spamRetentionDays: data.retentionDays,
+					updatedBy: auth.user.email,
+					updatedAt: now,
+				},
+			});
+
+		invalidateDealerSettingsCache();
+
+		await recordAuditLog({
+			actorEmail: auth.user.email,
+			action: "spam_settings_updated",
+			summary: `Spam protection ${data.enabled ? "enabled" : "disabled"} (disposable email flagging: ${data.flagDisposableEmails ? "on" : "off"}, retention: ${data.retentionDays}d)`,
+		});
+
+		return getDealerSpamSettings();
 	});

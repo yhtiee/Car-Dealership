@@ -66,6 +66,11 @@ function lead(p: Partial<AdminLead> = {}): AdminLead {
 		lostReason: "",
 		soldVehicleId: null,
 		customerKey: "",
+		isSpam: false,
+		spamScore: 0,
+		spamReasons: [],
+		spamReviewedAt: "",
+		spamReviewedBy: "",
 		createdAt: "2026-12-01T18:00:00.000Z",
 		updatedAt: "2026-12-01T18:00:00.000Z",
 		...p,
@@ -220,7 +225,7 @@ describe("reply templates", () => {
 			appointmentAt: "",
 		});
 		const text = renderTemplate(DEFAULT_TEMPLATES[0].body, values);
-		expect(text).toContain("Hi Jamie,");
+		expect(text).toContain("Hello Jamie,");
 		expect(text).toContain("2021 Tesla Model Y (stock S1)");
 		expect(text).not.toMatch(/\{(first_name|vehicle|stock|dealer|phone)\}/);
 	});

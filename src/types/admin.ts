@@ -104,6 +104,11 @@ export type AuditAction =
 	| "backup_created"
 	| "backup_restored"
 	| "lead_updated"
+	| "lead_marked_spam"
+	| "lead_released_from_spam"
+	| "spam_lead_deleted"
+	| "spam_leads_purged"
+	| "spam_settings_updated"
 	| "crm_templates_updated";
 
 export interface AuditLogEntry {

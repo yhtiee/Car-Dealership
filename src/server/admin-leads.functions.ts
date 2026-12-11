@@ -4,6 +4,7 @@ import {
 	count,
 	desc,
 	eq,
+	gte,
 	inArray,
 	isNotNull,
 	lt,
@@ -12,6 +13,7 @@ import {
 import { z } from "zod";
 import { withCustomerKeys } from "#/lib/crm/customers";
 import { dealerDayStart, formatDealerDateTime } from "#/lib/crm/time";
+import type { Lead } from "#/lib/leads";
 import { recordAuditLog, requireAdminSession } from "#/server/auth/session";
 import { getDb, withDbRetry } from "#/server/db";
 import type {
@@ -25,7 +27,8 @@ import {
 	leadActivitiesTable,
 	leadsTable,
 } from "#/server/db/schema";
-import { signLeadPhotoUrls } from "#/server/storage";
+import { recordVehicleEvent } from "#/server/inventory-repository";
+import { deleteLeadPhotos, signLeadPhotoUrls } from "#/server/storage";
 import {
 	ACTIVITY_OUTCOMES,
 	type AdminLead,
@@ -39,6 +42,8 @@ import {
 	LOST_REASONS,
 	type ReplyTemplate,
 } from "#/types/lead";
+import type { LeadVehicleSnapshot } from "./leads/adf";
+import { deliverLeadToCrm } from "./leads/crm";
 import { detailSections } from "./leads/detail-sections";
 import { sendAppointmentConfirmation } from "./leads/email";
 
@@ -104,6 +109,11 @@ function toAdminLead(r: LeadRow): AdminLead {
 		lostReason: r.lostReason,
 		soldVehicleId: r.soldVehicleId,
 		customerKey: r.id,
+		isSpam: Boolean(r.isSpam),
+		spamScore: r.spamScore ?? 0,
+		spamReasons: Array.isArray(r.spamReasons) ? r.spamReasons : [],
+		spamReviewedAt: iso(r.spamReviewedAt),
+		spamReviewedBy: r.spamReviewedBy ?? "",
 		createdAt: r.createdAt.toISOString(),
 		updatedAt: r.updatedAt.toISOString(),
 	};
@@ -139,7 +149,7 @@ async function logActivity(values: LeadActivityInsert) {
 	return toActivity(row);
 }
 
-/** All leads, newest first, grouped into customers (filtering is in the browser; volumes are small). */
+/** All active (non-spam) leads, newest first, grouped into customers. */
 export const listAdminLeadsFn = createServerFn({ method: "GET" }).handler(
 	async (): Promise<AdminLead[]> => {
 		await requireAdminSession();
@@ -148,10 +158,28 @@ export const listAdminLeadsFn = createServerFn({ method: "GET" }).handler(
 			db
 				.select()
 				.from(leadsTable)
+				.where(eq(leadsTable.isSpam, false))
 				.orderBy(desc(leadsTable.createdAt))
 				.limit(1000),
 		);
 		return withCustomerKeys(rows.map(toAdminLead));
+	},
+);
+
+/** Quarantined spam submissions (PRD §12.3), newest first. */
+export const listSpamLeadsFn = createServerFn({ method: "GET" }).handler(
+	async (): Promise<AdminLead[]> => {
+		await requireAdminSession();
+		const db = getDb();
+		const rows = await withDbRetry(() =>
+			db
+				.select()
+				.from(leadsTable)
+				.where(eq(leadsTable.isSpam, true))
+				.orderBy(desc(leadsTable.createdAt))
+				.limit(500),
+		);
+		return rows.map(toAdminLead);
 	},
 );
 
@@ -429,29 +457,38 @@ export const updateAdminLeadFn = createServerFn({ method: "POST" })
 		return { lead: toAdminLead(updated), activities };
 	});
 
-/** Counts for the CRM nav badge: new leads + follow-ups due today or earlier. */
+/** Counts for the CRM nav badge: new leads + follow-ups due today or earlier (excludes spam). */
 export const crmBadgeFn = createServerFn({ method: "GET" }).handler(
 	async () => {
 		await requireAdminSession();
 		const db = getDb();
 		const endOfToday = dealerDayStart(new Date(), 1);
-		const [[fresh], [due]] = await Promise.all([
+		const [[fresh], [due], [spam]] = await Promise.all([
 			db
 				.select({ value: count() })
 				.from(leadsTable)
-				.where(eq(leadsTable.status, "new")),
+				.where(and(eq(leadsTable.isSpam, false), eq(leadsTable.status, "new"))),
 			db
 				.select({ value: count() })
 				.from(leadsTable)
 				.where(
 					and(
+						eq(leadsTable.isSpam, false),
 						isNotNull(leadsTable.nextFollowUpAt),
 						lt(leadsTable.nextFollowUpAt, endOfToday),
 						notInArray(leadsTable.status, CLOSED),
 					),
 				),
+			db
+				.select({ value: count() })
+				.from(leadsTable)
+				.where(eq(leadsTable.isSpam, true)),
 		]);
-		return { newCount: fresh?.value ?? 0, dueCount: due?.value ?? 0 };
+		return {
+			newCount: fresh?.value ?? 0,
+			dueCount: due?.value ?? 0,
+			spamCount: spam?.value ?? 0,
+		};
 	},
 );
 
@@ -476,12 +513,18 @@ export const countLeadsForVehicleFn = createServerFn({ method: "GET" })
 			db
 				.select({ value: count() })
 				.from(leadsTable)
-				.where(eq(leadsTable.vehicleId, data.vehicleId)),
+				.where(
+					and(
+						eq(leadsTable.isSpam, false),
+						eq(leadsTable.vehicleId, data.vehicleId),
+					),
+				),
 			db
 				.select({ value: count() })
 				.from(leadsTable)
 				.where(
 					and(
+						eq(leadsTable.isSpam, false),
 						eq(leadsTable.vehicleId, data.vehicleId),
 						notInArray(leadsTable.status, CLOSED),
 					),
@@ -489,6 +532,239 @@ export const countLeadsForVehicleFn = createServerFn({ method: "GET" })
 		]);
 		return { total: total?.value ?? 0, open: open?.value ?? 0 };
 	});
+
+/**
+ * Release a false-positive lead from the Spam folder back into Active Leads (PRD §12.3).
+ * Optionally forwards it to the configured CRM webhook / ADF inbox.
+ */
+export const releaseSpamLeadFn = createServerFn({ method: "POST" })
+	.validator(
+		z.object({
+			id: z.string().uuid(),
+			sendToCrm: z.boolean().default(true),
+		}),
+	)
+	.handler(async ({ data }) => {
+		const auth = await requireAdminSession();
+		const row = await getLeadRow(data.id);
+		const now = new Date();
+		const [updated] = await getDb()
+			.update(leadsTable)
+			.set({
+				isSpam: false,
+				spamReviewedAt: now,
+				spamReviewedBy: auth.user.email,
+				updatedAt: now,
+			})
+			.where(eq(leadsTable.id, row.id))
+			.returning();
+
+		if (row.isSpam && row.vehicleId) {
+			void recordVehicleEvent(row.vehicleId, "inquiry");
+		}
+
+		let finalRow = updated;
+		if (data.sendToCrm && !row.crmSentAt) {
+			const details = (row.details ?? {}) as Record<string, unknown>;
+			const leadPayload = {
+				...details,
+				type: row.type,
+				name: row.name,
+				email: row.email,
+				phone: row.phone,
+				contactPreference: row.contactPreference,
+				message: row.message,
+				consent: true as const,
+				smsConsent: row.smsConsent,
+			} as Lead;
+			const crm = await deliverLeadToCrm({
+				lead: leadPayload,
+				reference: row.reference,
+				createdAt: row.createdAt,
+				vehicle: (row.vehicleSnapshot as LeadVehicleSnapshot | null) ?? null,
+				attribution: {
+					pageUrl: row.sourceUrl,
+					landingUrl: row.landingUrl,
+					referrer: row.referrer,
+					utm: row.utm ?? {},
+				},
+			});
+			if (crm.sent || crm.errors.length > 0) {
+				[finalRow] = await getDb()
+					.update(leadsTable)
+					.set({
+						crmSentAt: crm.sent ? now : null,
+						notifyError: crm.errors.length
+							? crm.errors
+									.map((e) => `crm ${e}`)
+									.join("; ")
+									.slice(0, 500)
+							: row.notifyError,
+					})
+					.where(eq(leadsTable.id, row.id))
+					.returning();
+			}
+		}
+
+		const activity = await logActivity({
+			leadId: row.id,
+			kind: "system",
+			body: "Released from Spam (marked as legitimate)",
+			actorEmail: auth.user.email,
+		});
+		await recordAuditLog({
+			actorEmail: auth.user.email,
+			action: "lead_released_from_spam",
+			vehicleId: row.vehicleId ?? undefined,
+			summary: `Released lead ${row.reference} (${row.email}) from Spam`,
+		});
+		return { lead: toAdminLead(finalRow), activities: [activity] };
+	});
+
+/** Move an active lead into the Spam folder (non-destructive; can be reversed). */
+export const markLeadAsSpamFn = createServerFn({ method: "POST" })
+	.validator(z.object({ id: z.string().uuid() }))
+	.handler(async ({ data }) => {
+		const auth = await requireAdminSession();
+		const row = await getLeadRow(data.id);
+		const now = new Date();
+		const existingReasons = Array.isArray(row.spamReasons)
+			? row.spamReasons
+			: [];
+		const nextReasons = existingReasons.includes("marked_by_admin")
+			? existingReasons
+			: [...existingReasons, "marked_by_admin"];
+		const [updated] = await getDb()
+			.update(leadsTable)
+			.set({
+				isSpam: true,
+				spamScore: Math.max(row.spamScore ?? 0, 100),
+				spamReasons: nextReasons,
+				spamReviewedAt: now,
+				spamReviewedBy: auth.user.email,
+				nextFollowUpAt: null,
+				followUpNote: "",
+				updatedAt: now,
+			})
+			.where(eq(leadsTable.id, row.id))
+			.returning();
+
+		const activity = await logActivity({
+			leadId: row.id,
+			kind: "system",
+			body: "Moved to Spam",
+			actorEmail: auth.user.email,
+		});
+		await recordAuditLog({
+			actorEmail: auth.user.email,
+			action: "lead_marked_spam",
+			vehicleId: row.vehicleId ?? undefined,
+			summary: `Marked lead ${row.reference} (${row.email}) as spam`,
+		});
+		return { lead: toAdminLead(updated), activities: [activity] };
+	});
+
+/** Permanently delete one quarantined spam lead and any attached customer photos. */
+export const deleteSpamLeadFn = createServerFn({ method: "POST" })
+	.validator(z.object({ id: z.string().uuid() }))
+	.handler(async ({ data }) => {
+		const auth = await requireAdminSession();
+		const row = await getLeadRow(data.id);
+		if (!row.isSpam) {
+			throw new Error("Only leads in the Spam folder can be deleted.");
+		}
+		const photos = Array.isArray(row.photos) ? row.photos : [];
+		if (photos.length > 0) {
+			await deleteLeadPhotos(photos);
+		}
+		await getDb().delete(leadsTable).where(eq(leadsTable.id, row.id));
+		await recordAuditLog({
+			actorEmail: auth.user.email,
+			action: "spam_lead_deleted",
+			summary: `Deleted spam lead ${row.reference} (${row.email})`,
+		});
+		return { ok: true as const, id: row.id };
+	});
+
+/** Bulk delete spam leads (all, or older than N days) and clean up attached photos. */
+export const purgeSpamLeadsFn = createServerFn({ method: "POST" })
+	.validator(
+		z.object({
+			olderThanDays: z.number().int().min(1).max(365).optional(),
+		}),
+	)
+	.handler(async ({ data }) => {
+		const auth = await requireAdminSession();
+		const db = getDb();
+		const condition = data.olderThanDays
+			? and(
+					eq(leadsTable.isSpam, true),
+					lt(
+						leadsTable.createdAt,
+						new Date(Date.now() - data.olderThanDays * 86_400_000),
+					),
+				)
+			: eq(leadsTable.isSpam, true);
+
+		const victims = await db
+			.select({ id: leadsTable.id, photos: leadsTable.photos })
+			.from(leadsTable)
+			.where(condition);
+
+		if (victims.length === 0) {
+			return { ok: true as const, deletedCount: 0 };
+		}
+
+		const allPhotos = victims.flatMap((v) =>
+			Array.isArray(v.photos) ? v.photos : [],
+		);
+		if (allPhotos.length > 0) {
+			await deleteLeadPhotos(allPhotos);
+		}
+		await db.delete(leadsTable).where(
+			inArray(
+				leadsTable.id,
+				victims.map((v) => v.id),
+			),
+		);
+
+		await recordAuditLog({
+			actorEmail: auth.user.email,
+			action: "spam_leads_purged",
+			summary: data.olderThanDays
+				? `Purged ${victims.length} spam lead(s) older than ${data.olderThanDays} days`
+				: `Emptied Spam folder (${victims.length} lead(s))`,
+		});
+		return { ok: true as const, deletedCount: victims.length };
+	});
+
+/** 30-day spam share metrics for the CRM Spam folder & Settings KPI card (PRD target < 5%). */
+export const getSpamMetricsFn = createServerFn({ method: "GET" }).handler(
+	async () => {
+		await requireAdminSession();
+		const db = getDb();
+		const since = new Date(Date.now() - 30 * 86_400_000);
+		const [[totalRow], [spamRow]] = await Promise.all([
+			db
+				.select({ value: count() })
+				.from(leadsTable)
+				.where(gte(leadsTable.createdAt, since)),
+			db
+				.select({ value: count() })
+				.from(leadsTable)
+				.where(
+					and(eq(leadsTable.isSpam, true), gte(leadsTable.createdAt, since)),
+				),
+		]);
+		const totalLast30d = totalRow?.value ?? 0;
+		const spamLast30d = spamRow?.value ?? 0;
+		const spamSharePct =
+			totalLast30d > 0
+				? Number(((spamLast30d / totalLast30d) * 100).toFixed(1))
+				: 0;
+		return { totalLast30d, spamLast30d, spamSharePct };
+	},
+);
 
 /** Saved reply templates ([] = the UI uses the built-in defaults). */
 export const getReplyTemplatesFn = createServerFn({ method: "GET" }).handler(

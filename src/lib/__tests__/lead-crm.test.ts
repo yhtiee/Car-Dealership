@@ -172,6 +172,11 @@ describe("leads CSV export", () => {
 		lostReason: "",
 		soldVehicleId: null,
 		customerKey: "1",
+		isSpam: false,
+		spamScore: 0,
+		spamReasons: [],
+		spamReviewedAt: "",
+		spamReviewedBy: "",
 		createdAt: "2026-12-08T18:30:00.000Z",
 		updatedAt: "2026-12-08T18:30:00.000Z",
 	};

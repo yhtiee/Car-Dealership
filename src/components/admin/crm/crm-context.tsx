@@ -8,11 +8,17 @@ import {
 	useState,
 } from "react";
 import { toast } from "sonner";
+import { withCustomerKeys } from "#/lib/crm/customers";
 import { effectiveTemplates } from "#/lib/crm/templates";
 import {
+	deleteSpamLeadFn,
 	getReplyTemplatesFn,
 	listAdminLeadsFn,
 	listLeadActivitiesFn,
+	listSpamLeadsFn,
+	markLeadAsSpamFn,
+	purgeSpamLeadsFn,
+	releaseSpamLeadFn,
 } from "#/server/admin-leads.functions";
 import type { AdminLead, LeadActivity, ReplyTemplate } from "#/types/lead";
 
@@ -24,10 +30,16 @@ export interface CrmWriteResult {
 
 interface CrmContextValue {
 	leads: AdminLead[] | null;
+	spamLeads: AdminLead[] | null;
+	spamCount: number;
 	loading: boolean;
 	refresh: () => Promise<void>;
 	/** Merge a server result into local state (keeps the customer grouping). */
 	apply: (result: CrmWriteResult) => void;
+	markAsSpam: (id: string) => Promise<void>;
+	releaseFromSpam: (id: string, sendToCrm?: boolean) => Promise<void>;
+	deleteSpamLead: (id: string) => Promise<void>;
+	purgeSpamLeads: (olderThanDays?: number) => Promise<number>;
 	activities: Record<string, LeadActivity[]>;
 	loadActivities: (leadIds: string[]) => Promise<void>;
 	templates: ReplyTemplate[];
@@ -43,6 +55,7 @@ const CrmContext = createContext<CrmContextValue | null>(null);
 
 export function CrmProvider({ children }: { children: ReactNode }) {
 	const [leads, setLeads] = useState<AdminLead[] | null>(null);
+	const [spamLeads, setSpamLeads] = useState<AdminLead[] | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [activities, setActivities] = useState<Record<string, LeadActivity[]>>(
 		{},
@@ -54,7 +67,12 @@ export function CrmProvider({ children }: { children: ReactNode }) {
 	const refresh = useCallback(async () => {
 		setLoading(true);
 		try {
-			setLeads(await listAdminLeadsFn());
+			const [active, spam] = await Promise.all([
+				listAdminLeadsFn(),
+				listSpamLeadsFn(),
+			]);
+			setLeads(active);
+			setSpamLeads(spam);
 			setActivities({});
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Could not load leads");
@@ -76,26 +94,88 @@ export function CrmProvider({ children }: { children: ReactNode }) {
 		void reloadTemplates();
 	}, [refresh, reloadTemplates]);
 
-	const apply = useCallback((result: CrmWriteResult) => {
-		setLeads((prev) =>
-			prev
-				? prev.map((l) =>
-						l.id === result.lead.id
-							? { ...result.lead, customerKey: l.customerKey }
-							: l,
-					)
-				: prev,
-		);
-		if (result.activities.length) {
+	const appendActivities = useCallback(
+		(leadId: string, nextActivities: LeadActivity[]) => {
+			if (!nextActivities.length) return;
 			setActivities((prev) => {
-				const list = prev[result.lead.id];
-				if (!list) return prev; // not loaded yet: it will load fresh
+				const list = prev[leadId];
+				if (!list) return prev;
 				return {
 					...prev,
-					[result.lead.id]: [...[...result.activities].reverse(), ...list],
+					[leadId]: [...[...nextActivities].reverse(), ...list],
 				};
 			});
+		},
+		[],
+	);
+
+	const apply = useCallback(
+		(result: CrmWriteResult) => {
+			setLeads((prev) =>
+				prev
+					? prev.map((l) =>
+							l.id === result.lead.id
+								? { ...result.lead, customerKey: l.customerKey }
+								: l,
+						)
+					: prev,
+			);
+			appendActivities(result.lead.id, result.activities);
+		},
+		[appendActivities],
+	);
+
+	const markAsSpam = useCallback(
+		async (id: string) => {
+			const res = await markLeadAsSpamFn({ data: { id } });
+			setLeads((prev) =>
+				prev ? withCustomerKeys(prev.filter((l) => l.id !== id)) : prev,
+			);
+			setSpamLeads((prev) =>
+				prev
+					? [res.lead, ...prev.filter((l) => l.id !== id)].sort(
+							(a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+						)
+					: [res.lead],
+			);
+			appendActivities(res.lead.id, res.activities);
+			setOpenLeadId((cur) => (cur === id ? null : cur));
+		},
+		[appendActivities],
+	);
+
+	const releaseFromSpam = useCallback(
+		async (id: string, sendToCrm = true) => {
+			const res = await releaseSpamLeadFn({ data: { id, sendToCrm } });
+			setSpamLeads((prev) => (prev ? prev.filter((l) => l.id !== id) : prev));
+			setLeads((prev) =>
+				withCustomerKeys(
+					[res.lead, ...(prev ?? []).filter((l) => l.id !== id)].sort(
+						(a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+					),
+				),
+			);
+			appendActivities(res.lead.id, res.activities);
+		},
+		[appendActivities],
+	);
+
+	const deleteSpamLead = useCallback(async (id: string) => {
+		await deleteSpamLeadFn({ data: { id } });
+		setSpamLeads((prev) => (prev ? prev.filter((l) => l.id !== id) : prev));
+		setOpenLeadId((cur) => (cur === id ? null : cur));
+	}, []);
+
+	const purgeSpamLeads = useCallback(async (olderThanDays?: number) => {
+		const res = await purgeSpamLeadsFn({ data: { olderThanDays } });
+		if (res.deletedCount > 0) {
+			const remaining = await listSpamLeadsFn();
+			setSpamLeads(remaining);
+			setOpenLeadId((cur) =>
+				cur && !remaining.some((l) => l.id === cur) ? null : cur,
+			);
 		}
+		return res.deletedCount;
 	}, []);
 
 	const loadActivities = useCallback(async (leadIds: string[]) => {
@@ -113,9 +193,15 @@ export function CrmProvider({ children }: { children: ReactNode }) {
 	const value = useMemo<CrmContextValue>(
 		() => ({
 			leads,
+			spamLeads,
+			spamCount: spamLeads?.length ?? 0,
 			loading,
 			refresh,
 			apply,
+			markAsSpam,
+			releaseFromSpam,
+			deleteSpamLead,
+			purgeSpamLeads,
 			activities,
 			loadActivities,
 			templates: effectiveTemplates(savedTemplates),
@@ -134,9 +220,14 @@ export function CrmProvider({ children }: { children: ReactNode }) {
 		}),
 		[
 			leads,
+			spamLeads,
 			loading,
 			refresh,
 			apply,
+			markAsSpam,
+			releaseFromSpam,
+			deleteSpamLead,
+			purgeSpamLeads,
 			activities,
 			loadActivities,
 			savedTemplates,

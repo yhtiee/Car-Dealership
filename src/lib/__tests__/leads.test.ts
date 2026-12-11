@@ -24,10 +24,15 @@ describe("lead schema", () => {
 			false,
 		);
 	});
-	it("rejects a filled honeypot", () => {
+	it("accepts a filled honeypot so the server can silently quarantine it", () => {
 		expect(
-			leadSchema.safeParse({ ...base, website: "http://spam" }).success,
-		).toBe(false);
+			leadSchema.safeParse({
+				...base,
+				website: "http://spam",
+				turnstileToken: "tok_123",
+				formStartedAt: Date.now() - 5000,
+			}).success,
+		).toBe(true);
 	});
 	it("accepts a trade-in with the customer's vehicle", () => {
 		const r = leadSchema.safeParse({

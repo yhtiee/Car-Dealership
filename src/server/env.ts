@@ -24,6 +24,8 @@ const serverEnvSchema = z.object({
 	LEAD_WEBHOOK_SECRET: z.string().optional().default(""),
 	/** Comma-separated CRM lead inboxes that read ADF/XML (VinSolutions, DealerSocket, Elead…). */
 	LEAD_ADF_EMAILS: z.string().optional().default(""),
+	/** Cloudflare Turnstile secret key (PRD §12.3). When empty, Turnstile check is bypassed (dev/offline). */
+	TURNSTILE_SECRET_KEY: z.string().optional().default(""),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
@@ -56,6 +58,7 @@ export function getServerEnv(): ServerEnv {
 		LEAD_WEBHOOK_URL: process.env.LEAD_WEBHOOK_URL || undefined,
 		LEAD_WEBHOOK_SECRET: process.env.LEAD_WEBHOOK_SECRET || undefined,
 		LEAD_ADF_EMAILS: process.env.LEAD_ADF_EMAILS || undefined,
+		TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY || undefined,
 	});
 	if (!parsed.success) {
 		const issues = parsed.error.issues

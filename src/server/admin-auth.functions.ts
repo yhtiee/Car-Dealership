@@ -25,9 +25,34 @@ import {
 	revokeOtherAdminSessions,
 	verifySensitiveActionStepUp,
 } from "./auth/session";
+import { requestIpHash } from "./request-meta";
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60_000;
+/** Per-IP ceiling on failed sign-in attempts across emails (PRD SEC-03). */
+const MAX_IP_LOGIN_FAILS = 20;
+const IP_LOGIN_WINDOW_MS = 15 * 60_000;
+const ipLoginFailures = new Map<string, number[]>();
+
+function isIpLoginLimited(ipHash: string, now: number): boolean {
+	if (!ipHash) return false;
+	const recent = (ipLoginFailures.get(ipHash) ?? []).filter(
+		(t) => now - t < IP_LOGIN_WINDOW_MS,
+	);
+	if (recent.length > 0) ipLoginFailures.set(ipHash, recent);
+	else ipLoginFailures.delete(ipHash);
+	return recent.length >= MAX_IP_LOGIN_FAILS;
+}
+
+function recordIpLoginFailure(ipHash: string, now: number): void {
+	if (!ipHash) return;
+	const recent = (ipLoginFailures.get(ipHash) ?? []).filter(
+		(t) => now - t < IP_LOGIN_WINDOW_MS,
+	);
+	recent.push(now);
+	ipLoginFailures.set(ipHash, recent);
+	if (ipLoginFailures.size > 5000) ipLoginFailures.clear();
+}
 const OTP_TTL_MS = 5 * 60_000;
 const STEP_UP_TOKEN_TTL_MS = 5 * 60_000;
 /** A login challenge (password already checked) is usable for this long, incl. resends and backup codes. */
@@ -141,6 +166,16 @@ export const adminLoginStep1Fn = createServerFn({ method: "POST" })
 	)
 	.handler(async ({ data }) => {
 		const db = getDb();
+		const now = Date.now();
+		const ipHash = requestIpHash();
+		if (isIpLoginLimited(ipHash, now)) {
+			return {
+				ok: false as const,
+				error:
+					"Too many sign-in attempts. Please wait 15 minutes and try again.",
+			};
+		}
+
 		const cleanEmail = data.email.toLowerCase();
 		const rows = await db
 			.select()
@@ -150,10 +185,10 @@ export const adminLoginStep1Fn = createServerFn({ method: "POST" })
 
 		if (rows.length === 0) {
 			verifyPassword(data.password, getDummyPasswordHash());
+			recordIpLoginFailure(ipHash, now);
 			return { ok: false as const, error: INVALID_CREDENTIALS };
 		}
 		const user = rows[0];
-		const now = Date.now();
 
 		if (user.lockedUntil && user.lockedUntil.getTime() > now) {
 			const remainingMin = Math.ceil(
@@ -166,6 +201,7 @@ export const adminLoginStep1Fn = createServerFn({ method: "POST" })
 		}
 
 		if (!verifyPassword(data.password, user.passwordHash)) {
+			recordIpLoginFailure(ipHash, now);
 			const nextFailed = user.failedAttempts + 1;
 			const lockedUntil =
 				nextFailed >= MAX_FAILED_ATTEMPTS ? new Date(now + LOCKOUT_MS) : null;
