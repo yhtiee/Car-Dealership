@@ -1,5 +1,6 @@
 import type { ResolvedVehicleHistoryReport } from "#/lib/history-report";
 import type { PhotoKey } from "#/lib/images";
+import type { VehicleLocation } from "#/lib/locations";
 
 /** PRD §10.1 vehicle data model (public-facing subset). */
 export type VehicleStatus =
@@ -99,6 +100,9 @@ export interface Vehicle {
 	customDisclosure?: string;
 	/** Resolved authorized vehicle history report (CARFAX, AutoCheck, approved provider, or NHTSA fallback). */
 	historyReport?: ResolvedVehicleHistoryReport;
+	/** Dealership lot where this vehicle is stocked (PRD FX-02). */
+	locationId?: string;
+	location?: VehicleLocation;
 	features: Record<string, string[]>;
 }
 

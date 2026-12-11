@@ -14,7 +14,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "#/components/ui/select";
-import { ESTIMATE_FOOTNOTE } from "#/lib/finance";
 import { money } from "#/lib/format";
 import {
 	countModalFilters,
@@ -270,6 +269,31 @@ function InventoryPage() {
 						})}
 					</nav>
 					<div className="flex flex-none items-center gap-2">
+						{data.locations.isMulti && (
+							<Select
+								value={search.location ?? "all"}
+								onValueChange={(val) =>
+									update({
+										location: val === "all" ? undefined : val,
+									})
+								}
+							>
+								<SelectTrigger
+									aria-label="Dealership location"
+									className="h-10! min-w-[140px] cursor-pointer rounded-full border-border-strong bg-transparent! px-3.5 text-sm font-semibold shadow-none hover:border-foreground hover:bg-transparent!"
+								>
+									<SelectValue placeholder="All locations" />
+								</SelectTrigger>
+								<SelectContent align="end">
+									<SelectItem value="all">All locations</SelectItem>
+									{data.locations.locations.map((loc) => (
+										<SelectItem key={loc.id} value={loc.slug}>
+											{loc.city || loc.name}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						)}
 						<button
 							type="button"
 							onClick={() => setFiltersOpen(true)}

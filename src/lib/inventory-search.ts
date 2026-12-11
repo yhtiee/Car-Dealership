@@ -30,6 +30,7 @@ export const SORTS = [
 export type Sort = (typeof SORTS)[number];
 
 export const inventorySearchSchema = z.object({
+	location: z.string().trim().max(64).optional().catch(undefined),
 	category: z
 		.enum(CATEGORIES as [Category, ...Category[]])
 		.optional()
@@ -87,6 +88,7 @@ export function filterVehicles(list: Vehicle[], s: InventorySearch): Vehicle[] {
 	const terms = (s.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
 	return list.filter((v) => {
 		if (!isListed(v)) return false;
+		if (s.location && v.location?.slug !== s.location) return false;
 		if (!inCategory(v, s.category)) return false;
 		if (s.make && v.make !== s.make) return false;
 		if (s.model && v.model !== s.model) return false;
@@ -140,6 +142,7 @@ export const PAGE_SIZE = 12;
 
 /** Keys that narrow the result set (excludes sort, paging and the open vehicle). */
 export const FILTER_KEYS = [
+	"location",
 	"category",
 	"q",
 	"make",

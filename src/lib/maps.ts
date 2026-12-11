@@ -1,12 +1,31 @@
-import { fullAddress, site } from "#/lib/site";
+import {
+	FALLBACK_LOCATION,
+	locationFullAddress,
+	type VehicleLocation,
+} from "#/lib/locations";
 
 /**
  * Map + directions links (PRD HM-10, CT-02, 11.5). The map is Google's Embed API:
  * an iframe, no script, free for unlimited loads. The key is public by design and
  * must be restricted in Google Cloud to this site's domains and the Maps Embed API.
+ *
+ * Every helper takes an optional location (multi-location, PRD FX-02); without one
+ * it points at the primary dealership.
  */
 
 export type DirectionsProvider = "google" | "apple" | "waze";
+
+export type MapTarget = Pick<
+	VehicleLocation,
+	| "street"
+	| "suite"
+	| "city"
+	| "region"
+	| "postalCode"
+	| "lat"
+	| "lng"
+	| "mapsPlaceId"
+>;
 
 export const DIRECTIONS_LABELS: Record<DirectionsProvider, string> = {
 	google: "Google Maps",
@@ -14,18 +33,22 @@ export const DIRECTIONS_LABELS: Record<DirectionsProvider, string> = {
 	waze: "Waze",
 };
 
-export function directionsUrl(provider: DirectionsProvider): string {
-	const dest = encodeURIComponent(fullAddress);
-	const { lat, lng } = site.geo;
+export function directionsUrl(
+	provider: DirectionsProvider,
+	loc: MapTarget = FALLBACK_LOCATION,
+): string {
+	const dest = encodeURIComponent(locationFullAddress(loc));
 	switch (provider) {
 		case "google":
-			return site.mapsPlaceId
-				? `https://www.google.com/maps/dir/?api=1&destination=${dest}&destination_place_id=${encodeURIComponent(site.mapsPlaceId)}`
+			return loc.mapsPlaceId
+				? `https://www.google.com/maps/dir/?api=1&destination=${dest}&destination_place_id=${encodeURIComponent(loc.mapsPlaceId)}`
 				: `https://www.google.com/maps/dir/?api=1&destination=${dest}`;
 		case "apple":
 			return `https://maps.apple.com/?daddr=${dest}&dirflg=d`;
 		case "waze":
-			return `https://waze.com/ul?ll=${lat}%2C${lng}&navigate=yes`;
+			return loc.lat != null && loc.lng != null
+				? `https://waze.com/ul?ll=${loc.lat}%2C${loc.lng}&navigate=yes`
+				: `https://waze.com/ul?q=${dest}&navigate=yes`;
 	}
 }
 
@@ -37,10 +60,10 @@ export function directionsOrder(userAgent: string): DirectionsProvider[] {
 }
 
 /** The listing on Google Maps (used for "Open in Google Maps" and schema.org hasMap). */
-export function googleMapsPlaceUrl(): string {
-	const q = encodeURIComponent(fullAddress);
-	return site.mapsPlaceId
-		? `https://www.google.com/maps/search/?api=1&query=${q}&query_place_id=${encodeURIComponent(site.mapsPlaceId)}`
+export function googleMapsPlaceUrl(loc: MapTarget = FALLBACK_LOCATION): string {
+	const q = encodeURIComponent(locationFullAddress(loc));
+	return loc.mapsPlaceId
+		? `https://www.google.com/maps/search/?api=1&query=${q}&query_place_id=${encodeURIComponent(loc.mapsPlaceId)}`
 		: `https://www.google.com/maps/search/?api=1&query=${q}`;
 }
 
@@ -49,11 +72,15 @@ export function googleMapsPlaceUrl(): string {
  * a place ID is set). Without one: Google's old keyless embed, so the map still works
  * until the client's key is added.
  */
-export function mapEmbedUrl(key: string | undefined, zoom = 15): string {
-	const q = encodeURIComponent(fullAddress);
+export function mapEmbedUrl(
+	key: string | undefined,
+	zoom = 15,
+	loc: MapTarget = FALLBACK_LOCATION,
+): string {
+	const q = encodeURIComponent(locationFullAddress(loc));
 	if (key) {
-		const place = site.mapsPlaceId
-			? `place_id:${encodeURIComponent(site.mapsPlaceId)}`
+		const place = loc.mapsPlaceId
+			? `place_id:${encodeURIComponent(loc.mapsPlaceId)}`
 			: q;
 		return `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(key)}&q=${place}&zoom=${zoom}`;
 	}

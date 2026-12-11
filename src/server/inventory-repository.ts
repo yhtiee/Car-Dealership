@@ -11,6 +11,7 @@ import {
 	PAGE_SIZE,
 	sortVehicles,
 } from "#/lib/inventory-search";
+import { FALLBACK_LOCATION, toVehicleLocation } from "#/lib/locations";
 import { getDb, withDbRetry } from "#/server/db";
 import {
 	vehicleEventsTable,
@@ -19,6 +20,7 @@ import {
 } from "#/server/db/schema";
 import { getDealerHistoryReportConfig } from "#/server/dealer-settings";
 import { hasDatabaseUrl } from "#/server/env";
+import { getAllDealerLocations } from "#/server/locations";
 import {
 	type BodyStyle,
 	CATEGORIES,
@@ -121,29 +123,39 @@ export async function recordVehicleEvent(
 
 async function queryLivePublishedVehicles(): Promise<Vehicle[]> {
 	const db = getDb();
-	const [dealerHistoryConfig, [rows, mediaRows]] = await Promise.all([
-		getDealerHistoryReportConfig(),
-		withDbRetry(async () => {
-			const vehicleRows = await db
-				.select()
-				.from(vehiclesTable)
-				.where(
-					and(
-						eq(vehiclesTable.archived, false),
-						eq(vehiclesTable.published, true),
-					),
-				)
-				.orderBy(desc(vehiclesTable.listedAt));
-			const allMediaRows = await db
-				.select()
-				.from(vehicleMediaTable)
-				.orderBy(
-					asc(vehicleMediaTable.sortOrder),
-					asc(vehicleMediaTable.createdAt),
-				);
-			return [vehicleRows, allMediaRows] as const;
-		}),
-	]);
+	const [dealerHistoryConfig, dealerLocations, [rows, mediaRows]] =
+		await Promise.all([
+			getDealerHistoryReportConfig(),
+			getAllDealerLocations(),
+			withDbRetry(async () => {
+				const vehicleRows = await db
+					.select()
+					.from(vehiclesTable)
+					.where(
+						and(
+							eq(vehiclesTable.archived, false),
+							eq(vehiclesTable.published, true),
+						),
+					)
+					.orderBy(desc(vehiclesTable.listedAt));
+				const allMediaRows = await db
+					.select()
+					.from(vehicleMediaTable)
+					.orderBy(
+						asc(vehicleMediaTable.sortOrder),
+						asc(vehicleMediaTable.createdAt),
+					);
+				return [vehicleRows, allMediaRows] as const;
+			}),
+		]);
+	const locationById = new Map(
+		dealerLocations.map((l) => [l.id, toVehicleLocation(l)]),
+	);
+	const fallbackVehicleLocation = toVehicleLocation(
+		dealerLocations.find((l) => l.isPrimary) ??
+			dealerLocations[0] ??
+			FALLBACK_LOCATION,
+	);
 
 	const mediaByVehicle = new Map<
 		number,
@@ -242,6 +254,8 @@ async function queryLivePublishedVehicles(): Promise<Vehicle[]> {
 			coverImageUrl,
 			gallery,
 			videos,
+			locationId: v.locationId,
+			location: locationById.get(v.locationId) ?? fallbackVehicleLocation,
 			features: v.features && typeof v.features === "object" ? v.features : {},
 		};
 	});
@@ -417,6 +431,8 @@ function buildRepository(
 export const seedRepository: InventoryRepository = buildRepository(async () =>
 	SEED_VEHICLES.map((v) => ({
 		...v,
+		locationId: FALLBACK_LOCATION.id,
+		location: toVehicleLocation(FALLBACK_LOCATION),
 		featuredOrder: isPublicCategory(v.category) ? v.featuredOrder : null,
 	})),
 );

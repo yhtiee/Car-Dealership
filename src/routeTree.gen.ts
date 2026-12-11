@@ -29,8 +29,11 @@ import { Route as AdminBackupRouteImport } from './routes/admin.backup'
 import { Route as AdminCrmRouteImport } from './routes/admin.crm'
 import { Route as AdminFeaturedRouteImport } from './routes/admin.featured'
 import { Route as AdminLeadsRouteImport } from './routes/admin.leads'
+import { Route as AdminLocationsRouteImport } from './routes/admin.locations'
 import { Route as AdminLoginRouteImport } from './routes/admin.login'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
+import { Route as LocationsIndexRouteImport } from './routes/locations.index'
+import { Route as LocationsSlugRouteImport } from './routes/locations.$slug'
 import { Route as VehicleSlugRouteImport } from './routes/vehicle.$slug'
 import { Route as AdminCrmIndexRouteImport } from './routes/admin.crm.index'
 import { Route as AdminCrmAppointmentsRouteImport } from './routes/admin.crm.appointments'
@@ -142,6 +145,11 @@ const AdminLeadsRoute = AdminLeadsRouteImport.update({
   path: '/leads',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminLocationsRoute = AdminLocationsRouteImport.update({
+  id: '/locations',
+  path: '/locations',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminLoginRoute = AdminLoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -151,6 +159,16 @@ const AdminSettingsRoute = AdminSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => AdminRoute,
+} as any)
+const LocationsIndexRoute = LocationsIndexRouteImport.update({
+  id: '/locations/',
+  path: '/locations/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LocationsSlugRoute = LocationsSlugRouteImport.update({
+  id: '/locations/$slug',
+  path: '/locations/$slug',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const VehicleSlugRoute = VehicleSlugRouteImport.update({
   id: '/vehicle/$slug',
@@ -223,10 +241,13 @@ export interface FileRoutesByFullPath {
   '/admin/crm': typeof AdminCrmRouteWithChildren
   '/admin/featured': typeof AdminFeaturedRoute
   '/admin/leads': typeof AdminLeadsRoute
+  '/admin/locations': typeof AdminLocationsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/locations/$slug': typeof LocationsSlugRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
   '/admin/': typeof AdminIndexRoute
+  '/locations/': typeof LocationsIndexRoute
   '/admin/crm/appointments': typeof AdminCrmAppointmentsRoute
   '/admin/crm/customers': typeof AdminCrmCustomersRoute
   '/admin/crm/leads': typeof AdminCrmLeadsRoute
@@ -255,10 +276,13 @@ export interface FileRoutesByTo {
   '/admin/backup': typeof AdminBackupRoute
   '/admin/featured': typeof AdminFeaturedRoute
   '/admin/leads': typeof AdminLeadsRoute
+  '/admin/locations': typeof AdminLocationsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/locations/$slug': typeof LocationsSlugRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
   '/admin': typeof AdminIndexRoute
+  '/locations': typeof LocationsIndexRoute
   '/admin/crm/appointments': typeof AdminCrmAppointmentsRoute
   '/admin/crm/customers': typeof AdminCrmCustomersRoute
   '/admin/crm/leads': typeof AdminCrmLeadsRoute
@@ -290,10 +314,13 @@ export interface FileRoutesById {
   '/admin/crm': typeof AdminCrmRouteWithChildren
   '/admin/featured': typeof AdminFeaturedRoute
   '/admin/leads': typeof AdminLeadsRoute
+  '/admin/locations': typeof AdminLocationsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/locations/$slug': typeof LocationsSlugRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
   '/admin/': typeof AdminIndexRoute
+  '/locations/': typeof LocationsIndexRoute
   '/admin/crm/appointments': typeof AdminCrmAppointmentsRoute
   '/admin/crm/customers': typeof AdminCrmCustomersRoute
   '/admin/crm/leads': typeof AdminCrmLeadsRoute
@@ -326,10 +353,13 @@ export interface FileRouteTypes {
     | '/admin/crm'
     | '/admin/featured'
     | '/admin/leads'
+    | '/admin/locations'
     | '/admin/login'
     | '/admin/settings'
+    | '/locations/$slug'
     | '/vehicle/$slug'
     | '/admin/'
+    | '/locations/'
     | '/admin/crm/appointments'
     | '/admin/crm/customers'
     | '/admin/crm/leads'
@@ -358,10 +388,13 @@ export interface FileRouteTypes {
     | '/admin/backup'
     | '/admin/featured'
     | '/admin/leads'
+    | '/admin/locations'
     | '/admin/login'
     | '/admin/settings'
+    | '/locations/$slug'
     | '/vehicle/$slug'
     | '/admin'
+    | '/locations'
     | '/admin/crm/appointments'
     | '/admin/crm/customers'
     | '/admin/crm/leads'
@@ -392,10 +425,13 @@ export interface FileRouteTypes {
     | '/admin/crm'
     | '/admin/featured'
     | '/admin/leads'
+    | '/admin/locations'
     | '/admin/login'
     | '/admin/settings'
+    | '/locations/$slug'
     | '/vehicle/$slug'
     | '/admin/'
+    | '/locations/'
     | '/admin/crm/appointments'
     | '/admin/crm/customers'
     | '/admin/crm/leads'
@@ -422,7 +458,9 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermsRoute: typeof TermsRoute
   TradeInRoute: typeof TradeInRoute
+  LocationsSlugRoute: typeof LocationsSlugRoute
   VehicleSlugRoute: typeof VehicleSlugRoute
+  LocationsIndexRoute: typeof LocationsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -567,6 +605,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLeadsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/locations': {
+      id: '/admin/locations'
+      path: '/locations'
+      fullPath: '/admin/locations'
+      preLoaderRoute: typeof AdminLocationsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/login': {
       id: '/admin/login'
       path: '/login'
@@ -580,6 +625,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/settings'
       preLoaderRoute: typeof AdminSettingsRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/locations/': {
+      id: '/locations/'
+      path: '/locations'
+      fullPath: '/locations/'
+      preLoaderRoute: typeof LocationsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/locations/$slug': {
+      id: '/locations/$slug'
+      path: '/locations/$slug'
+      fullPath: '/locations/$slug'
+      preLoaderRoute: typeof LocationsSlugRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/vehicle/$slug': {
       id: '/vehicle/$slug'
@@ -682,6 +741,7 @@ interface AdminRouteChildren {
   AdminCrmRoute: typeof AdminCrmRouteWithChildren
   AdminFeaturedRoute: typeof AdminFeaturedRoute
   AdminLeadsRoute: typeof AdminLeadsRoute
+  AdminLocationsRoute: typeof AdminLocationsRoute
   AdminLoginRoute: typeof AdminLoginRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -696,6 +756,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminCrmRoute: AdminCrmRouteWithChildren,
   AdminFeaturedRoute: AdminFeaturedRoute,
   AdminLeadsRoute: AdminLeadsRoute,
+  AdminLocationsRoute: AdminLocationsRoute,
   AdminLoginRoute: AdminLoginRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminIndexRoute: AdminIndexRoute,
@@ -721,7 +782,9 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermsRoute: TermsRoute,
   TradeInRoute: TradeInRoute,
+  LocationsSlugRoute: LocationsSlugRoute,
   VehicleSlugRoute: VehicleSlugRoute,
+  LocationsIndexRoute: LocationsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

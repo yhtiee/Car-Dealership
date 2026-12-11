@@ -1,5 +1,11 @@
 import { LEAD_LABELS, type Lead } from "#/lib/leads";
-import { fullAddress, site } from "#/lib/site";
+import {
+	FALLBACK_LOCATION,
+	locationFullAddress,
+	locationStreetLine,
+	type VehicleLocation,
+} from "#/lib/locations";
+import { site } from "#/lib/site";
 
 /**
  * Pure builders for the CRM hand-off (PRD LD-07). No I/O here, so they are unit-tested.
@@ -25,6 +31,8 @@ export interface CrmLeadContext {
 	reference: string;
 	createdAt: Date;
 	vehicle: LeadVehicleSnapshot | null;
+	/** Dealership lot handling this lead (defaults to primary site location). */
+	location?: VehicleLocation | null;
 }
 
 export function xmlEscape(value: unknown): string {
@@ -97,7 +105,11 @@ export function buildAdfXml({
 	reference,
 	createdAt,
 	vehicle,
+	location,
 }: CrmLeadContext): string {
+	const loc = location ?? FALLBACK_LOCATION;
+	const vendorName = loc.name || site.name;
+	const vendorPhone = loc.phone || site.phone;
 	const x = xmlEscape;
 	const { first, last } = splitName(lead.name);
 	const tag = (name: string, value: unknown, attrs = "") =>
@@ -156,16 +168,16 @@ export function buildAdfXml({
 		tag("comments", leadCommentLines(lead, reference).join("\n")),
 		"</customer>",
 		"<vendor>",
-		tag("vendorname", site.name),
+		tag("vendorname", vendorName),
 		"<contact>",
-		tag("name", site.name, ` part="full"`),
-		site.phone ? tag("phone", site.phone, ` type="voice"`) : "",
+		tag("name", vendorName, ` part="full"`),
+		vendorPhone ? tag("phone", vendorPhone, ` type="voice"`) : "",
 		"<address>",
-		tag("street", site.address.street, ` line="1"`),
-		tag("city", site.address.city),
-		tag("regioncode", site.address.region),
-		tag("postalcode", site.address.postalCode),
-		tag("country", site.address.country),
+		tag("street", locationStreetLine(loc), ` line="1"`),
+		tag("city", loc.city),
+		tag("regioncode", loc.region),
+		tag("postalcode", loc.postalCode),
+		tag("country", loc.country),
 		"</address>",
 		"</contact>",
 		"</vendor>",
@@ -207,6 +219,7 @@ export function buildWebhookPayload(
 		const { photos: _p, ...car } = details.customerVehicle;
 		details.customerVehicle = { ...car, photos: [] };
 	}
+	const loc = ctx.location ?? FALLBACK_LOCATION;
 	return {
 		event: "lead.created" as const,
 		version: 1,
@@ -214,7 +227,12 @@ export function buildWebhookPayload(
 		type,
 		typeLabel: LEAD_LABELS[type],
 		createdAt: createdAt.toISOString(),
-		dealer: { name: site.name, address: fullAddress, url: site.url },
+		dealer: {
+			name: loc.name || site.name,
+			code: loc.code,
+			address: locationFullAddress(loc),
+			url: site.url,
+		},
 		customer: { name, email, phone, contactPreference, smsConsent },
 		message,
 		vehicle,

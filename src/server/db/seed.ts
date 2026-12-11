@@ -16,6 +16,7 @@ import {
 	adminUsersTable,
 	auditLogsTable,
 	backupRecordsTable,
+	locationsTable,
 	vehicleEventsTable,
 	vehicleMediaTable,
 	vehiclePriceHistoryTable,
@@ -97,11 +98,19 @@ async function seed() {
 		.from(vehiclesTable);
 
 	if (existingVehicleCount === 0) {
+		const [primaryLoc] = await db
+			.select({ id: locationsTable.id })
+			.from(locationsTable)
+			.limit(1);
+		if (!primaryLoc) {
+			throw new Error("No dealership location found; run db:migrate first.");
+		}
 		let inserted = 0;
 		for (const v of SEED_VEHICLES) {
 			const [row] = await db
 				.insert(vehiclesTable)
 				.values({
+					locationId: primaryLoc.id,
 					stock: v.stock,
 					vin: v.vin,
 					slug: v.slug,

@@ -21,11 +21,28 @@ export const Route = createFileRoute("/sitemap.xml")({
 					...legalNav.map((n) => n.to),
 				].filter((p) => isPublicRouteEnabled(p));
 				// Imported here so the database code never ships in the browser bundle.
-				const { inventory } = await import("#/server/inventory-repository");
-				const { items } = await inventory.list({ sort: "newest", page: 1000 });
+				const [{ inventory }, { getPublicLocations }] = await Promise.all([
+					import("#/server/inventory-repository"),
+					import("#/server/locations"),
+				]);
+				const [{ items }, pubLocations] = await Promise.all([
+					inventory.list({ sort: "newest", page: 1000 }),
+					getPublicLocations(),
+				]);
+
+				const locationUrls = pubLocations.isMulti
+					? [
+							`<url><loc>${xmlEscape(`${base}/locations`)}</loc></url>`,
+							...pubLocations.locations.map(
+								(l) =>
+									`<url><loc>${xmlEscape(`${base}/locations/${l.slug}`)}</loc></url>`,
+							),
+						]
+					: [];
 
 				const urls = [
 					...pages.map((p) => `<url><loc>${xmlEscape(base + p)}</loc></url>`),
+					...locationUrls,
 					...items.map(
 						(v) =>
 							`<url><loc>${xmlEscape(`${base}/vehicle/${v.slug}`)}</loc><lastmod>${v.listedAt.slice(0, 10)}</lastmod></url>`,

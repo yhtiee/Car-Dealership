@@ -1,6 +1,7 @@
 import {
 	bigserial,
 	boolean,
+	doublePrecision,
 	integer,
 	jsonb,
 	pgTable,
@@ -10,8 +11,72 @@ import {
 	uuid,
 } from "drizzle-orm/pg-core";
 
+/** 7 entries (0 = Sunday): [open, close] in 24h local time, null = closed. */
+export type LocationHoursJson = ([number, number] | null)[];
+
+/** Dealership lots (PRD FX-02). One row is the primary location. */
+export const locationsTable = pgTable("locations", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	slug: text("slug").notNull().unique(),
+	code: text("code").notNull().unique(),
+	name: text("name").notNull(),
+	legalName: text("legal_name").notNull().default(""),
+	isPrimary: boolean("is_primary").notNull().default(false),
+	isActive: boolean("is_active").notNull().default(true),
+	isPublic: boolean("is_public").notNull().default(true),
+	phone: text("phone").notNull().default(""),
+	tel: text("tel").notNull().default(""),
+	sms: text("sms").notNull().default(""),
+	email: text("email").notNull().default(""),
+	street: text("street").notNull().default(""),
+	suite: text("suite").notNull().default(""),
+	city: text("city").notNull().default(""),
+	region: text("region").notNull().default(""),
+	postalCode: text("postal_code").notNull().default(""),
+	country: text("country").notNull().default("US"),
+	lat: doublePrecision("lat"),
+	lng: doublePrecision("lng"),
+	mapsPlaceId: text("maps_place_id").notNull().default(""),
+	timeZone: text("time_zone").notNull().default("America/Los_Angeles"),
+	hours: jsonb("hours").$type<LocationHoursJson>().notNull(),
+	dealerLicence: text("dealer_licence").notNull().default(""),
+	docFeeMax: text("doc_fee_max").notNull().default(""),
+	leadNotifyEmails: text("lead_notify_emails").array().notNull().default([]),
+	seoTitle: text("seo_title").notNull().default(""),
+	seoDescription: text("seo_description").notNull().default(""),
+	aboutCopy: text("about_copy").notNull().default(""),
+	sortOrder: integer("sort_order").notNull().default(0),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+/** Cron / background job history (one row per run). */
+export const jobRunsTable = pgTable("job_runs", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	jobName: text("job_name").notNull(),
+	/** running | success | failed | skipped */
+	status: text("status").notNull().default("running"),
+	trigger: text("trigger").notNull().default("cron"),
+	summary: jsonb("summary")
+		.$type<Record<string, unknown>>()
+		.notNull()
+		.default({}),
+	error: text("error"),
+	startedAt: timestamp("started_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	finishedAt: timestamp("finished_at", { withTimezone: true }),
+});
+
 export const vehiclesTable = pgTable("vehicles", {
 	id: serial("id").primaryKey(),
+	locationId: uuid("location_id")
+		.notNull()
+		.references(() => locationsTable.id),
 	stock: text("stock").notNull().unique(),
 	vin: text("vin").notNull().default(""),
 	slug: text("slug").notNull().unique(),
@@ -174,6 +239,12 @@ export const adminOtpChallengesTable = pgTable("admin_otp_challenges", {
 export const auditLogsTable = pgTable("audit_logs", {
 	id: uuid("id").defaultRandom().primaryKey(),
 	actorEmail: text("actor_email").notNull(),
+	actorUserId: uuid("actor_user_id").references(() => adminUsersTable.id, {
+		onDelete: "set null",
+	}),
+	locationId: uuid("location_id").references(() => locationsTable.id, {
+		onDelete: "set null",
+	}),
 	action: text("action").notNull(),
 	vehicleId: integer("vehicle_id").references(() => vehiclesTable.id, {
 		onDelete: "set null",
@@ -214,6 +285,10 @@ export const vehicleEventsTable = pgTable("vehicle_events", {
 
 export const dealerSettingsTable = pgTable("dealer_settings", {
 	id: text("id").primaryKey().default("default"),
+	/** Per-location override row; null on the global 'default' row. */
+	locationId: uuid("location_id")
+		.unique()
+		.references(() => locationsTable.id, { onDelete: "cascade" }),
 	historyReportEnabled: boolean("history_report_enabled")
 		.notNull()
 		.default(false),
@@ -254,6 +329,10 @@ export const dealerSettingsTable = pgTable("dealer_settings", {
 export const leadsTable = pgTable("leads", {
 	id: uuid("id").defaultRandom().primaryKey(),
 	reference: text("reference").notNull().unique(),
+	/** Dealership lot handling this enquiry (vehicle's lot, or the primary lot). */
+	locationId: uuid("location_id").references(() => locationsTable.id, {
+		onDelete: "set null",
+	}),
 	type: text("type").notNull(),
 	status: text("status").notNull().default("new"),
 	name: text("name").notNull(),
@@ -351,3 +430,4 @@ export type LeadRow = typeof leadsTable.$inferSelect;
 export type LeadUpdate = Partial<typeof leadsTable.$inferInsert>;
 export type LeadActivityRow = typeof leadActivitiesTable.$inferSelect;
 export type LeadActivityInsert = typeof leadActivitiesTable.$inferInsert;
+export type LocationRow = typeof locationsTable.$inferSelect;

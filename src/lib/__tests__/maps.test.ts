@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { FALLBACK_LOCATION } from "../locations";
 import {
 	directionsOrder,
 	directionsUrl,
@@ -7,36 +8,58 @@ import {
 } from "../maps";
 import { site } from "../site";
 
-// site is `as const`; tests flip the place ID on the live object.
-const config = site as { mapsPlaceId: string };
-const placeId = config.mapsPlaceId;
-afterEach(() => {
-	config.mapsPlaceId = placeId;
-});
+const noPlace = { ...FALLBACK_LOCATION, mapsPlaceId: "" };
+const withPlace = { ...FALLBACK_LOCATION, mapsPlaceId: "ChIJtest" };
+const bellevue = {
+	...FALLBACK_LOCATION,
+	street: "100 Main St",
+	suite: "",
+	city: "Bellevue",
+	postalCode: "98004",
+	lat: null,
+	lng: null,
+	mapsPlaceId: "",
+};
 
 describe("directions links", () => {
 	it("builds Google, Apple and Waze URLs for the dealership", () => {
-		config.mapsPlaceId = "";
-		const google = new URL(directionsUrl("google"));
+		const google = new URL(directionsUrl("google", noPlace));
 		expect(google.hostname).toBe("www.google.com");
 		expect(google.searchParams.get("destination")).toContain("Everett");
 		expect(google.searchParams.has("destination_place_id")).toBe(false);
 
-		const apple = new URL(directionsUrl("apple"));
+		const apple = new URL(directionsUrl("apple", noPlace));
 		expect(apple.hostname).toBe("maps.apple.com");
 		expect(apple.searchParams.get("daddr")).toContain("Everett Mall Way");
 
-		const waze = new URL(directionsUrl("waze"));
+		const waze = new URL(directionsUrl("waze", noPlace));
 		expect(waze.searchParams.get("ll")).toBe(`${site.geo.lat},${site.geo.lng}`);
 		expect(waze.searchParams.get("navigate")).toBe("yes");
 	});
-	it("uses the place ID when set", () => {
-		config.mapsPlaceId = "ChIJtest";
+	it("defaults to the primary dealership", () => {
+		expect(new URL(directionsUrl("apple")).searchParams.get("daddr")).toContain(
+			"Everett",
+		);
+	});
+	it("points at another location when given one", () => {
 		expect(
-			new URL(directionsUrl("google")).searchParams.get("destination_place_id"),
+			new URL(directionsUrl("google", bellevue)).searchParams.get(
+				"destination",
+			),
+		).toBe("100 Main St, Bellevue, WA 98004");
+		// No coordinates: Waze searches by address instead.
+		expect(
+			new URL(directionsUrl("waze", bellevue)).searchParams.get("q"),
+		).toContain("Bellevue");
+	});
+	it("uses the place ID when set", () => {
+		expect(
+			new URL(directionsUrl("google", withPlace)).searchParams.get(
+				"destination_place_id",
+			),
 		).toBe("ChIJtest");
 		expect(
-			new URL(googleMapsPlaceUrl()).searchParams.get("query_place_id"),
+			new URL(googleMapsPlaceUrl(withPlace)).searchParams.get("query_place_id"),
 		).toBe("ChIJtest");
 	});
 	it("lists Apple Maps first on Apple devices only", () => {
@@ -56,14 +79,12 @@ describe("map embed", () => {
 		);
 	});
 	it("uses the Embed API with a key, preferring the place ID", () => {
-		config.mapsPlaceId = "";
-		const byAddress = new URL(mapEmbedUrl("KEY"));
+		const byAddress = new URL(mapEmbedUrl("KEY", 15, noPlace));
 		expect(byAddress.pathname).toBe("/maps/embed/v1/place");
 		expect(byAddress.searchParams.get("key")).toBe("KEY");
 		expect(byAddress.searchParams.get("q")).toContain("Everett");
-		config.mapsPlaceId = "ChIJtest";
-		expect(new URL(mapEmbedUrl("KEY")).searchParams.get("q")).toBe(
-			"place_id:ChIJtest",
-		);
+		expect(
+			new URL(mapEmbedUrl("KEY", 15, withPlace)).searchParams.get("q"),
+		).toBe("place_id:ChIJtest");
 	});
 });

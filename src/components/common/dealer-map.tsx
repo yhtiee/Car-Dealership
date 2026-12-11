@@ -1,8 +1,18 @@
 import { cn } from "cn";
 import { ExternalLink, MapPin } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { googleMapsPlaceUrl, mapEmbedUrl, mapsEmbedKey } from "#/lib/maps";
-import { fullAddress, site } from "#/lib/site";
+import {
+	FALLBACK_LOCATION,
+	locationFullAddress,
+	locationStreetLine,
+} from "#/lib/locations";
+import {
+	googleMapsPlaceUrl,
+	type MapTarget,
+	mapEmbedUrl,
+	mapsEmbedKey,
+} from "#/lib/maps";
+import { site } from "#/lib/site";
 
 /**
  * Dealership map (PRD HM-10, CT-02). First paint is a light SVG preview; the Google
@@ -10,7 +20,15 @@ import { fullAddress, site } from "#/lib/site";
  * where IntersectionObserver isn't available. Uses the official Embed API when
  * VITE_GOOGLE_MAPS_EMBED_KEY is set, otherwise Google's keyless embed.
  */
-export function DealerMap({ className }: { className?: string }) {
+export function DealerMap({
+	className,
+	location = FALLBACK_LOCATION,
+}: {
+	className?: string;
+	location?: MapTarget & { name?: string };
+}) {
+	const address = locationFullAddress(location);
+	const titleName = location.name || site.name;
 	const ref = useRef<HTMLDivElement>(null);
 	const [live, setLive] = useState(false);
 	const [loaded, setLoaded] = useState(false);
@@ -39,7 +57,9 @@ export function DealerMap({ className }: { className?: string }) {
 				className,
 			)}
 		>
-			<MapPreview />
+			<MapPreview
+				label={`Map preview: ${locationStreetLine(location)}, ${location.city}`}
+			/>
 			{!loaded && (
 				<div className="absolute bottom-4 left-4 flex flex-wrap gap-2">
 					{!live && (
@@ -52,7 +72,7 @@ export function DealerMap({ className }: { className?: string }) {
 						</button>
 					)}
 					<a
-						href={googleMapsPlaceUrl()}
+						href={googleMapsPlaceUrl(location)}
 						target="_blank"
 						rel="noopener noreferrer"
 						className="inline-flex min-h-11 items-center gap-2 rounded-full border bg-background/90 px-4 text-sm font-semibold backdrop-blur"
@@ -63,11 +83,11 @@ export function DealerMap({ className }: { className?: string }) {
 			)}
 			{live && (
 				<iframe
-					title={`Map of ${site.name}, ${fullAddress}`}
+					title={`Map of ${titleName}, ${address}`}
 					loading="lazy"
 					referrerPolicy="no-referrer-when-downgrade"
 					allowFullScreen
-					src={mapEmbedUrl(mapsEmbedKey())}
+					src={mapEmbedUrl(mapsEmbedKey(), 15, location)}
 					onLoad={() => setLoaded(true)}
 					className={cn(
 						"absolute inset-0 size-full border-0 transition-opacity duration-500 motion-reduce:transition-none",
@@ -80,14 +100,14 @@ export function DealerMap({ className }: { className?: string }) {
 }
 
 /** Branded stand-in drawn before the real map loads (no network, no layout shift). */
-function MapPreview() {
+function MapPreview({ label }: { label: string }) {
 	return (
 		<svg
 			viewBox="0 0 800 800"
 			preserveAspectRatio="xMidYMid slice"
 			className="absolute inset-0 size-full"
 			role="img"
-			aria-label={`Map preview: ${site.address.street}, ${site.address.city}`}
+			aria-label={label}
 		>
 			<g
 				transform="rotate(-9 400 400)"
