@@ -10,7 +10,7 @@ import { dealerSettingsTable } from "#/server/db/schema";
 import { hasDatabaseUrl } from "#/server/env";
 import { isTurnstileServerConfigured } from "#/server/leads/turnstile";
 
-const SETTINGS_CACHE_TTL_MS = 2_000;
+const SETTINGS_CACHE_TTL_MS = 60_000;
 let cachedDealerConfig: {
 	data: DealerHistoryReportConfig;
 	expiresAt: number;

@@ -36,6 +36,16 @@ function AdminLayoutGate() {
 	const isPublicAdminRoute =
 		location.pathname === "/admin/login" ||
 		location.pathname === "/admin/accept-invite";
+	// Only fetch the heavy inventory/events/audit bootstrap on routes that actually use it.
+	const needsInventoryStore =
+		location.pathname === "/admin" ||
+		location.pathname === "/admin/" ||
+		location.pathname.startsWith("/admin/inventory") ||
+		location.pathname.startsWith("/admin/analytics") ||
+		location.pathname.startsWith("/admin/featured") ||
+		location.pathname.startsWith("/admin/backup") ||
+		location.pathname.startsWith("/admin/crm") ||
+		location.pathname.startsWith("/admin/leads");
 	const { checked, authenticated, session } = useAdminAuth();
 
 	useEffect(() => {
@@ -45,7 +55,9 @@ function AdminLayoutGate() {
 	}, [checked, authenticated, isPublicAdminRoute, navigate]);
 
 	return (
-		<AdminInventoryProvider enabled={authenticated && !isPublicAdminRoute}>
+		<AdminInventoryProvider
+			enabled={authenticated && !isPublicAdminRoute && needsInventoryStore}
+		>
 			<TooltipProvider delayDuration={250}>
 				{isPublicAdminRoute ? (
 					<Outlet />

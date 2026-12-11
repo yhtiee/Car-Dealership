@@ -19,7 +19,7 @@ export interface AdminDealerLocation extends DealerLocation {
 	updatedAt: string;
 }
 
-const CACHE_TTL_MS = 2_000;
+const CACHE_TTL_MS = 60_000;
 let cachedLocations: { data: DealerLocation[]; expiresAt: number } | null =
 	null;
 

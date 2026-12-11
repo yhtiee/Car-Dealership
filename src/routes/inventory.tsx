@@ -39,7 +39,6 @@ import {
 } from "#/types/vehicle";
 
 export const Route = createFileRoute("/inventory")({
-	staleTime: 0,
 	validateSearch: inventorySearchSchema,
 	// The open vehicle (?v=) doesn't change the list, so it doesn't refetch it.
 	loaderDeps: ({ search: { v: _v, ...rest } }) => rest,

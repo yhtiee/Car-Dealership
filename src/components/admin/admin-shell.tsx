@@ -34,6 +34,10 @@ import {
 } from "#/components/ui/sheet";
 import { useAdminAuth } from "#/lib/admin/auth-context";
 import { hasPermission, type Permission } from "#/lib/admin/permissions";
+import {
+	fetchCachedAdminData,
+	invalidateAdminCache,
+} from "#/lib/admin/query-cache";
 import { useAdminInventory } from "#/lib/admin/store";
 import { useTheme } from "#/lib/theme";
 import { adminLogoutFn } from "#/server/admin-auth.functions";
@@ -204,12 +208,14 @@ export function AdminShell({
 	const { vehicles } = useAdminInventory();
 	const { profile, refreshSession } = useAdminAuth();
 	const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-	/** New leads + follow-ups due: refreshed on every page change. */
+	/** New leads + follow-ups due: cached 60s so route clicks do not spam Postgres. */
 	const [crmBadge, setCrmBadge] = useState(0);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: refetch when the page changes
+	const canReadLeads = hasPermission(session, "leads.read_all");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: refresh badge when stale
 	useEffect(() => {
+		if (!canReadLeads) return;
 		let cancelled = false;
-		crmBadgeFn()
+		fetchCachedAdminData("crm:badge", () => crmBadgeFn())
 			.then((b) => {
 				if (!cancelled) setCrmBadge(b.newCount + b.dueCount);
 			})
@@ -217,7 +223,7 @@ export function AdminShell({
 		return () => {
 			cancelled = true;
 		};
-	}, [location.pathname]);
+	}, [canReadLeads, location.pathname]);
 	const twoFactorEnabled = profile?.twoFactorEnabled ?? false;
 	const canWriteInventory = hasPermission(session, "inventory.write_details");
 	const visibleNavItems = NAV_ITEMS.filter(
@@ -249,6 +255,7 @@ export function AdminShell({
 		try {
 			await adminLogoutFn();
 		} finally {
+			invalidateAdminCache();
 			await refreshSession();
 			toast.success("Signed out");
 			navigate({ to: "/admin/login" });

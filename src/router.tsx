@@ -7,7 +7,9 @@ export function getRouter() {
 		routeTree,
 		scrollRestoration: true,
 		defaultPreload: site.features.homeDemoOnly ? false : "intent",
-		defaultPreloadStaleTime: 0,
+		// Keep preloaded and visited route data warm for 60s unless explicitly invalidated.
+		defaultStaleTime: 60_000,
+		defaultPreloadStaleTime: 60_000,
 	});
 
 	return router;
