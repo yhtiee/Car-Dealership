@@ -739,3 +739,76 @@ export const leadEmailsTable = pgTable("lead_emails", {
 		.notNull()
 		.defaultNow(),
 });
+
+export interface MarketplaceFeedRulesJson {
+	locationIds?: string[];
+	includeStatuses?: string[];
+	excludeCallForPrice?: boolean;
+	minPhotos?: number;
+	requireVin?: boolean;
+	utmSource?: string;
+	utmMedium?: string;
+	utmCampaign?: string;
+	dealerChannelId?: string;
+}
+
+export const marketplaceFeedsTable = pgTable("marketplace_feeds", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	slug: text("slug").notNull().unique(),
+	name: text("name").notNull(),
+	channel: text("channel").notNull(),
+	enabled: boolean("enabled").notNull().default(false),
+	deliveryMode: text("delivery_mode").notNull().default("pull_url"),
+	format: text("format").notNull().default("csv"),
+	pullTokenHash: text("pull_token_hash").notNull().default(""),
+	rules: jsonb("rules").$type<MarketplaceFeedRulesJson>().notNull().default({}),
+	lastGeneratedAt: timestamp("last_generated_at", { withTimezone: true }),
+	lastVehicleCount: integer("last_vehicle_count").notNull().default(0),
+	lastWarningCount: integer("last_warning_count").notNull().default(0),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const vehicleFeedOverridesTable = pgTable(
+	"vehicle_feed_overrides",
+	{
+		vehicleId: integer("vehicle_id")
+			.notNull()
+			.references(() => vehiclesTable.id, { onDelete: "cascade" }),
+		feedId: uuid("feed_id")
+			.notNull()
+			.references(() => marketplaceFeedsTable.id, { onDelete: "cascade" }),
+		excluded: boolean("excluded").notNull().default(false),
+		customPrice: integer("custom_price"),
+		customTitle: text("custom_title").notNull().default(""),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [primaryKey({ columns: [t.vehicleId, t.feedId] })],
+);
+
+export const feedRunLogsTable = pgTable("feed_run_logs", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	feedId: uuid("feed_id")
+		.notNull()
+		.references(() => marketplaceFeedsTable.id, { onDelete: "cascade" }),
+	trigger: text("trigger").notNull().default("pull"),
+	status: text("status").notNull().default("success"),
+	totalCandidates: integer("total_candidates").notNull().default(0),
+	exportedCount: integer("exported_count").notNull().default(0),
+	skippedCount: integer("skipped_count").notNull().default(0),
+	validationIssues: jsonb("validation_issues")
+		.$type<Record<string, unknown>[]>()
+		.notNull()
+		.default([]),
+	durationMs: integer("duration_ms").notNull().default(0),
+	errorMessage: text("error_message"),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});

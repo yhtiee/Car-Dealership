@@ -131,7 +131,9 @@ export type AuditAction =
 	| "reservation_refunded"
 	| "financing_provider_saved"
 	| "financing_compliance_signed"
-	| "financing_provider_toggled";
+	| "financing_provider_toggled"
+	| "feed_saved"
+	| "feed_token_rotated";
 
 export interface AuditLogEntry {
 	id: string;

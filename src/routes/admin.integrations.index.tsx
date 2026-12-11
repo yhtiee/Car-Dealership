@@ -66,21 +66,23 @@ function AdminIntegrationsHubPage() {
 					</Card>
 				</Link>
 
-				<Card className="h-full opacity-80">
-					<CardHeader>
-						<div className="flex items-center justify-between">
-							<Rss className="size-5 text-muted-foreground" />
-							<Badge variant="outline">Milestone 5</Badge>
-						</div>
-						<CardTitle className="mt-2 text-base">
-							Marketplace Inventory Feeds
-						</CardTitle>
-						<CardDescription>
-							Google free vehicle listings, CarGurus free listing and public
-							CSV/JSON feeds.
-						</CardDescription>
-					</CardHeader>
-				</Card>
+				<Link to="/admin/integrations/feeds" className="group block">
+					<Card className="h-full transition-colors group-hover:border-foreground/40">
+						<CardHeader>
+							<div className="flex items-center justify-between">
+								<Rss className="size-5 text-brand" />
+								<ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+							</div>
+							<CardTitle className="mt-2 text-base">
+								Marketplace Inventory Feeds
+							</CardTitle>
+							<CardDescription>
+								Google free vehicle listings, CarGurus free listing and public
+								CSV/JSON feeds, plus paid marketplace options.
+							</CardDescription>
+						</CardHeader>
+					</Card>
+				</Link>
 
 				<Card className="h-full opacity-80">
 					<CardHeader>
