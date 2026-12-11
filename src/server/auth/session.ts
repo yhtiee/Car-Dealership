@@ -278,6 +278,8 @@ export async function revokeOtherAdminSessions(
 
 export async function recordAuditLog({
 	actorEmail,
+	actorUserId,
+	locationId,
 	action,
 	vehicleId,
 	vehicleTitle,
@@ -285,6 +287,8 @@ export async function recordAuditLog({
 	metadata = {},
 }: {
 	actorEmail: string;
+	actorUserId?: string;
+	locationId?: string;
 	action: AuditAction;
 	vehicleId?: number;
 	vehicleTitle?: string;
@@ -294,6 +298,8 @@ export async function recordAuditLog({
 	const db = getDb();
 	await db.insert(auditLogsTable).values({
 		actorEmail,
+		actorUserId: actorUserId ?? null,
+		locationId: locationId ?? null,
 		action,
 		vehicleId: vehicleId ?? null,
 		vehicleTitle: vehicleTitle ?? null,

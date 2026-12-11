@@ -11,6 +11,7 @@ import {
 } from "#/lib/admin/export";
 import { slugify } from "#/lib/format";
 import { PHOTOS, type PhotoKey } from "#/lib/images";
+import { toVehicleLocation } from "#/lib/locations";
 import {
 	requireAdminSession,
 	verifySensitiveActionStepUp,
@@ -26,6 +27,7 @@ import {
 	vehiclesTable,
 } from "#/server/db/schema";
 import { invalidatePublicInventoryCache } from "#/server/inventory-repository";
+import { getAllDealerLocations, getPrimaryLocation } from "#/server/locations";
 import { deleteStorageObjects } from "#/server/storage";
 import type {
 	AdminMediaItem,
@@ -71,6 +73,7 @@ const vehicleDraftSchema = z.object({
 	vin: z.string().max(24).default(""),
 	classicVinOverride: z.boolean().optional().default(false),
 	stock: z.string().max(40).default(""),
+	locationId: z.string().uuid().optional(),
 	year: z.number().int().min(1900).max(2035),
 	make: z.string().max(80),
 	model: z.string().max(80),
@@ -160,6 +163,7 @@ function hydrateVehicles(
 	rows: (typeof vehiclesTable.$inferSelect)[],
 	mediaRows: (typeof vehicleMediaTable.$inferSelect)[],
 	historyRows: (typeof vehiclePriceHistoryTable.$inferSelect)[],
+	locationById?: Map<string, ReturnType<typeof toVehicleLocation>>,
 ): AdminVehicle[] {
 	const mediaByVehicle = new Map<number, AdminMediaItem[]>();
 	for (const m of mediaRows) {
@@ -208,6 +212,8 @@ function hydrateVehicles(
 
 		return {
 			id: v.id,
+			locationId: v.locationId,
+			location: locationById?.get(v.locationId),
 			stock: v.stock,
 			vin: v.vin,
 			classicVinOverride: v.classicVinOverride,
@@ -262,6 +268,10 @@ function hydrateVehicles(
 
 async function fetchAllAdminVehicles(): Promise<AdminVehicle[]> {
 	const db = getDb();
+	const dealerLocations = await getAllDealerLocations();
+	const locationById = new Map(
+		dealerLocations.map((l) => [l.id, toVehicleLocation(l)]),
+	);
 	return withDbRetry(async () => {
 		const rows = await db
 			.select()
@@ -278,7 +288,7 @@ async function fetchAllAdminVehicles(): Promise<AdminVehicle[]> {
 			.select()
 			.from(vehiclePriceHistoryTable)
 			.orderBy(desc(vehiclePriceHistoryTable.createdAt));
-		return hydrateVehicles(rows, mediaRows, historyRows);
+		return hydrateVehicles(rows, mediaRows, historyRows, locationById);
 	});
 }
 
@@ -452,9 +462,12 @@ export const createAdminVehicleFn = createServerFn({ method: "POST" })
 					? 999
 					: null;
 
+			const locationId = data.locationId ?? (await getPrimaryLocation()).id;
+
 			const [inserted] = await db
 				.insert(vehiclesTable)
 				.values({
+					locationId,
 					stock,
 					vin: data.vin.trim().toUpperCase(),
 					classicVinOverride: Boolean(data.classicVinOverride),
@@ -591,6 +604,7 @@ export const updateAdminVehicleFn = createServerFn({ method: "POST" })
 			await db
 				.update(vehiclesTable)
 				.set({
+					locationId: inp.locationId ?? existing.locationId,
 					stock,
 					vin: (inp.vin ?? existing.vin).trim().toUpperCase(),
 					classicVinOverride:
@@ -1118,6 +1132,7 @@ export const duplicateVehicleFn = createServerFn({ method: "POST" })
 			const [copy] = await db
 				.insert(vehiclesTable)
 				.values({
+					locationId: source.locationId,
 					stock,
 					vin: "",
 					slug,
@@ -1478,10 +1493,12 @@ export const restoreBackupJsonFn = createServerFn({ method: "POST" })
 						undefined,
 						db,
 					);
+					const primaryLoc = await getPrimaryLocation();
 					const [ins] = await db
 						.insert(vehiclesTable)
 						.values({
 							...values,
+							locationId: v.locationId ?? primaryLoc.id,
 							stock,
 							slug,
 							listedAt: parseDateOr(v.listedAt, now),
@@ -1527,4 +1544,38 @@ export const restoreBackupJsonFn = createServerFn({ method: "POST" })
 		});
 
 		return { ok: true as const, recordCount: restored };
+	});
+
+/** Move one or more vehicles to another dealership location (PRD FX-02). */
+export const transferVehiclesLocationFn = createServerFn({ method: "POST" })
+	.validator(
+		z.object({
+			ids: z.array(z.number().int().positive()).min(1).max(200),
+			locationId: z.string().uuid(),
+		}),
+	)
+	.handler(async ({ data }) => {
+		const auth = await requireAdminSession();
+		const locations = await getAllDealerLocations();
+		const target = locations.find(
+			(l) => l.id === data.locationId && l.isActive,
+		);
+		if (!target) throw new Error("Destination location is not active.");
+
+		const db = getDb();
+		const updated = await db
+			.update(vehiclesTable)
+			.set({ locationId: target.id, updatedAt: new Date() })
+			.where(inArray(vehiclesTable.id, data.ids))
+			.returning({ id: vehiclesTable.id });
+
+		await recordAuditLog({
+			actorEmail: auth.user.email,
+			actorUserId: auth.user.id,
+			locationId: target.id,
+			action: "vehicles_transferred",
+			summary: `Transferred ${updated.length} vehicle(s) to ${target.name} (${target.code})`,
+		});
+
+		return { ok: true as const, count: updated.length };
 	});

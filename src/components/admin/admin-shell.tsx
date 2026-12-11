@@ -7,6 +7,7 @@ import {
 	DatabaseBackup,
 	ExternalLink,
 	LogOut,
+	MapPin,
 	Menu,
 	Moon,
 	Plus,
@@ -60,6 +61,12 @@ const NAV_ITEMS = [
 		icon: Star,
 	},
 	{
+		to: "/admin/locations" as const,
+		label: "Locations",
+		shortLabel: "Locations",
+		icon: MapPin,
+	},
+	{
 		to: "/admin/backup" as const,
 		label: "Export & Backup",
 		shortLabel: "Backup",
@@ -73,8 +80,14 @@ const NAV_ITEMS = [
 	},
 ];
 
-/** Phone bottom bar: five thumb-reachable tabs. Settings lives in the top bar instead. */
-const BOTTOM_NAV_ITEMS = NAV_ITEMS.filter((i) => i.to !== "/admin/settings");
+/** Phone bottom bar: 4 major tabs + a 5th "More" tab that opens the sidebar drawer. */
+const BOTTOM_NAV_ROUTES = new Set<string>([
+	"/admin/inventory",
+	"/admin/crm",
+	"/admin/analytics",
+	"/admin/featured",
+]);
+const BOTTOM_NAV_ITEMS = NAV_ITEMS.filter((i) => BOTTOM_NAV_ROUTES.has(i.to));
 
 function pageTitleFor(pathname: string): string {
 	if (pathname.startsWith("/admin/inventory/new")) return "Add Vehicle";
@@ -84,6 +97,7 @@ function pageTitleFor(pathname: string): string {
 		return "CRM";
 	if (pathname.startsWith("/admin/analytics")) return "Analytics";
 	if (pathname.startsWith("/admin/featured")) return "Homepage Featured";
+	if (pathname.startsWith("/admin/locations")) return "Locations";
 	if (pathname.startsWith("/admin/backup")) return "Export & Backup";
 	if (pathname.startsWith("/admin/settings")) return "Settings";
 	return "Admin";
@@ -440,6 +454,22 @@ export function AdminShell({
 							</Link>
 						);
 					})}
+					<button
+						type="button"
+						onClick={() => setMobileMenuOpen(true)}
+						aria-label="More admin sections"
+						aria-expanded={mobileMenuOpen}
+						className={cn(
+							"flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors",
+							mobileMenuOpen ||
+								!BOTTOM_NAV_ITEMS.some((item) => isActive(item.to))
+								? "text-brand"
+								: "text-muted-foreground",
+						)}
+					>
+						<Menu className="size-[18px]" aria-hidden />
+						<span>More</span>
+					</button>
 				</div>
 			</nav>
 		</div>

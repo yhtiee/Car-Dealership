@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isThreeByTwo as PHOTO_RATIO_OK } from "#/lib/images";
 import { inventorySearchSchema } from "#/lib/inventory-search";
 import { inventory, recordVehicleEvent } from "./inventory-repository";
+import { getPublicLocations } from "./locations";
 import { isLikelyBot } from "./request-meta";
 
 /** Sold cars keep their page this long, then redirect to their category (PRD §7.4.3, SET-11). */
@@ -48,15 +49,23 @@ export const getHomeData = createServerFn({ method: "GET" }).handler(
 export const getInventoryPage = createServerFn({ method: "GET" })
 	.validator(inventorySearchSchema)
 	.handler(async ({ data }) => {
-		const [result, categoryCounts, total, makes, modelsByMake, bounds] =
-			await Promise.all([
-				inventory.list(data),
-				inventory.categoryCounts(),
-				inventory.count(),
-				inventory.makes(),
-				inventory.modelsByMake(),
-				inventory.bounds(),
-			]);
+		const [
+			result,
+			categoryCounts,
+			total,
+			makes,
+			modelsByMake,
+			bounds,
+			locations,
+		] = await Promise.all([
+			inventory.list(data),
+			inventory.categoryCounts(),
+			inventory.count(),
+			inventory.makes(),
+			inventory.modelsByMake(),
+			inventory.bounds(),
+			getPublicLocations(),
+		]);
 		return {
 			...result,
 			categoryCounts,
@@ -64,6 +73,7 @@ export const getInventoryPage = createServerFn({ method: "GET" })
 			makes,
 			modelsByMake,
 			bounds,
+			locations,
 		};
 	});
 
@@ -98,8 +108,11 @@ export const getVehicle = createServerFn({ method: "GET" })
 		} else if (!isLikelyBot()) {
 			void recordVehicleEvent(vehicle.id, "view");
 		}
-		const similar = await inventory.similar(vehicle, 8);
-		return { vehicle, similar };
+		const [similar, locations] = await Promise.all([
+			inventory.similar(vehicle, 8),
+			getPublicLocations(),
+		]);
+		return { vehicle, similar, isMultiLocation: locations.isMulti };
 	});
 
 export const getSearchOptions = createServerFn({ method: "GET" }).handler(

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { and, count, eq, gte, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { leadSchema, MAX_LEAD_PHOTOS } from "#/lib/leads";
+import { toVehicleLocation } from "#/lib/locations";
 import { site } from "#/lib/site";
 import { spamReasonLabel } from "#/lib/spam";
 import { getDb } from "#/server/db";
@@ -13,6 +14,7 @@ import {
 } from "#/server/db/schema";
 import { getDealerSpamSettings } from "#/server/dealer-settings";
 import { getServerEnv, hasDatabaseUrl } from "#/server/env";
+import { getLocationRowById, getPrimaryLocation } from "#/server/locations";
 import { inventory, recordVehicleEvent } from "./inventory-repository";
 import type { LeadVehicleSnapshot } from "./leads/adf";
 import { deliverLeadToCrm } from "./leads/crm";
@@ -51,7 +53,14 @@ function newReference(): string {
 	return `L-${Date.now().toString(36)}${rand}`.toUpperCase();
 }
 
-async function leadRecipients(): Promise<string[]> {
+async function leadRecipients(locationId?: string | null): Promise<string[]> {
+	if (locationId) {
+		const loc = await getLocationRowById(locationId);
+		const perLoc = (loc?.leadNotifyEmails ?? [])
+			.map((e) => e.trim())
+			.filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+		if (perLoc.length > 0) return perLoc;
+	}
 	const configured = getServerEnv()
 		.LEAD_NOTIFY_EMAILS.split(",")
 		.map((e) => e.trim())
@@ -327,10 +336,16 @@ export const submitLead = createServerFn({ method: "POST" })
 			details.customerVehicle = { ...carWithoutPhotos, photos: [] };
 		}
 
+		const primaryLocation = await getPrimaryLocation();
+		const resolvedLocation =
+			vehicle?.location ?? toVehicleLocation(primaryLocation);
+		const resolvedLocationId = vehicle?.locationId ?? primaryLocation.id;
+
 		const [saved] = await db
 			.insert(leadsTable)
 			.values({
 				reference,
+				locationId: resolvedLocationId,
 				type,
 				name,
 				email: email.toLowerCase(),
@@ -387,7 +402,7 @@ export const submitLead = createServerFn({ method: "POST" })
 			.catch((err) => console.error("[lead] activity insert failed", err));
 
 		// Await the emails: serverless functions can stop as soon as the response is sent.
-		const recipients = await leadRecipients();
+		const recipients = await leadRecipients(resolvedLocationId);
 		const photoLinks =
 			photos.length > 0
 				? await signLeadPhotoUrls(photos, EMAIL_PHOTO_LINK_SECONDS).catch(
@@ -424,6 +439,7 @@ export const submitLead = createServerFn({ method: "POST" })
 				reference,
 				createdAt: saved.createdAt,
 				vehicle: snapshot,
+				location: resolvedLocation,
 				attribution,
 			}),
 		]);

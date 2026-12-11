@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check } from "lucide-react";
+import { Check, MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Carousel } from "#/components/carousel/carousel";
 import { PaymentCalculator } from "#/components/finance/payment-calculator";
@@ -37,6 +37,7 @@ import { VehicleSlide } from "#/components/vehicle/vehicle-slide";
 import { vehicleSmsMessage } from "#/lib/contact-links";
 import { miles, money } from "#/lib/format";
 import { LEAD_LABELS, type LeadType } from "#/lib/leads";
+import { locationCityLabel } from "#/lib/locations";
 import { jsonLd, seo } from "#/lib/seo";
 import { site } from "#/lib/site";
 import { getVehicle } from "#/server/inventory.functions";
@@ -62,9 +63,12 @@ export const Route = createFileRoute("/vehicle/$slug")({
 		const v = loaderData.vehicle;
 		const heroImage = primaryVehicleImageUrl(v);
 		const priceDesc = v.callForPrice ? "Call for Price" : money(v.price);
+		const cityLabel = v.location
+			? locationCityLabel(v.location) || "Everett, WA"
+			: "Everett, WA";
 		const s = seo({
-			title: `Used ${v.fullTitle} for Sale in Everett, WA · ${v.stock}`,
-			description: `${v.fullTitle}, ${miles(v.mileage)}, ${v.drivetrain}, ${v.exteriorColor}. ${priceDesc}. Vehicle history report available. Test drives in Everett, WA.`,
+			title: `Used ${v.fullTitle} for Sale in ${cityLabel} · ${v.stock}`,
+			description: `${v.fullTitle}, ${miles(v.mileage)}, ${v.drivetrain}, ${v.exteriorColor}. ${priceDesc}. Vehicle history report available. Test drives in ${cityLabel}.`,
 			path: `/vehicle/${params.slug}`,
 			image: heroImage,
 			type: "product",
@@ -106,7 +110,10 @@ export const Route = createFileRoute("/vehicle/$slug")({
 								: v.status === "sold"
 									? "https://schema.org/SoldOut"
 									: "https://schema.org/PreOrder",
-						seller: { "@type": "AutoDealer", name: site.name },
+						seller: {
+							"@type": "AutoDealer",
+							name: v.location?.name || site.name,
+						},
 					},
 				}),
 			],
@@ -116,7 +123,7 @@ export const Route = createFileRoute("/vehicle/$slug")({
 });
 
 function VehiclePage() {
-	const { vehicle: v, similar } = Route.useLoaderData();
+	const { vehicle: v, similar, isMultiLocation } = Route.useLoaderData();
 	const [lead, setLead] = useState<LeadType | null>(null);
 	const [findOneOpen, setFindOneOpen] = useState(false);
 	const sold = v.status === "sold";
@@ -176,6 +183,19 @@ function VehiclePage() {
 					>
 						<div className="flex min-w-0 flex-col gap-5 rounded-3xl border bg-card p-5 shadow-card sm:p-6 xl:p-8">
 							<VehicleHeading vehicle={v} />
+							{isMultiLocation && v.location && (
+								<Link
+									to="/locations/$slug"
+									params={{ slug: v.location.slug }}
+									className="inline-flex w-fit items-center gap-1.5 rounded-full border bg-muted/40 px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+								>
+									<MapPin className="size-3.5" />
+									{v.location.name}
+									{locationCityLabel(v.location)
+										? ` · ${locationCityLabel(v.location)}`
+										: ""}
+								</Link>
+							)}
 							<PriceBlock
 								vehicle={v}
 								onEstimate={() =>

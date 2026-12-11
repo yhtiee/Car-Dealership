@@ -109,7 +109,11 @@ export type AuditAction =
 	| "spam_lead_deleted"
 	| "spam_leads_purged"
 	| "spam_settings_updated"
-	| "crm_templates_updated";
+	| "crm_templates_updated"
+	| "location_created"
+	| "location_updated"
+	| "location_deactivated"
+	| "vehicles_transferred";
 
 export interface AuditLogEntry {
 	id: string;
@@ -162,6 +166,8 @@ export interface VehicleDraftInput {
 	vin: string;
 	classicVinOverride?: boolean;
 	stock: string;
+	/** Dealership lot UUID; omitted defaults to the primary location. */
+	locationId?: string;
 	year: number;
 	make: string;
 	model: string;

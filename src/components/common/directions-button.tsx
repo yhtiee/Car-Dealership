@@ -13,16 +13,19 @@ import {
 	type DirectionsProvider,
 	directionsOrder,
 	directionsUrl,
+	type MapTarget,
 } from "#/lib/maps";
 
 /** "Directions" with a choice of Google Maps, Apple Maps or Waze (Apple first on Apple devices). */
 export function DirectionsButton({
 	page,
+	location,
 	variant,
 	className,
 }: {
 	/** Where the click came from, for the get_directions event. */
 	page: string;
+	location?: MapTarget;
 	variant?: "default" | "outline";
 	className?: string;
 }) {
@@ -43,7 +46,7 @@ export function DirectionsButton({
 				{order.map((p) => (
 					<DropdownMenuItem key={p} asChild>
 						<a
-							href={directionsUrl(p)}
+							href={directionsUrl(p, location)}
 							target="_blank"
 							rel="noopener noreferrer"
 							onClick={() =>

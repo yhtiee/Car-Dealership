@@ -26,6 +26,10 @@ const serverEnvSchema = z.object({
 	LEAD_ADF_EMAILS: z.string().optional().default(""),
 	/** Cloudflare Turnstile secret key (PRD §12.3). When empty, Turnstile check is bypassed (dev/offline). */
 	TURNSTILE_SECRET_KEY: z.string().optional().default(""),
+	/** Optional 32-byte base64 key for encrypting DB-stored integration credentials (falls back to HKDF from AUTH_SECRET). */
+	INTEGRATIONS_ENCRYPTION_KEY: z.string().optional().default(""),
+	/** Shared secret checked on /api/cron/* routes (Authorization: Bearer <CRON_SECRET>). */
+	CRON_SECRET: z.string().optional().default(""),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
@@ -59,6 +63,9 @@ export function getServerEnv(): ServerEnv {
 		LEAD_WEBHOOK_SECRET: process.env.LEAD_WEBHOOK_SECRET || undefined,
 		LEAD_ADF_EMAILS: process.env.LEAD_ADF_EMAILS || undefined,
 		TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY || undefined,
+		INTEGRATIONS_ENCRYPTION_KEY:
+			process.env.INTEGRATIONS_ENCRYPTION_KEY || undefined,
+		CRON_SECRET: process.env.CRON_SECRET || undefined,
 	});
 	if (!parsed.success) {
 		const issues = parsed.error.issues

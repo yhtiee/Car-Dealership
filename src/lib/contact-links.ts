@@ -13,10 +13,8 @@ export function vehicleSmsMessage(
  * `sms:` link to the business texting number. Opens the phone's default messaging app.
  * `?&body=` works on both iOS (reads `&body`) and Android (reads `?body`).
  */
-export function smsHref(body?: string): string {
-	return body
-		? `sms:${site.sms}?&body=${encodeURIComponent(body)}`
-		: `sms:${site.sms}`;
+export function smsHref(body?: string, sms: string | null = site.sms): string {
+	return body ? `sms:${sms}?&body=${encodeURIComponent(body)}` : `sms:${sms}`;
 }
 
 /** Record a Call / Text tap about a vehicle. Fire-and-forget: never delays the tap. */
