@@ -281,7 +281,7 @@ function AdminSettingsPage() {
 										id="owner-name"
 										value={name}
 										onChange={(e) => setName(e.target.value)}
-										placeholder="e.g. Jordan Rivera"
+										placeholder="e.g. Ismail"
 									/>
 								</div>
 								<div className="space-y-1.5">

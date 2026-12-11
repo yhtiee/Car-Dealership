@@ -291,7 +291,7 @@ export function VisitUs() {
 								to="/about"
 								className="font-semibold text-foreground underline decoration-brand underline-offset-[3px]"
 							>
-								Meet [Owner name]
+								Meet {site.ownerName}
 							</Link>
 						</p>
 					</div>

@@ -5,6 +5,7 @@
 export const site = {
 	name: "Auto Royal LLC",
 	legalName: "Auto Royal LLC",
+	ownerName: "Ismail",
 	slogan: "Drive Royal. Drive with Confidence.",
 	tagline:
 		"Discover quality pre-owned cars, SUVs and trucks at competitive prices. Exceptional service. Exceptional value.",

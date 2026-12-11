@@ -3,6 +3,7 @@ import dotenv from "dotenv";
 import { count, eq, isNotNull } from "drizzle-orm";
 import { SEED_VEHICLES } from "#/data/inventory.seed";
 import { photoUrl } from "#/lib/images";
+import { site } from "#/lib/site";
 import {
 	generateOpaqueToken,
 	generateRecoveryBackupCodes,
@@ -33,7 +34,7 @@ const DEFAULT_FEATURED_STOCKS = [
 
 dotenv.config({ path: resolve(process.cwd(), ".env.local"), quiet: true });
 
-const INITIAL_OWNER_NAME = "Auto Royal Owner";
+const INITIAL_OWNER_NAME = site.ownerName;
 const INITIAL_OWNER_EMAIL = (
 	process.env.SEED_OWNER_EMAIL || "admin@autoroyal.com"
 ).toLowerCase();

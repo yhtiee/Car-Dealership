@@ -107,7 +107,7 @@ function AboutPage() {
 						<footer className="mt-8 flex items-center gap-4">
 							<span className="h-px w-10 bg-brand" />
 							<span>
-								<b className="block font-semibold">[Owner name]</b>
+								<b className="block font-semibold">{site.ownerName}</b>
 								<span className="text-sm text-muted-foreground">
 									Owner, {site.name}
 								</span>
