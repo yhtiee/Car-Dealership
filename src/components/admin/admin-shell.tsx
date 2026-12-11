@@ -3,6 +3,7 @@ import { cn } from "cn";
 import {
 	BarChart3,
 	Car,
+	ChevronRight,
 	Contact,
 	CreditCard,
 	DatabaseBackup,
@@ -140,6 +141,11 @@ function pageTitleFor(pathname: string): string {
 	if (pathname.startsWith("/admin/inventory/new")) return "Add Vehicle";
 	if (pathname.startsWith("/admin/inventory/")) return "Edit Vehicle";
 	if (pathname.startsWith("/admin/inventory")) return "Inventory";
+	if (pathname.startsWith("/admin/crm/leads")) return "Leads";
+	if (pathname.startsWith("/admin/crm/customers")) return "Customers";
+	if (pathname.startsWith("/admin/crm/appointments")) return "Appointments";
+	if (pathname.startsWith("/admin/crm/templates")) return "Templates";
+	if (pathname.startsWith("/admin/crm/spam")) return "Spam";
 	if (pathname.startsWith("/admin/crm") || pathname.startsWith("/admin/leads"))
 		return "CRM";
 	if (pathname.startsWith("/admin/reservations")) return "Reservations";
@@ -147,10 +153,42 @@ function pageTitleFor(pathname: string): string {
 	if (pathname.startsWith("/admin/featured")) return "Homepage Featured";
 	if (pathname.startsWith("/admin/locations")) return "Locations";
 	if (pathname.startsWith("/admin/team")) return "Team";
+	if (pathname.startsWith("/admin/integrations/financing"))
+		return "Financing Providers";
+	if (pathname.startsWith("/admin/integrations/feeds"))
+		return "Marketplace Feeds";
+	if (pathname.startsWith("/admin/integrations/dms")) return "DMS Sync";
 	if (pathname.startsWith("/admin/integrations")) return "Integrations";
 	if (pathname.startsWith("/admin/backup")) return "Export & Backup";
 	if (pathname.startsWith("/admin/settings")) return "Settings";
 	return "Admin";
+}
+
+type AdminParentRoute =
+	| "/admin/inventory"
+	| "/admin/crm"
+	| "/admin/integrations";
+
+/** Returns the parent trail for nested admin routes so users can jump back in one click. */
+function parentBreadcrumbFor(
+	pathname: string,
+): { to: AdminParentRoute; label: string } | null {
+	if (
+		pathname.startsWith("/admin/inventory/") &&
+		pathname !== "/admin/inventory/"
+	) {
+		return { to: "/admin/inventory", label: "Inventory" };
+	}
+	if (pathname.startsWith("/admin/crm/") && pathname !== "/admin/crm/") {
+		return { to: "/admin/crm", label: "CRM" };
+	}
+	if (
+		pathname.startsWith("/admin/integrations/") &&
+		pathname !== "/admin/integrations/"
+	) {
+		return { to: "/admin/integrations", label: "Integrations" };
+	}
+	return null;
 }
 
 export function AdminShell({
@@ -374,9 +412,10 @@ export function AdminShell({
 		</div>
 	);
 
-	const showHeaderAddBtn = !location.pathname.startsWith(
-		"/admin/inventory/new",
-	);
+	const showHeaderAddBtn =
+		canWriteInventory && !location.pathname.startsWith("/admin/inventory/new");
+	const parentCrumb = parentBreadcrumbFor(location.pathname);
+	const currentTitle = pageTitleFor(location.pathname);
 
 	return (
 		<div className="flex min-h-svh bg-background font-sans text-foreground">
@@ -409,9 +448,30 @@ export function AdminShell({
 								{sidebarContent}
 							</SheetContent>
 						</Sheet>
-						<h1 className="truncate text-lg font-semibold tracking-[-0.02em]">
-							{pageTitleFor(location.pathname)}
-						</h1>
+						{parentCrumb ? (
+							<nav
+								aria-label="Breadcrumb"
+								className="flex min-w-0 items-center gap-1.5 text-sm sm:text-base"
+							>
+								<Link
+									to={parentCrumb.to}
+									className="shrink-0 font-medium text-muted-foreground transition-colors hover:text-foreground"
+								>
+									{parentCrumb.label}
+								</Link>
+								<ChevronRight
+									className="size-4 shrink-0 text-muted-foreground/70"
+									aria-hidden
+								/>
+								<h1 className="truncate font-semibold tracking-[-0.02em] text-foreground">
+									{currentTitle}
+								</h1>
+							</nav>
+						) : (
+							<h1 className="truncate text-lg font-semibold tracking-[-0.02em]">
+								{currentTitle}
+							</h1>
+						)}
 					</div>
 
 					<div className="flex items-center gap-1.5">
