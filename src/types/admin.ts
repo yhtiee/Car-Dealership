@@ -124,7 +124,14 @@ export type AuditAction =
 	| "staff_updated"
 	| "staff_deactivated"
 	| "staff_reactivated"
-	| "lead_assigned";
+	| "lead_assigned"
+	| "reservation_policy_updated"
+	| "reservation_extended"
+	| "reservation_converted"
+	| "reservation_refunded"
+	| "financing_provider_saved"
+	| "financing_compliance_signed"
+	| "financing_provider_toggled";
 
 export interface AuditLogEntry {
 	id: string;

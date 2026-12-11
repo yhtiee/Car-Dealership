@@ -30,6 +30,9 @@ const serverEnvSchema = z.object({
 	INTEGRATIONS_ENCRYPTION_KEY: z.string().optional().default(""),
 	/** Shared secret checked on /api/cron/* routes (Authorization: Bearer <CRON_SECRET>). */
 	CRON_SECRET: z.string().optional().default(""),
+	/** Stripe API keys for online vehicle reservation deposits (PRD FX-07). */
+	STRIPE_SECRET_KEY: z.string().optional().default(""),
+	STRIPE_WEBHOOK_SECRET: z.string().optional().default(""),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
@@ -66,6 +69,8 @@ export function getServerEnv(): ServerEnv {
 		INTEGRATIONS_ENCRYPTION_KEY:
 			process.env.INTEGRATIONS_ENCRYPTION_KEY || undefined,
 		CRON_SECRET: process.env.CRON_SECRET || undefined,
+		STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || undefined,
+		STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET || undefined,
 	});
 	if (!parsed.success) {
 		const issues = parsed.error.issues

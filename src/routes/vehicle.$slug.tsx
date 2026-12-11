@@ -17,6 +17,7 @@ import {
 	SheetDescription,
 	SheetTitle,
 } from "#/components/ui/sheet";
+import { ReserveVehicleAction } from "#/components/vehicle/reserve-vehicle-dialog";
 import {
 	HistoryReportButton,
 	KeyFacts,
@@ -212,6 +213,7 @@ function VehiclePage() {
 							) : (
 								<>
 									<LeadActions vehicle={v} onLead={setLead} />
+									<ReserveVehicleAction vehicle={v} />
 									<HistoryReportButton
 										vehicle={v}
 										onRequestFullReport={() => setLead("availability")}

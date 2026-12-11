@@ -1,6 +1,12 @@
 {
 	"$schema": "https://openapi.vercel.sh/vercel.json",
 	"framework": "tanstack-start",
+	"crons": [
+		{
+			"path": "/api/cron/reservations-expire",
+			"schedule": "*/10 * * * *"
+		}
+	],
 	"headers": [
 		{
 			"source": "/(.*)",

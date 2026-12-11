@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Lock } from "lucide-react";
+import { ArrowUpRight, Lock } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
 import { Reveal } from "#/components/common/reveal";
 import { BudgetFinder } from "#/components/finance/budget-finder";
 import { Breadcrumbs } from "#/components/layout/page-header";
@@ -10,13 +12,23 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "#/components/ui/accordion";
+import { Button } from "#/components/ui/button";
 import { photoUrl } from "#/lib/images";
 import { seo } from "#/lib/seo";
-import { site } from "#/lib/site";
+import {
+	getEligibleFinancingProvidersFn,
+	startFinancingHandoffFn,
+} from "#/server/financing.functions";
 import { getFinanceShowcase } from "#/server/inventory.functions";
 
 export const Route = createFileRoute("/financing")({
-	loader: () => getFinanceShowcase(),
+	loader: async () => {
+		const [vehicles, providers] = await Promise.all([
+			getFinanceShowcase(),
+			getEligibleFinancingProvidersFn(),
+		]);
+		return { vehicles, providers };
+	},
 	head: () =>
 		seo({
 			title: "Car Financing in Everett, WA",
@@ -66,7 +78,24 @@ const FAQ = [
 ];
 
 function FinancingPage() {
-	const vehicles = Route.useLoaderData();
+	const { vehicles, providers } = Route.useLoaderData();
+	const [launchingId, setLaunchingId] = useState<string | null>(null);
+
+	const handleLaunchProvider = async (providerId: string) => {
+		setLaunchingId(providerId);
+		try {
+			const res = await startFinancingHandoffFn({ data: { providerId } });
+			window.open(res.url, "_blank", "noopener,noreferrer");
+		} catch (err) {
+			toast.error(
+				err instanceof Error
+					? err.message
+					: "Could not open financing application",
+			);
+		} finally {
+			setLaunchingId(null);
+		}
+	};
 
 	return (
 		<>
@@ -154,18 +183,53 @@ function FinancingPage() {
 							Tell us a little. We'll do the legwork.
 						</h2>
 						<LeadForm type="finance" />
-						{/* PRD FIN-05/FS-04: secure application stays off until the provider + compliance checks are done. */}
-						<div className="mt-8 flex items-center gap-3.5 border-t pt-6 text-sm text-muted-foreground">
-							<Lock className="size-4 flex-none" />
-							<p>
-								<b className="font-semibold text-foreground">
-									Secure online application:
-								</b>{" "}
-								{site.features.financingApplication
-									? "available now."
-									: "coming soon through our approved lending partner."}
-							</p>
-						</div>
+						{/* PRD FIN-05/FS-04: secure application stays off until a provider passes compliance checks. */}
+						{providers.length > 0 ? (
+							<div className="mt-8 space-y-3 border-t pt-6">
+								<p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+									Secure online application
+								</p>
+								{providers.map((p) => (
+									<div
+										key={p.id}
+										className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-muted/30 p-4"
+									>
+										<div className="min-w-0 space-y-0.5">
+											<p className="font-semibold text-sm">{p.displayName}</p>
+											{(p.headline || p.description) && (
+												<p className="text-xs text-muted-foreground">
+													{p.headline || p.description}
+												</p>
+											)}
+											{p.disclosureText && (
+												<p className="text-[11px] text-muted-foreground/80">
+													{p.disclosureText}
+												</p>
+											)}
+										</div>
+										<Button
+											type="button"
+											size="sm"
+											disabled={launchingId === p.id}
+											onClick={() => void handleLaunchProvider(p.id)}
+										>
+											{p.ctaLabel}
+											<ArrowUpRight className="ml-1 size-3.5" />
+										</Button>
+									</div>
+								))}
+							</div>
+						) : (
+							<div className="mt-8 flex items-center gap-3.5 border-t pt-6 text-sm text-muted-foreground">
+								<Lock className="size-4 flex-none" />
+								<p>
+									<b className="font-semibold text-foreground">
+										Secure online application:
+									</b>{" "}
+									coming soon through our approved lending partner.
+								</p>
+							</div>
+						)}
 					</Reveal>
 				</div>
 			</section>
