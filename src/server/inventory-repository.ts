@@ -94,7 +94,7 @@ function isPhotoKey(k: string | null | undefined): k is PhotoKey {
 	return Boolean(k && k in PHOTOS);
 }
 
-const PUBLIC_CACHE_TTL_MS = 2_000;
+const PUBLIC_CACHE_TTL_MS = 60_000;
 let cachedPublishedVehicles: { data: Vehicle[]; expiresAt: number } | null =
 	null;
 let inFlightPublishedLoad: Promise<Vehicle[]> | null = null;
@@ -122,12 +122,12 @@ export async function recordVehicleEvent(
 }
 
 async function queryLivePublishedVehicles(): Promise<Vehicle[]> {
-	const db = getDb();
 	const [dealerHistoryConfig, dealerLocations, [rows, mediaRows]] =
 		await Promise.all([
 			getDealerHistoryReportConfig(),
 			getAllDealerLocations(),
 			withDbRetry(async () => {
+				const db = getDb();
 				const vehicleRows = await db
 					.select()
 					.from(vehiclesTable)

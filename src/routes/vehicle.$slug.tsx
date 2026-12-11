@@ -56,7 +56,6 @@ const HASH_TO_LEAD: Record<string, LeadType> = {
 };
 
 export const Route = createFileRoute("/vehicle/$slug")({
-	staleTime: 0,
 	loader: ({ params }) => getVehicle({ data: { slug: params.slug } }),
 	staticData: { customMobileBar: true },
 	head: ({ loaderData, params }) => {

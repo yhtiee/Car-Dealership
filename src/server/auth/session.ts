@@ -116,10 +116,9 @@ export async function getOptionalAdminSession(): Promise<AuthenticatedAdmin | nu
 	const parsed = parseSessionCookie(raw);
 	if (!parsed) return null;
 
-	const db = getDb();
 	const tokenHash = sha256(parsed.token);
 	const rows = await withDbRetry(() =>
-		db
+		getDb()
 			.select({
 				session: adminSessionsTable,
 				user: adminUsersTable,
@@ -137,6 +136,7 @@ export async function getOptionalAdminSession(): Promise<AuthenticatedAdmin | nu
 			)
 			.limit(1),
 	);
+	const db = getDb();
 
 	if (rows.length === 0) return null;
 	const { session, user } = rows[0];

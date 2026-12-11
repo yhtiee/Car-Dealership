@@ -41,6 +41,11 @@ import {
 } from "#/components/ui/select";
 import { Switch } from "#/components/ui/switch";
 import {
+	fetchCachedAdminData,
+	getCachedAdminData,
+	invalidateAdminCache,
+} from "#/lib/admin/query-cache";
+import {
 	CHANNEL_CATALOG,
 	type FeedFormat,
 	type MarketplaceChannel,
@@ -66,7 +71,7 @@ export const Route = createFileRoute("/admin/integrations/feeds")({
 function AdminMarketplaceFeedsPage() {
 	const [feeds, setFeeds] = useState<Awaited<
 		ReturnType<typeof adminListFeedsFn>
-	> | null>(null);
+	> | null>(() => getCachedAdminData("admin:feeds"));
 	const [addOpen, setAddOpen] = useState(false);
 	const [saving, setSaving] = useState(false);
 
@@ -88,9 +93,13 @@ function AdminMarketplaceFeedsPage() {
 	} | null>(null);
 	const [previewBusy, setPreviewBusy] = useState<string | null>(null);
 
-	const load = useCallback(async () => {
+	const load = useCallback(async (force = false) => {
 		try {
-			const rows = await adminListFeedsFn();
+			const rows = await fetchCachedAdminData(
+				"admin:feeds",
+				() => adminListFeedsFn(),
+				{ force },
+			);
 			setFeeds(rows);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Could not load feeds");
@@ -98,7 +107,7 @@ function AdminMarketplaceFeedsPage() {
 	}, []);
 
 	useEffect(() => {
-		void load();
+		void load(false);
 	}, [load]);
 
 	const selectPresetChannel = (ch: MarketplaceChannel) => {
@@ -140,7 +149,8 @@ function AdminMarketplaceFeedsPage() {
 			);
 			setAddOpen(false);
 			toast.success("Marketplace feed created");
-			await load();
+			invalidateAdminCache("admin:feeds");
+			await load(true);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Could not save feed");
 		} finally {
@@ -166,7 +176,8 @@ function AdminMarketplaceFeedsPage() {
 			const url = `${window.location.origin}/api/feeds/${res.slug}?token=${encodeURIComponent(res.freshToken)}`;
 			setFreshUrl(url);
 			toast.success("Feed token rotated — copy the new URL above");
-			await load();
+			invalidateAdminCache("admin:feeds");
+			await load(true);
 		} catch (err) {
 			toast.error(
 				err instanceof Error ? err.message : "Could not rotate token",

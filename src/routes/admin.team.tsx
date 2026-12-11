@@ -73,6 +73,11 @@ import {
 	ROLE_LABELS,
 	resolvePermissions,
 } from "#/lib/admin/permissions";
+import {
+	fetchCachedAdminData,
+	getCachedAdminData,
+	invalidateAdminCache,
+} from "#/lib/admin/query-cache";
 import type { DealerLocation } from "#/lib/locations";
 import {
 	adminInviteStaffFn,
@@ -119,9 +124,19 @@ function AdminTeamPage() {
 	const { profile } = useAdminAuth();
 	const canManage = hasPermission(profile, "team.manage");
 
-	const [members, setMembers] = useState<StaffMemberSummary[] | null>(null);
-	const [invitations, setInvitations] = useState<PendingInviteSummary[]>([]);
-	const [locations, setLocations] = useState<DealerLocation[]>([]);
+	const cachedTeam =
+		getCachedAdminData<Awaited<ReturnType<typeof adminListTeamFn>>>(
+			"admin:team",
+		);
+	const [members, setMembers] = useState<StaffMemberSummary[] | null>(
+		cachedTeam?.members ?? null,
+	);
+	const [invitations, setInvitations] = useState<PendingInviteSummary[]>(
+		cachedTeam?.invitations ?? [],
+	);
+	const [locations, setLocations] = useState<DealerLocation[]>(
+		cachedTeam?.locations ?? [],
+	);
 	const [query, setQuery] = useState("");
 	const [roleFilter, setRoleFilter] = useState<string>("all");
 	const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -145,20 +160,27 @@ function AdminTeamPage() {
 		run: (stepUpToken?: string) => Promise<void>;
 	} | null>(null);
 
-	const load = useCallback(async () => {
-		if (!canManage) return;
-		try {
-			const res = await adminListTeamFn();
-			setMembers(res.members);
-			setInvitations(res.invitations);
-			setLocations(res.locations);
-		} catch (err) {
-			toast.error(err instanceof Error ? err.message : "Could not load team");
-		}
-	}, [canManage]);
+	const load = useCallback(
+		async (force = false) => {
+			if (!canManage) return;
+			try {
+				const res = await fetchCachedAdminData(
+					"admin:team",
+					() => adminListTeamFn(),
+					{ force },
+				);
+				setMembers(res.members);
+				setInvitations(res.invitations);
+				setLocations(res.locations);
+			} catch (err) {
+				toast.error(err instanceof Error ? err.message : "Could not load team");
+			}
+		},
+		[canManage],
+	);
 
 	useEffect(() => {
-		void load();
+		void load(false);
 	}, [load]);
 
 	const filtered = useMemo(() => {
@@ -213,7 +235,8 @@ function AdminTeamPage() {
 					? "Invitation email sent"
 					: "Invitation created (copy link below to share)",
 			);
-			await load();
+			invalidateAdminCache("admin:team");
+			await load(true);
 		} catch (err) {
 			toast.error(
 				err instanceof Error ? err.message : "Could not send invitation",
@@ -241,7 +264,8 @@ function AdminTeamPage() {
 			});
 			toast.success("Staff member updated");
 			setEditing(null);
-			await load();
+			invalidateAdminCache("admin:team");
+			await load(true);
 		} catch (err) {
 			toast.error(
 				err instanceof Error ? err.message : "Could not update staff member",
@@ -265,7 +289,8 @@ function AdminTeamPage() {
 					? `${m.name} deactivated and signed out`
 					: `${m.name} reactivated`,
 			);
-			await load();
+			invalidateAdminCache("admin:team");
+			await load(true);
 		} catch (err) {
 			toast.error(
 				err instanceof Error ? err.message : "Could not update status",
@@ -277,7 +302,8 @@ function AdminTeamPage() {
 		try {
 			await adminRevokeInviteFn({ data: { id } });
 			toast.success("Invitation revoked");
-			await load();
+			invalidateAdminCache("admin:team");
+			await load(true);
 		} catch (err) {
 			toast.error(
 				err instanceof Error ? err.message : "Could not revoke invitation",

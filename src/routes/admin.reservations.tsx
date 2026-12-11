@@ -27,6 +27,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
 import { Textarea } from "#/components/ui/textarea";
 import { useAdminAuth } from "#/lib/admin/auth-context";
 import { hasPermission } from "#/lib/admin/permissions";
+import {
+	fetchCachedAdminData,
+	getCachedAdminData,
+	invalidateAdminCache,
+} from "#/lib/admin/query-cache";
 import { money } from "#/lib/format";
 import {
 	adminConvertReservationFn,
@@ -55,7 +60,7 @@ function AdminReservationsPage() {
 
 	const [data, setData] = useState<Awaited<
 		ReturnType<typeof adminListReservationsFn>
-	> | null>(null);
+	> | null>(() => getCachedAdminData("admin:reservations"));
 	const [busyId, setBusyId] = useState<string | null>(null);
 	const [savingPolicy, setSavingPolicy] = useState(false);
 
@@ -73,9 +78,13 @@ function AdminReservationsPage() {
 		reference: string;
 	} | null>(null);
 
-	const load = useCallback(async () => {
+	const load = useCallback(async (force = false) => {
 		try {
-			const res = await adminListReservationsFn();
+			const res = await fetchCachedAdminData(
+				"admin:reservations",
+				() => adminListReservationsFn(),
+				{ force },
+			);
 			setData(res);
 			if (res.policy) {
 				setEnabled(res.policy.enabled);
@@ -96,7 +105,7 @@ function AdminReservationsPage() {
 	}, []);
 
 	useEffect(() => {
-		void load();
+		void load(false);
 	}, [load]);
 
 	const handleExtend = async (id: string) => {
@@ -104,7 +113,8 @@ function AdminReservationsPage() {
 		try {
 			await adminExtendReservationFn({ data: { id, extraHours: 24 } });
 			toast.success("Hold extended by 24 hours");
-			await load();
+			invalidateAdminCache("admin:reservations");
+			await load(true);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Could not extend hold");
 		} finally {
@@ -117,7 +127,8 @@ function AdminReservationsPage() {
 		try {
 			await adminConvertReservationFn({ data: { id } });
 			toast.success("Deposit applied and vehicle marked Sold");
-			await load();
+			invalidateAdminCache("admin:reservations");
+			await load(true);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Could not convert");
 		} finally {
@@ -134,7 +145,8 @@ function AdminReservationsPage() {
 			toast.success(
 				"Deposit refunded via Stripe and vehicle returned to Available",
 			);
-			await load();
+			invalidateAdminCache("admin:reservations");
+			await load(true);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Refund failed");
 		} finally {
@@ -165,7 +177,8 @@ function AdminReservationsPage() {
 				},
 			});
 			toast.success("Deposit policy saved");
-			await load();
+			invalidateAdminCache("admin:reservations");
+			await load(true);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Could not save policy");
 		} finally {
@@ -185,7 +198,7 @@ function AdminReservationsPage() {
 						automatically.
 					</p>
 				</div>
-				<Button variant="outline" size="sm" onClick={() => void load()}>
+				<Button variant="outline" size="sm" onClick={() => void load(true)}>
 					<RefreshCw className="mr-1.5 size-4" />
 					Refresh
 				</Button>

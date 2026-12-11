@@ -65,6 +65,11 @@ import {
 	TableRow,
 } from "#/components/ui/table";
 import { Textarea } from "#/components/ui/textarea";
+import {
+	fetchCachedAdminData,
+	getCachedAdminData,
+	invalidateAdminCache,
+} from "#/lib/admin/query-cache";
 import { DAY_NAMES, hoursLabel, WEEK_ORDER } from "#/lib/hours";
 import {
 	locationCityLabel,
@@ -214,8 +219,8 @@ function LocationStatusBadge({ loc }: { loc: AdminDealerLocation }) {
 }
 
 function AdminLocationsPage() {
-	const [locations, setLocations] = useState<AdminDealerLocation[] | null>(
-		null,
+	const [locations, setLocations] = useState<AdminDealerLocation[] | null>(() =>
+		getCachedAdminData<AdminDealerLocation[]>("admin:locations"),
 	);
 	const [query, setQuery] = useState("");
 	const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -227,9 +232,13 @@ function AdminLocationsPage() {
 	const [transferTarget, setTransferTarget] = useState<string>("");
 	const [toggling, setToggling] = useState(false);
 
-	const load = useCallback(async () => {
+	const load = useCallback(async (force = false) => {
 		try {
-			const data = await adminListLocationsFn();
+			const data = await fetchCachedAdminData(
+				"admin:locations",
+				() => adminListLocationsFn(),
+				{ force },
+			);
 			setLocations(data);
 		} catch (err) {
 			toast.error(
@@ -239,7 +248,7 @@ function AdminLocationsPage() {
 	}, []);
 
 	useEffect(() => {
-		void load();
+		void load(false);
 	}, [load]);
 
 	const filtered = useMemo(() => {
@@ -318,7 +327,8 @@ function AdminLocationsPage() {
 			});
 			toast.success(editing.id ? "Location updated" : "Location added");
 			setEditing(null);
-			await load();
+			invalidateAdminCache("admin:locations");
+			await load(true);
 		} catch (err) {
 			toast.error(
 				err instanceof Error ? err.message : "Could not save location",
@@ -345,7 +355,8 @@ function AdminLocationsPage() {
 			);
 			setDeactivating(null);
 			setTransferTarget("");
-			await load();
+			invalidateAdminCache("admin:locations");
+			await load(true);
 		} catch (err) {
 			toast.error(
 				err instanceof Error ? err.message : "Could not update location",

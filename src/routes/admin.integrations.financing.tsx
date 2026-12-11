@@ -42,6 +42,11 @@ import { Switch } from "#/components/ui/switch";
 import { Textarea } from "#/components/ui/textarea";
 import { useAdminAuth } from "#/lib/admin/auth-context";
 import {
+	fetchCachedAdminData,
+	getCachedAdminData,
+	invalidateAdminCache,
+} from "#/lib/admin/query-cache";
+import {
 	ADAPTER_LABELS,
 	type ComplianceCheckKey,
 	FINANCING_ADAPTER_TYPES,
@@ -73,7 +78,7 @@ function AdminFinancingIntegrationsPage() {
 	const { profile } = useAdminAuth();
 	const [providers, setProviders] = useState<Awaited<
 		ReturnType<typeof adminListFinancingProvidersFn>
-	> | null>(null);
+	> | null>(() => getCachedAdminData("admin:financing"));
 	const [addOpen, setAddOpen] = useState(false);
 	const [saving, setSaving] = useState(false);
 
@@ -106,9 +111,13 @@ function AdminFinancingIntegrationsPage() {
 	const [signoffNotes, setSignoffNotes] = useState("");
 	const [stepUpOpen, setStepUpOpen] = useState(false);
 
-	const load = useCallback(async () => {
+	const load = useCallback(async (force = false) => {
 		try {
-			const res = await adminListFinancingProvidersFn();
+			const res = await fetchCachedAdminData(
+				"admin:financing",
+				() => adminListFinancingProvidersFn(),
+				{ force },
+			);
 			setProviders(res);
 		} catch (err) {
 			toast.error(
@@ -118,7 +127,7 @@ function AdminFinancingIntegrationsPage() {
 	}, []);
 
 	useEffect(() => {
-		void load();
+		void load(false);
 	}, [load]);
 
 	const handleAdd = async (e: React.FormEvent) => {
@@ -148,7 +157,8 @@ function AdminFinancingIntegrationsPage() {
 			setDisplayName("");
 			setLaunchUrl("");
 			setDealerCode("");
-			await load();
+			invalidateAdminCache("admin:financing");
+			await load(true);
 		} catch (err) {
 			toast.error(
 				err instanceof Error ? err.message : "Could not save provider",
@@ -180,7 +190,8 @@ function AdminFinancingIntegrationsPage() {
 			});
 			toast.success(`${signoffTarget.name} signed off and enabled live`);
 			setSignoffTarget(null);
-			await load();
+			invalidateAdminCache("admin:financing");
+			await load(true);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Sign-off failed");
 		} finally {
@@ -210,7 +221,8 @@ function AdminFinancingIntegrationsPage() {
 				data: { providerId: p.id, enabled: next },
 			});
 			toast.success(`${p.displayName} ${next ? "enabled" : "disabled"}`);
-			await load();
+			invalidateAdminCache("admin:financing");
+			await load(true);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Could not toggle");
 		}

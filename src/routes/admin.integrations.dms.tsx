@@ -41,6 +41,11 @@ import {
 } from "#/components/ui/select";
 import { Switch } from "#/components/ui/switch";
 import { Textarea } from "#/components/ui/textarea";
+import {
+	fetchCachedAdminData,
+	getCachedAdminData,
+	invalidateAdminCache,
+} from "#/lib/admin/query-cache";
 import { DMS_PROVIDER_CATALOG, type DmsProvider } from "#/lib/dms-sync";
 import {
 	adminListDmsFn,
@@ -63,7 +68,7 @@ export const Route = createFileRoute("/admin/integrations/dms")({
 function AdminDmsIntegrationsPage() {
 	const [data, setData] = useState<Awaited<
 		ReturnType<typeof adminListDmsFn>
-	> | null>(null);
+	> | null>(() => getCachedAdminData("admin:dms"));
 	const [rawCsv, setRawCsv] = useState("");
 	const [autoPublishCsv, setAutoPublishCsv] = useState(false);
 	const [csvBusy, setCsvBusy] = useState(false);
@@ -83,9 +88,13 @@ function AdminDmsIntegrationsPage() {
 		secret: string;
 	} | null>(null);
 
-	const load = useCallback(async () => {
+	const load = useCallback(async (force = false) => {
 		try {
-			const res = await adminListDmsFn();
+			const res = await fetchCachedAdminData(
+				"admin:dms",
+				() => adminListDmsFn(),
+				{ force },
+			);
 			setData(res);
 		} catch (err) {
 			toast.error(
@@ -95,7 +104,7 @@ function AdminDmsIntegrationsPage() {
 	}, []);
 
 	useEffect(() => {
-		void load();
+		void load(false);
 	}, [load]);
 
 	const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -119,7 +128,8 @@ function AdminDmsIntegrationsPage() {
 					? `Dry run ready: ${res.created} new, ${res.updated} updates`
 					: `Live sync complete: ${res.created} created, ${res.updated} updated`,
 			);
-			await load();
+			invalidateAdminCache("admin:dms");
+			await load(true);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "CSV sync failed");
 		} finally {
@@ -147,7 +157,8 @@ function AdminDmsIntegrationsPage() {
 			setConnName("");
 			setConnCsvUrl("");
 			toast.success("DMS connection saved");
-			await load();
+			invalidateAdminCache("admin:dms");
+			await load(true);
 		} catch (err) {
 			toast.error(
 				err instanceof Error ? err.message : "Could not save connection",
@@ -168,7 +179,8 @@ function AdminDmsIntegrationsPage() {
 					? `Dry run: ${res.created} new, ${res.updated} updates`
 					: `Synced: ${res.created} created, ${res.updated} updated`,
 			);
-			await load();
+			invalidateAdminCache("admin:dms");
+			await load(true);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "URL sync failed");
 		}

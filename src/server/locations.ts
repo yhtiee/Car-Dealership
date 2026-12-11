@@ -19,7 +19,7 @@ export interface AdminDealerLocation extends DealerLocation {
 	updatedAt: string;
 }
 
-const CACHE_TTL_MS = 2_000;
+const CACHE_TTL_MS = 60_000;
 let cachedLocations: { data: DealerLocation[]; expiresAt: number } | null =
 	null;
 
@@ -68,9 +68,8 @@ export async function getAllDealerLocations(): Promise<DealerLocation[]> {
 	if (cachedLocations && cachedLocations.expiresAt > now) {
 		return cachedLocations.data;
 	}
-	const db = getDb();
 	const rows = await withDbRetry(() =>
-		db
+		getDb()
 			.select()
 			.from(locationsTable)
 			.orderBy(
