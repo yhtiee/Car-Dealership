@@ -1,0 +1,63 @@
+name: Scheduled Background Jobs
+
+# Free replacement for Vercel Pro sub-daily crons (Vercel Hobby only allows daily crons).
+# Required GitHub repository secrets (Settings -> Secrets and variables -> Actions):
+#   APP_URL     - Production site URL, e.g. https://autoroyalautosales.com
+#   CRON_SECRET - Same CRON_SECRET configured in Vercel Environment Variables
+on:
+  schedule:
+    # Runs every 15 minutes (releases expired reservation checkouts/holds; runs DMS sync on :00 and :30)
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Job to run manually"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - reservations-expire
+          - dms-sync
+
+jobs:
+  run-crons:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check configuration
+        id: cfg
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "APP_URL or CRON_SECRET GitHub secret not set yet; skipping."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Expire stale vehicle reservations
+        if: steps.cfg.outputs.configured == 'true' && (github.event_name == 'schedule' || inputs.job == 'all' || inputs.job == 'reservations-expire')
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS --max-time 30 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${APP_URL%/}/api/cron/reservations-expire"
+
+      - name: Run DMS CSV URL sync (every 30 minutes)
+        if: steps.cfg.outputs.configured == 'true' && (github.event_name == 'workflow_dispatch' && (inputs.job == 'all' || inputs.job == 'dms-sync') || (github.event_name == 'schedule' && (fromJSON(format('{0}', github.event.schedule == '*/15 * * * *')))))
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          MIN=$(date +%M)
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$((10#$MIN % 30))" -lt 15 ]; then
+            curl -fsS --max-time 45 \
+              -H "Authorization: Bearer ${CRON_SECRET}" \
+              "${APP_URL%/}/api/cron/dms-sync"
+          else
+            echo "Skipping DMS sync on this 15-min tick (runs every 30 min)."
+          fi

@@ -24,6 +24,7 @@ import {
 } from "#/server/integrations/payments/stripe";
 import { invalidatePublicInventoryCache } from "#/server/inventory-repository";
 import { requestIpHash } from "#/server/request-meta";
+import { expireStaleReservationsIfDue } from "#/server/reservations-expiry";
 
 function newReservationReference(): string {
 	const rand = Math.floor(Math.random() * 36 ** 3)
@@ -64,6 +65,7 @@ export const getVehicleReservationOfferFn = createServerFn({ method: "GET" })
 		if (!hasDatabaseUrl() || !isStripeConfigured()) {
 			return { eligible: false as const };
 		}
+		await expireStaleReservationsIfDue();
 		const db = getDb();
 		const [v] = await withDbRetry(() =>
 			db
@@ -342,6 +344,7 @@ export const adminListReservationsFn = createServerFn({
 	method: "GET",
 }).handler(async () => {
 	const auth = await requirePermission("reservations.read");
+	await expireStaleReservationsIfDue();
 	const db = getDb();
 	const [rows, policy] = await withDbRetry(() =>
 		Promise.all([
