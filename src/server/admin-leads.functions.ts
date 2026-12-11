@@ -15,6 +15,8 @@ import { canAccessLocation, hasPermission } from "#/lib/admin/permissions";
 import { withCustomerKeys } from "#/lib/crm/customers";
 import { dealerDayStart, formatDealerDateTime } from "#/lib/crm/time";
 import type { Lead } from "#/lib/leads";
+import { toVehicleLocation } from "#/lib/locations";
+import { getResend } from "#/server/auth/email";
 import {
 	recordAuditLog,
 	requireAdminSession,
@@ -31,9 +33,16 @@ import {
 	adminUsersTable,
 	dealerSettingsTable,
 	leadActivitiesTable,
+	leadEmailsTable,
 	leadsTable,
 } from "#/server/db/schema";
+import { getServerEnv } from "#/server/env";
 import { recordVehicleEvent } from "#/server/inventory-repository";
+import {
+	containsBlockedSensitiveData,
+	renderDirectLeadEmail,
+} from "#/server/leads/direct-email";
+import { getLocationById } from "#/server/locations";
 import { deleteLeadPhotos, signLeadPhotoUrls } from "#/server/storage";
 import {
 	ACTIVITY_OUTCOMES,
@@ -934,5 +943,138 @@ export const assignLeadFn = createServerFn({ method: "POST" })
 		return {
 			ok: true as const,
 			assignedToName: data.assignedToUserId ? assigneeName : "",
+		};
+	});
+
+const MAX_DIRECT_EMAILS_PER_USER_HOUR = 60;
+
+/** Send a branded email directly to a customer from Admin -> CRM via Resend (Track 5 §4.5.0). */
+export const sendLeadEmailFn = createServerFn({ method: "POST" })
+	.validator(
+		z.object({
+			leadId: z.string().uuid(),
+			subject: z.string().trim().min(2, "Enter an email subject").max(160),
+			body: z.string().trim().min(2, "Enter a message").max(6000),
+			includeVehicleCard: z.boolean().default(true),
+		}),
+	)
+	.handler(async ({ data }) => {
+		const auth = await requirePermission("leads.write");
+		if (
+			containsBlockedSensitiveData(data.subject) ||
+			containsBlockedSensitiveData(data.body)
+		) {
+			throw new Error(
+				"For security (PRD FS-01), do not send Social Security numbers or sensitive financial IDs by email.",
+			);
+		}
+
+		const db = getDb();
+		const [lead] = await db
+			.select()
+			.from(leadsTable)
+			.where(eq(leadsTable.id, data.leadId))
+			.limit(1);
+		if (!lead) throw new Error("Lead not found.");
+		if (!canAccessLocation(auth.user, lead.locationId)) {
+			throw new Error("Forbidden: no access to this lead's location.");
+		}
+		if (!lead.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) {
+			throw new Error("This lead does not have a valid email address.");
+		}
+
+		const [sentRecently] = await db
+			.select({ value: count() })
+			.from(leadEmailsTable)
+			.where(
+				and(
+					eq(leadEmailsTable.sentByUserId, auth.user.id),
+					gte(leadEmailsTable.createdAt, new Date(Date.now() - 3600_000)),
+				),
+			);
+		if ((sentRecently?.value ?? 0) >= MAX_DIRECT_EMAILS_PER_USER_HOUR) {
+			throw new Error(
+				"Hourly email limit reached (60/hour). Please try again shortly.",
+			);
+		}
+
+		const loc = await getLocationById(lead.locationId);
+		const snap = lead.vehicleSnapshot as LeadVehicleSnapshot | null;
+		const rendered = renderDirectLeadEmail({
+			subject: data.subject,
+			body: data.body,
+			staffName: auth.user.name,
+			includeVehicleCard: data.includeVehicleCard,
+			vehicle: snap
+				? {
+						title: snap.title,
+						stock: snap.stock,
+						price: snap.price,
+						url: snap.url,
+					}
+				: null,
+			location: loc ? toVehicleLocation(loc) : null,
+		});
+
+		const { RESEND_FROM } = getServerEnv();
+		const replyTo = auth.user.email || loc?.email || undefined;
+		const { data: resendData, error: resendErr } =
+			await getResend().emails.send({
+				from: RESEND_FROM,
+				to: [lead.email],
+				replyTo,
+				subject: rendered.subject,
+				html: rendered.html,
+				text: rendered.text,
+			});
+
+		const now = new Date();
+		await db.insert(leadEmailsTable).values({
+			leadId: lead.id,
+			locationId: lead.locationId,
+			sentByUserId: auth.user.id,
+			sentByEmail: auth.user.email,
+			toEmail: lead.email,
+			replyTo: replyTo ?? "",
+			subject: rendered.subject,
+			bodyText: rendered.text,
+			bodyHtml: rendered.html,
+			resendMessageId: resendData?.id ?? "",
+			status: resendErr ? "failed" : "sent",
+			error: resendErr ? resendErr.message : null,
+		});
+
+		if (resendErr) {
+			throw new Error(
+				resendErr.message || "Resend could not deliver this email.",
+			);
+		}
+
+		const leadPatch: LeadUpdate = {
+			updatedAt: now,
+			...(lead.firstContactedAt ? {} : { firstContactedAt: now }),
+			...(lead.status === "new" ? { status: "contacted" } : {}),
+		};
+		const [updatedLead] = await db
+			.update(leadsTable)
+			.set(leadPatch)
+			.where(eq(leadsTable.id, lead.id))
+			.returning();
+
+		const [activity] = await db
+			.insert(leadActivitiesTable)
+			.values({
+				leadId: lead.id,
+				kind: "email",
+				outcome: "sent",
+				body: `Subject: ${rendered.subject}\n\n${data.body.trim()}`,
+				actorEmail: auth.user.email,
+				actorUserId: auth.user.id,
+			})
+			.returning();
+
+		return {
+			lead: toAdminLead(updatedLead),
+			activities: [toActivity(activity)],
 		};
 	});

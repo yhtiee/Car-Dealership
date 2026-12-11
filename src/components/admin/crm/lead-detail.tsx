@@ -57,6 +57,7 @@ import type { AdminLead, LeadDetailSection } from "#/types/lead";
 import { ActivityTimeline, LogActivity } from "./activity";
 import { AppointmentSection } from "./appointment";
 import { useCrm } from "./crm-context";
+import { EmailComposerDialog } from "./email-composer-dialog";
 import { FollowUpPicker } from "./follow-up-picker";
 import {
 	customerCounts,
@@ -99,6 +100,7 @@ function LeadDetail({ lead }: { lead: AdminLead }) {
 	const { profile } = useAdminAuth();
 	const [staff, setStaff] = useState<AssignableStaffOption[]>([]);
 	const [assignBusy, setAssignBusy] = useState(false);
+	const [emailOpen, setEmailOpen] = useState(false);
 	const [spamBusy, setSpamBusy] = useState(false);
 	const [confirmAction, setConfirmAction] = useState<
 		null | "mark_spam" | "delete_spam"
@@ -274,13 +276,21 @@ function LeadDetail({ lead }: { lead: AdminLead }) {
 							Text
 						</a>
 					</Button>
-					<Button asChild size="admin-sm" variant="outline">
-						<a href={`mailto:${lead.email}`} onClick={() => offerLog("email")}>
-							<Mail className="size-3.5" />
-							<span className="max-w-48 truncate">{lead.email}</span>
-						</a>
+					<Button
+						type="button"
+						size="admin-sm"
+						variant="outline"
+						onClick={() => setEmailOpen(true)}
+					>
+						<Mail className="size-3.5" />
+						<span className="max-w-48 truncate">Email {lead.email}</span>
 					</Button>
 					<TemplateMenu lead={lead} />
+					<EmailComposerDialog
+						lead={lead}
+						open={emailOpen}
+						onOpenChange={setEmailOpen}
+					/>
 				</div>
 				<p className="text-xs text-muted-foreground">
 					Prefers {lead.contactPreference} ·{" "}

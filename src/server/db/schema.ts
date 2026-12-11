@@ -710,3 +710,32 @@ export const financingHandoffsTable = pgTable("financing_handoffs", {
 		.notNull()
 		.defaultNow(),
 });
+
+/** Direct emails sent from Admin -> CRM to customers via Resend (Track 5 §4.5.0). */
+export const leadEmailsTable = pgTable("lead_emails", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	leadId: uuid("lead_id")
+		.notNull()
+		.references(() => leadsTable.id, { onDelete: "cascade" }),
+	locationId: uuid("location_id").references(() => locationsTable.id, {
+		onDelete: "set null",
+	}),
+	sentByUserId: uuid("sent_by_user_id").references(() => adminUsersTable.id, {
+		onDelete: "set null",
+	}),
+	sentByEmail: text("sent_by_email").notNull().default(""),
+	toEmail: text("to_email").notNull(),
+	replyTo: text("reply_to").notNull().default(""),
+	subject: text("subject").notNull(),
+	bodyText: text("body_text").notNull(),
+	bodyHtml: text("body_html").notNull(),
+	resendMessageId: text("resend_message_id").notNull().default(""),
+	status: text("status").notNull().default("sent"),
+	error: text("error"),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
