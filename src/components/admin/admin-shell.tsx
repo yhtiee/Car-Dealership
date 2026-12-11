@@ -16,6 +16,7 @@ import {
 	ShieldCheck,
 	Star,
 	Sun,
+	Users,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -29,51 +30,79 @@ import {
 	SheetTrigger,
 } from "#/components/ui/sheet";
 import { useAdminAuth } from "#/lib/admin/auth-context";
+import { hasPermission, type Permission } from "#/lib/admin/permissions";
 import { useAdminInventory } from "#/lib/admin/store";
 import { useTheme } from "#/lib/theme";
 import { adminLogoutFn } from "#/server/admin-auth.functions";
 import { crmBadgeFn } from "#/server/admin-leads.functions";
 import type { AdminSession } from "#/types/admin";
 
-const NAV_ITEMS = [
+const NAV_ITEMS: {
+	to:
+		| "/admin/inventory"
+		| "/admin/crm"
+		| "/admin/analytics"
+		| "/admin/featured"
+		| "/admin/locations"
+		| "/admin/team"
+		| "/admin/backup"
+		| "/admin/settings";
+	label: string;
+	shortLabel: string;
+	icon: typeof Car;
+	permission?: Permission;
+}[] = [
 	{
-		to: "/admin/inventory" as const,
+		to: "/admin/inventory",
 		label: "Inventory",
 		shortLabel: "Inventory",
 		icon: Car,
+		permission: "inventory.read",
 	},
 	{
-		to: "/admin/crm" as const,
+		to: "/admin/crm",
 		label: "CRM",
 		shortLabel: "CRM",
 		icon: Contact,
+		permission: "leads.read_all",
 	},
 	{
-		to: "/admin/analytics" as const,
+		to: "/admin/analytics",
 		label: "Analytics",
 		shortLabel: "Analytics",
 		icon: BarChart3,
+		permission: "analytics.read",
 	},
 	{
-		to: "/admin/featured" as const,
+		to: "/admin/featured",
 		label: "Featured",
 		shortLabel: "Featured",
 		icon: Star,
+		permission: "inventory.write_pricing_status",
 	},
 	{
-		to: "/admin/locations" as const,
+		to: "/admin/locations",
 		label: "Locations",
 		shortLabel: "Locations",
 		icon: MapPin,
+		permission: "locations.manage",
 	},
 	{
-		to: "/admin/backup" as const,
+		to: "/admin/team",
+		label: "Team",
+		shortLabel: "Team",
+		icon: Users,
+		permission: "team.manage",
+	},
+	{
+		to: "/admin/backup",
 		label: "Export & Backup",
 		shortLabel: "Backup",
 		icon: DatabaseBackup,
+		permission: "backup.export",
 	},
 	{
-		to: "/admin/settings" as const,
+		to: "/admin/settings",
 		label: "Settings",
 		shortLabel: "Settings",
 		icon: Settings,
@@ -98,6 +127,7 @@ function pageTitleFor(pathname: string): string {
 	if (pathname.startsWith("/admin/analytics")) return "Analytics";
 	if (pathname.startsWith("/admin/featured")) return "Homepage Featured";
 	if (pathname.startsWith("/admin/locations")) return "Locations";
+	if (pathname.startsWith("/admin/team")) return "Team";
 	if (pathname.startsWith("/admin/backup")) return "Export & Backup";
 	if (pathname.startsWith("/admin/settings")) return "Settings";
 	return "Admin";
@@ -131,6 +161,13 @@ export function AdminShell({
 		};
 	}, [location.pathname]);
 	const twoFactorEnabled = profile?.twoFactorEnabled ?? false;
+	const canWriteInventory = hasPermission(session, "inventory.write_details");
+	const visibleNavItems = NAV_ITEMS.filter(
+		(item) => !item.permission || hasPermission(session, item.permission),
+	);
+	const visibleBottomNavItems = BOTTOM_NAV_ITEMS.filter(
+		(item) => !item.permission || hasPermission(session, item.permission),
+	);
 
 	const activeCount = vehicles.filter(
 		(v) => !v.archived && v.published && v.status !== "sold",
@@ -188,26 +225,28 @@ export function AdminShell({
 			<Separator />
 
 			{/* Primary action */}
-			<div className="p-3">
-				<Button
-					asChild
-					size="admin"
-					className="w-full justify-start"
-					onClick={() => setMobileMenuOpen(false)}
-				>
-					<Link to="/admin/inventory/new">
-						<Plus className="size-4" />
-						Add vehicle
-					</Link>
-				</Button>
-			</div>
+			{canWriteInventory && (
+				<div className="p-3">
+					<Button
+						asChild
+						size="admin"
+						className="w-full justify-start"
+						onClick={() => setMobileMenuOpen(false)}
+					>
+						<Link to="/admin/inventory/new">
+							<Plus className="size-4" />
+							Add vehicle
+						</Link>
+					</Button>
+				</div>
+			)}
 
 			{/* Navigation */}
 			<nav
 				className="flex-1 space-y-1 px-2.5 py-1"
 				aria-label="Admin navigation"
 			>
-				{NAV_ITEMS.map((item) => {
+				{visibleNavItems.map((item) => {
 					const Icon = item.icon;
 					const active = isActive(item.to);
 					const count =
@@ -429,8 +468,13 @@ export function AdminShell({
 				className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 backdrop-blur-md lg:hidden"
 				style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
 			>
-				<div className="grid grid-cols-5">
-					{BOTTOM_NAV_ITEMS.map((item) => {
+				<div
+					className="grid"
+					style={{
+						gridTemplateColumns: `repeat(${visibleBottomNavItems.length + 1}, minmax(0, 1fr))`,
+					}}
+				>
+					{visibleBottomNavItems.map((item) => {
 						const Icon = item.icon;
 						const active = isActive(item.to);
 						return (
@@ -462,7 +506,7 @@ export function AdminShell({
 						className={cn(
 							"flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors",
 							mobileMenuOpen ||
-								!BOTTOM_NAV_ITEMS.some((item) => isActive(item.to))
+								!visibleBottomNavItems.some((item) => isActive(item.to))
 								? "text-brand"
 								: "text-muted-foreground",
 						)}

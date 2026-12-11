@@ -9,11 +9,12 @@ import {
 	serializeBackup,
 	timestampSlug,
 } from "#/lib/admin/export";
+import { canAccessLocation, hasPermission } from "#/lib/admin/permissions";
 import { slugify } from "#/lib/format";
 import { PHOTOS, type PhotoKey } from "#/lib/images";
 import { toVehicleLocation } from "#/lib/locations";
 import {
-	requireAdminSession,
+	requirePermission,
 	verifySensitiveActionStepUp,
 	recordAuditLog as writeAuditLog,
 } from "#/server/auth/session";
@@ -371,10 +372,11 @@ async function ensureUniqueSlug(
 /** Load complete admin dashboard dataset (vehicles + audit log + backup history + event counts). */
 export const getAdminBootstrapFn = createServerFn({ method: "GET" }).handler(
 	async () => {
-		await requireAdminSession();
+		const auth = await requirePermission("inventory.read");
+		const canSeeCost = hasPermission(auth.user, "inventory.cost_view");
 		const db = getDb();
-		const [vehicles, logs, backups, events] = await withDbRetry(async () => {
-			const allVehicles = await fetchAllAdminVehicles();
+		const [allVehicles, logs, backups, events] = await withDbRetry(async () => {
+			const fetched = await fetchAllAdminVehicles();
 			const auditRows = await db
 				.select()
 				.from(auditLogsTable)
@@ -394,8 +396,14 @@ export const getAdminBootstrapFn = createServerFn({ method: "GET" }).handler(
 				.from(vehicleEventsTable)
 				.orderBy(desc(vehicleEventsTable.createdAt))
 				.limit(5000);
-			return [allVehicles, auditRows, backupRows, eventRows] as const;
+			return [fetched, auditRows, backupRows, eventRows] as const;
 		});
+
+		const vehicles = allVehicles
+			.filter((v) => canAccessLocation(auth.user, v.locationId))
+			.map((v) =>
+				canSeeCost ? v : { ...v, acquisitionCost: null, acquisitionSource: "" },
+			);
 
 		const auditLog: AuditLogEntry[] = logs.map((l) => ({
 			id: l.id,
@@ -434,7 +442,13 @@ export const getAdminBootstrapFn = createServerFn({ method: "GET" }).handler(
 export const createAdminVehicleFn = createServerFn({ method: "POST" })
 	.validator(vehicleDraftSchema)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("inventory.write_details", {
+			locationId: data.locationId,
+		});
+		if (!hasPermission(auth.user, "inventory.write_pricing_status")) {
+			data.published = false;
+			data.featuredOrder = null;
+		}
 		const now = new Date();
 
 		const inserted = await getDb().transaction(async (db) => {
@@ -558,7 +572,20 @@ export const updateAdminVehicleFn = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("inventory.write_details", {
+			locationId: data.input.locationId,
+		});
+		if (!hasPermission(auth.user, "inventory.write_pricing_status")) {
+			delete data.input.price;
+			delete data.input.previousPrice;
+			delete data.input.status;
+			delete data.input.published;
+			delete data.input.featuredOrder;
+		}
+		if (!hasPermission(auth.user, "inventory.cost_view")) {
+			delete data.input.acquisitionCost;
+			delete data.input.acquisitionSource;
+		}
 		const now = new Date();
 
 		const result = await getDb().transaction(async (db) => {
@@ -723,7 +750,7 @@ export const updateVehiclePriceFn = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("inventory.write_pricing_status");
 		const db = getDb();
 		const [target] = await db
 			.select()
@@ -790,7 +817,7 @@ export const updateVehicleStatusFn = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("inventory.write_pricing_status");
 		const db = getDb();
 		const [target] = await db
 			.select()
@@ -844,7 +871,7 @@ export const bulkUpdateVehicleStatusFn = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("inventory.write_pricing_status");
 		const db = getDb();
 		const now = new Date();
 		const rows = await db.transaction(async (tx) => {
@@ -881,7 +908,7 @@ export const bulkUpdateVehicleStatusFn = createServerFn({ method: "POST" })
 export const toggleVehicleFeaturedFn = createServerFn({ method: "POST" })
 	.validator(z.object({ id: z.number().int().positive() }))
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("inventory.write_pricing_status");
 		const db = getDb();
 		const [target] = await db
 			.select()
@@ -926,7 +953,7 @@ export const bulkToggleVehicleFeaturedFn = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("inventory.write_pricing_status");
 		const db = getDb();
 		const now = new Date();
 		const rows = await db
@@ -960,7 +987,7 @@ export const bulkToggleVehicleFeaturedFn = createServerFn({ method: "POST" })
 export const reorderFeaturedVehiclesFn = createServerFn({ method: "POST" })
 	.validator(z.object({ orderedIds: z.array(z.number().int().positive()) }))
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("inventory.write_pricing_status");
 		const now = new Date();
 
 		await getDb().transaction(async (tx) => {
@@ -995,7 +1022,7 @@ export const setVehiclesPublishedFn = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("inventory.write_pricing_status");
 		const db = getDb();
 		const now = new Date();
 		const rows = await db
@@ -1043,7 +1070,7 @@ export const setVehiclesArchivedFn = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("inventory.delete_archive");
 		const db = getDb();
 		await db
 			.update(vehiclesTable)
@@ -1072,7 +1099,7 @@ export const deleteVehiclePermanentlyFn = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("inventory.delete_archive");
 		if (!(await verifySensitiveActionStepUp(auth, data.stepUpToken))) {
 			throw new Error("Email 2FA confirmation required to delete permanently.");
 		}
@@ -1112,7 +1139,7 @@ export const deleteVehiclePermanentlyFn = createServerFn({ method: "POST" })
 export const duplicateVehicleFn = createServerFn({ method: "POST" })
 	.validator(z.object({ id: z.number().int().positive() }))
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("inventory.write_details");
 		const { copy, source } = await getDb().transaction(async (db) => {
 			const [source] = await db
 				.select()
@@ -1235,7 +1262,7 @@ export const exportInventoryCsvFn = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("backup.export");
 		const db = getDb();
 		const all = await fetchAllAdminVehicles();
 		const source =
@@ -1275,7 +1302,7 @@ export const exportInventoryCsvFn = createServerFn({ method: "POST" })
 export const createFullBackupFn = createServerFn({ method: "POST" })
 	.validator(z.object({ stepUpToken: z.string().optional() }))
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("backup.export");
 		if (!(await verifySensitiveActionStepUp(auth, data.stepUpToken))) {
 			throw new Error(
 				"Email 2FA confirmation required to download full backup.",
@@ -1388,7 +1415,7 @@ export const restoreBackupJsonFn = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("backup.restore");
 		if (!(await verifySensitiveActionStepUp(auth, data.stepUpToken))) {
 			return {
 				ok: false as const,
@@ -1555,7 +1582,9 @@ export const transferVehiclesLocationFn = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		const auth = await requireAdminSession();
+		const auth = await requirePermission("inventory.write_pricing_status", {
+			locationId: data.locationId,
+		});
 		const locations = await getAllDealerLocations();
 		const target = locations.find(
 			(l) => l.id === data.locationId && l.isActive,

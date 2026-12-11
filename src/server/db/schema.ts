@@ -5,6 +5,7 @@ import {
 	integer,
 	jsonb,
 	pgTable,
+	primaryKey,
 	serial,
 	text,
 	timestamp,
@@ -173,11 +174,28 @@ export const vehiclePriceHistoryTable = pgTable("vehicle_price_history", {
 		.defaultNow(),
 });
 
+export interface PermissionOverridesJson {
+	grant?: string[];
+	revoke?: string[];
+}
+
 export const adminUsersTable = pgTable("admin_users", {
 	id: uuid("id").defaultRandom().primaryKey(),
 	name: text("name").notNull(),
 	email: text("email").notNull().unique(),
-	role: text("role").notNull().default("Owner"),
+	/** owner | manager | sales | inventory_photo */
+	role: text("role").notNull().default("owner"),
+	/** active | suspended */
+	status: text("status").notNull().default("active"),
+	allLocations: boolean("all_locations").notNull().default(true),
+	permissionOverrides: jsonb("permission_overrides")
+		.$type<PermissionOverridesJson>()
+		.notNull()
+		.default({}),
+	phone: text("phone").notNull().default(""),
+	title: text("title").notNull().default(""),
+	deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
+	invitedBy: uuid("invited_by"),
 	passwordHash: text("password_hash").notNull(),
 	twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
 	twoFactorEmail: text("two_factor_email").notNull(),
@@ -195,6 +213,46 @@ export const adminUsersTable = pgTable("admin_users", {
 		.notNull()
 		.defaultNow(),
 	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export const adminUserLocationsTable = pgTable(
+	"admin_user_locations",
+	{
+		userId: uuid("user_id")
+			.notNull()
+			.references(() => adminUsersTable.id, { onDelete: "cascade" }),
+		locationId: uuid("location_id")
+			.notNull()
+			.references(() => locationsTable.id, { onDelete: "cascade" }),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.locationId] })],
+);
+
+export const adminInvitationsTable = pgTable("admin_invitations", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	email: text("email").notNull(),
+	name: text("name").notNull(),
+	role: text("role").notNull().default("sales"),
+	title: text("title").notNull().default(""),
+	allLocations: boolean("all_locations").notNull().default(true),
+	locationIds: uuid("location_ids").array().notNull().default([]),
+	permissionOverrides: jsonb("permission_overrides")
+		.$type<PermissionOverridesJson>()
+		.notNull()
+		.default({}),
+	tokenHash: text("token_hash").notNull().unique(),
+	invitedBy: uuid("invited_by").references(() => adminUsersTable.id, {
+		onDelete: "set null",
+	}),
+	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+	acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+	revokedAt: timestamp("revoked_at", { withTimezone: true }),
+	createdAt: timestamp("created_at", { withTimezone: true })
 		.notNull()
 		.defaultNow(),
 });
@@ -333,6 +391,11 @@ export const leadsTable = pgTable("leads", {
 	locationId: uuid("location_id").references(() => locationsTable.id, {
 		onDelete: "set null",
 	}),
+	assignedToUserId: uuid("assigned_to_user_id").references(
+		() => adminUsersTable.id,
+		{ onDelete: "set null" },
+	),
+	assignedAt: timestamp("assigned_at", { withTimezone: true }),
 	type: text("type").notNull(),
 	status: text("status").notNull().default("new"),
 	name: text("name").notNull(),
@@ -420,6 +483,9 @@ export const leadActivitiesTable = pgTable("lead_activities", {
 	outcome: text("outcome").notNull().default(""),
 	body: text("body").notNull().default(""),
 	actorEmail: text("actor_email").notNull().default(""),
+	actorUserId: uuid("actor_user_id").references(() => adminUsersTable.id, {
+		onDelete: "set null",
+	}),
 	createdAt: timestamp("created_at", { withTimezone: true })
 		.notNull()
 		.defaultNow(),

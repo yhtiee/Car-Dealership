@@ -24,6 +24,7 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TradeInRouteImport } from './routes/trade-in'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminAcceptInviteRouteImport } from './routes/admin.accept-invite'
 import { Route as AdminAnalyticsRouteImport } from './routes/admin.analytics'
 import { Route as AdminBackupRouteImport } from './routes/admin.backup'
 import { Route as AdminCrmRouteImport } from './routes/admin.crm'
@@ -32,6 +33,7 @@ import { Route as AdminLeadsRouteImport } from './routes/admin.leads'
 import { Route as AdminLocationsRouteImport } from './routes/admin.locations'
 import { Route as AdminLoginRouteImport } from './routes/admin.login'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
+import { Route as AdminTeamRouteImport } from './routes/admin.team'
 import { Route as LocationsIndexRouteImport } from './routes/locations.index'
 import { Route as LocationsSlugRouteImport } from './routes/locations.$slug'
 import { Route as VehicleSlugRouteImport } from './routes/vehicle.$slug'
@@ -120,6 +122,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminAcceptInviteRoute = AdminAcceptInviteRouteImport.update({
+  id: '/accept-invite',
+  path: '/accept-invite',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminAnalyticsRoute = AdminAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
@@ -158,6 +165,11 @@ const AdminLoginRoute = AdminLoginRouteImport.update({
 const AdminSettingsRoute = AdminSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminTeamRoute = AdminTeamRouteImport.update({
+  id: '/team',
+  path: '/team',
   getParentRoute: () => AdminRoute,
 } as any)
 const LocationsIndexRoute = LocationsIndexRouteImport.update({
@@ -236,6 +248,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/trade-in': typeof TradeInRoute
+  '/admin/accept-invite': typeof AdminAcceptInviteRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/backup': typeof AdminBackupRoute
   '/admin/crm': typeof AdminCrmRouteWithChildren
@@ -244,6 +257,7 @@ export interface FileRoutesByFullPath {
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/admin/team': typeof AdminTeamRoute
   '/locations/$slug': typeof LocationsSlugRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
   '/admin/': typeof AdminIndexRoute
@@ -272,6 +286,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/trade-in': typeof TradeInRoute
+  '/admin/accept-invite': typeof AdminAcceptInviteRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/backup': typeof AdminBackupRoute
   '/admin/featured': typeof AdminFeaturedRoute
@@ -279,6 +294,7 @@ export interface FileRoutesByTo {
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/admin/team': typeof AdminTeamRoute
   '/locations/$slug': typeof LocationsSlugRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
   '/admin': typeof AdminIndexRoute
@@ -309,6 +325,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/trade-in': typeof TradeInRoute
+  '/admin/accept-invite': typeof AdminAcceptInviteRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/backup': typeof AdminBackupRoute
   '/admin/crm': typeof AdminCrmRouteWithChildren
@@ -317,6 +334,7 @@ export interface FileRoutesById {
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/admin/team': typeof AdminTeamRoute
   '/locations/$slug': typeof LocationsSlugRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
   '/admin/': typeof AdminIndexRoute
@@ -348,6 +366,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/terms'
     | '/trade-in'
+    | '/admin/accept-invite'
     | '/admin/analytics'
     | '/admin/backup'
     | '/admin/crm'
@@ -356,6 +375,7 @@ export interface FileRouteTypes {
     | '/admin/locations'
     | '/admin/login'
     | '/admin/settings'
+    | '/admin/team'
     | '/locations/$slug'
     | '/vehicle/$slug'
     | '/admin/'
@@ -384,6 +404,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/terms'
     | '/trade-in'
+    | '/admin/accept-invite'
     | '/admin/analytics'
     | '/admin/backup'
     | '/admin/featured'
@@ -391,6 +412,7 @@ export interface FileRouteTypes {
     | '/admin/locations'
     | '/admin/login'
     | '/admin/settings'
+    | '/admin/team'
     | '/locations/$slug'
     | '/vehicle/$slug'
     | '/admin'
@@ -420,6 +442,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/terms'
     | '/trade-in'
+    | '/admin/accept-invite'
     | '/admin/analytics'
     | '/admin/backup'
     | '/admin/crm'
@@ -428,6 +451,7 @@ export interface FileRouteTypes {
     | '/admin/locations'
     | '/admin/login'
     | '/admin/settings'
+    | '/admin/team'
     | '/locations/$slug'
     | '/vehicle/$slug'
     | '/admin/'
@@ -570,6 +594,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/accept-invite': {
+      id: '/admin/accept-invite'
+      path: '/accept-invite'
+      fullPath: '/admin/accept-invite'
+      preLoaderRoute: typeof AdminAcceptInviteRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/analytics': {
       id: '/admin/analytics'
       path: '/analytics'
@@ -624,6 +655,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/admin/settings'
       preLoaderRoute: typeof AdminSettingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/team': {
+      id: '/admin/team'
+      path: '/team'
+      fullPath: '/admin/team'
+      preLoaderRoute: typeof AdminTeamRouteImport
       parentRoute: typeof AdminRoute
     }
     '/locations/': {
@@ -736,6 +774,7 @@ const AdminCrmRouteWithChildren = AdminCrmRoute._addFileChildren(
 )
 
 interface AdminRouteChildren {
+  AdminAcceptInviteRoute: typeof AdminAcceptInviteRoute
   AdminAnalyticsRoute: typeof AdminAnalyticsRoute
   AdminBackupRoute: typeof AdminBackupRoute
   AdminCrmRoute: typeof AdminCrmRouteWithChildren
@@ -744,6 +783,7 @@ interface AdminRouteChildren {
   AdminLocationsRoute: typeof AdminLocationsRoute
   AdminLoginRoute: typeof AdminLoginRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
+  AdminTeamRoute: typeof AdminTeamRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminInventoryIdRoute: typeof AdminInventoryIdRoute
   AdminInventoryNewRoute: typeof AdminInventoryNewRoute
@@ -751,6 +791,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminAcceptInviteRoute: AdminAcceptInviteRoute,
   AdminAnalyticsRoute: AdminAnalyticsRoute,
   AdminBackupRoute: AdminBackupRoute,
   AdminCrmRoute: AdminCrmRouteWithChildren,
@@ -759,6 +800,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminLocationsRoute: AdminLocationsRoute,
   AdminLoginRoute: AdminLoginRoute,
   AdminSettingsRoute: AdminSettingsRoute,
+  AdminTeamRoute: AdminTeamRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminInventoryIdRoute: AdminInventoryIdRoute,
   AdminInventoryNewRoute: AdminInventoryNewRoute,

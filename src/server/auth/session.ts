@@ -5,10 +5,19 @@ import {
 	setCookie,
 } from "@tanstack/react-start/server";
 import { and, eq, gt, isNull, ne } from "drizzle-orm";
+import {
+	type AdminRole,
+	canAccessLocation,
+	hasPermission,
+	normaliseRole,
+	type Permission,
+	resolvePermissions,
+} from "#/lib/admin/permissions";
 import { getDb, withDbRetry } from "#/server/db";
 import {
 	adminOtpChallengesTable,
 	adminSessionsTable,
+	adminUserLocationsTable,
 	adminUsersTable,
 	auditLogsTable,
 } from "#/server/db/schema";
@@ -27,7 +36,12 @@ export interface AuthenticatedAdmin {
 		id: string;
 		name: string;
 		email: string;
-		role: "Owner";
+		role: AdminRole;
+		title: string;
+		phone: string;
+		allLocations: boolean;
+		locationIds: string[];
+		permissions: Permission[];
 		twoFactorEnabled: boolean;
 		twoFactorEmail: string;
 		sessionTimeoutMinutes: number;
@@ -127,6 +141,14 @@ export async function getOptionalAdminSession(): Promise<AuthenticatedAdmin | nu
 	if (rows.length === 0) return null;
 	const { session, user } = rows[0];
 
+	if (user.status !== "active") {
+		await db
+			.delete(adminSessionsTable)
+			.where(eq(adminSessionsTable.id, session.id));
+		deleteCookie(ADMIN_SESSION_COOKIE, { path: "/" });
+		return null;
+	}
+
 	const nowMs = Date.now();
 	if (session.expiresAt.getTime() < nowMs) {
 		await db
@@ -155,6 +177,18 @@ export async function getOptionalAdminSession(): Promise<AuthenticatedAdmin | nu
 			.where(eq(adminSessionsTable.id, session.id));
 	}
 
+	const role = normaliseRole(user.role);
+	const allLocations = role === "owner" ? true : user.allLocations;
+	const locationIds = allLocations
+		? []
+		: (
+				await db
+					.select({ locationId: adminUserLocationsTable.locationId })
+					.from(adminUserLocationsTable)
+					.where(eq(adminUserLocationsTable.userId, user.id))
+			).map((r) => r.locationId);
+	const permissions = resolvePermissions(role, user.permissionOverrides);
+
 	return {
 		sessionId: session.id,
 		trustedDevice: session.trustedDevice,
@@ -164,7 +198,12 @@ export async function getOptionalAdminSession(): Promise<AuthenticatedAdmin | nu
 			id: user.id,
 			name: user.name,
 			email: user.email,
-			role: "Owner",
+			role,
+			title: user.title ?? "",
+			phone: user.phone ?? "",
+			allLocations,
+			locationIds,
+			permissions,
 			twoFactorEnabled: user.twoFactorEnabled,
 			twoFactorEmail: user.twoFactorEmail,
 			sessionTimeoutMinutes: user.sessionTimeoutMinutes,
@@ -182,6 +221,36 @@ export async function requireAdminSession(): Promise<AuthenticatedAdmin> {
 		throw new Error("Unauthorized: please sign in to Auto Royal Admin.");
 	}
 	return auth;
+}
+
+/**
+ * Enforce an RBAC permission (and optional location scope) on the server.
+ * Always use this on admin mutations and privileged reads (PRD FX-03, AD-07).
+ */
+export async function requirePermission(
+	permission: Permission,
+	opts?: { locationId?: string | null },
+): Promise<AuthenticatedAdmin> {
+	const auth = await requireAdminSession();
+	if (!hasPermission(auth.user, permission)) {
+		throw new Error(
+			"Forbidden: your account does not have permission for this action.",
+		);
+	}
+	if (opts?.locationId && !canAccessLocation(auth.user, opts.locationId)) {
+		throw new Error(
+			"Forbidden: your account does not have access to this location.",
+		);
+	}
+	return auth;
+}
+
+/** Immediately sign out every active session for a user (used on deactivation). */
+export async function revokeAllUserSessions(userId: string): Promise<void> {
+	const db = getDb();
+	await db
+		.delete(adminSessionsTable)
+		.where(eq(adminSessionsTable.userId, userId));
 }
 
 export async function revokeCurrentAdminSession(): Promise<string | null> {

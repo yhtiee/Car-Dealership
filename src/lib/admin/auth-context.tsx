@@ -7,6 +7,7 @@ import {
 	useMemo,
 	useState,
 } from "react";
+import type { AdminRole, Permission } from "#/lib/admin/permissions";
 import { getAdminSessionFn } from "#/server/admin-auth.functions";
 import type { AdminSession } from "#/types/admin";
 
@@ -14,7 +15,12 @@ export interface AdminOwnerProfilePublic {
 	id: string;
 	name: string;
 	email: string;
-	role: "Owner";
+	role: AdminRole;
+	title: string;
+	phone: string;
+	allLocations: boolean;
+	locationIds: string[];
+	permissions: Permission[];
 	twoFactorEnabled: boolean;
 	twoFactorEmail: string;
 	sessionTimeoutMinutes: number;

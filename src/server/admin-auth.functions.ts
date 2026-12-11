@@ -142,9 +142,13 @@ export const getAdminSessionFn = createServerFn({ method: "GET" }).handler(
 		return {
 			authenticated: true as const,
 			session: {
+				userId: auth.user.id,
 				email: auth.user.email,
 				name: auth.user.name,
 				role: auth.user.role,
+				permissions: auth.user.permissions,
+				allLocations: auth.user.allLocations,
+				locationIds: auth.user.locationIds,
 				authenticatedAt: auth.authenticatedAt,
 				lastActivityAt: auth.lastActivityAt,
 				trustedDevice: auth.trustedDevice,
@@ -189,6 +193,14 @@ export const adminLoginStep1Fn = createServerFn({ method: "POST" })
 			return { ok: false as const, error: INVALID_CREDENTIALS };
 		}
 		const user = rows[0];
+
+		if (user.status !== "active") {
+			return {
+				ok: false as const,
+				error:
+					"This staff account has been deactivated. Contact the dealership owner.",
+			};
+		}
 
 		if (user.lockedUntil && user.lockedUntil.getTime() > now) {
 			const remainingMin = Math.ceil(

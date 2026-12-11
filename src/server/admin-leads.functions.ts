@@ -11,10 +11,15 @@ import {
 	notInArray,
 } from "drizzle-orm";
 import { z } from "zod";
+import { canAccessLocation, hasPermission } from "#/lib/admin/permissions";
 import { withCustomerKeys } from "#/lib/crm/customers";
 import { dealerDayStart, formatDealerDateTime } from "#/lib/crm/time";
 import type { Lead } from "#/lib/leads";
-import { recordAuditLog, requireAdminSession } from "#/server/auth/session";
+import {
+	recordAuditLog,
+	requireAdminSession,
+	requirePermission,
+} from "#/server/auth/session";
 import { getDb, withDbRetry } from "#/server/db";
 import type {
 	LeadActivityInsert,
@@ -23,6 +28,7 @@ import type {
 	LeadUpdate,
 } from "#/server/db/schema";
 import {
+	adminUsersTable,
 	dealerSettingsTable,
 	leadActivitiesTable,
 	leadsTable,
@@ -63,7 +69,7 @@ function str(v: unknown): string {
 }
 
 /** DB row → what the admin UI works with (customerKey is filled in by the list). */
-function toAdminLead(r: LeadRow): AdminLead {
+function toAdminLead(r: LeadRow, staffNames?: Map<string, string>): AdminLead {
 	const details = r.details ?? {};
 	return {
 		id: r.id,
@@ -79,6 +85,11 @@ function toAdminLead(r: LeadRow): AdminLead {
 		message: r.message,
 		smsConsent: r.smsConsent,
 		vehicleId: r.vehicleId,
+		locationId: r.locationId,
+		assignedToUserId: r.assignedToUserId,
+		assignedToName: r.assignedToUserId
+			? (staffNames?.get(r.assignedToUserId) ?? "")
+			: "",
 		vehicle: (r.vehicleSnapshot as AdminLead["vehicle"]) ?? null,
 		details: detailSections(details),
 		sourceUrl: r.sourceUrl,
@@ -152,24 +163,33 @@ async function logActivity(values: LeadActivityInsert) {
 /** All active (non-spam) leads, newest first, grouped into customers. */
 export const listAdminLeadsFn = createServerFn({ method: "GET" }).handler(
 	async (): Promise<AdminLead[]> => {
-		await requireAdminSession();
+		const auth = await requirePermission("leads.read_all");
 		const db = getDb();
-		const rows = await withDbRetry(() =>
-			db
-				.select()
-				.from(leadsTable)
-				.where(eq(leadsTable.isSpam, false))
-				.orderBy(desc(leadsTable.createdAt))
-				.limit(1000),
+		const [rows, staff] = await withDbRetry(() =>
+			Promise.all([
+				db
+					.select()
+					.from(leadsTable)
+					.where(eq(leadsTable.isSpam, false))
+					.orderBy(desc(leadsTable.createdAt))
+					.limit(1000),
+				db
+					.select({ id: adminUsersTable.id, name: adminUsersTable.name })
+					.from(adminUsersTable),
+			]),
 		);
-		return withCustomerKeys(rows.map(toAdminLead));
+		const staffNames = new Map(staff.map((s) => [s.id, s.name]));
+		const visible = rows.filter((r) =>
+			canAccessLocation(auth.user, r.locationId),
+		);
+		return withCustomerKeys(visible.map((r) => toAdminLead(r, staffNames)));
 	},
 );
 
 /** Quarantined spam submissions (PRD §12.3), newest first. */
 export const listSpamLeadsFn = createServerFn({ method: "GET" }).handler(
 	async (): Promise<AdminLead[]> => {
-		await requireAdminSession();
+		const auth = await requirePermission("leads.spam_manage");
 		const db = getDb();
 		const rows = await withDbRetry(() =>
 			db
@@ -179,7 +199,10 @@ export const listSpamLeadsFn = createServerFn({ method: "GET" }).handler(
 				.orderBy(desc(leadsTable.createdAt))
 				.limit(500),
 		);
-		return rows.map(toAdminLead);
+		const visible = rows.filter((r) =>
+			canAccessLocation(auth.user, r.locationId),
+		);
+		return visible.map((r) => toAdminLead(r));
 	},
 );
 
@@ -822,8 +845,94 @@ export const saveReplyTemplatesFn = createServerFn({ method: "POST" })
 			});
 		await recordAuditLog({
 			actorEmail: auth.user.email,
+			actorUserId: auth.user.id,
 			action: "crm_templates_updated",
 			summary: `CRM reply templates saved (${data.templates.length})`,
 		});
 		return { ok: true as const };
+	});
+
+/** Assign or unassign a lead to a staff member (Managers/Owners, or Sales claiming for themselves). */
+export const assignLeadFn = createServerFn({ method: "POST" })
+	.validator(
+		z.object({
+			leadId: z.string().uuid(),
+			assignedToUserId: z.string().uuid().nullable(),
+		}),
+	)
+	.handler(async ({ data }) => {
+		const auth = await requirePermission("leads.write");
+		const canAssignAnyone = hasPermission(auth.user, "leads.assign");
+		if (
+			!canAssignAnyone &&
+			data.assignedToUserId !== auth.user.id &&
+			data.assignedToUserId !== null
+		) {
+			throw new Error("You can only claim leads for yourself.");
+		}
+
+		const db = getDb();
+		const [lead] = await db
+			.select({
+				id: leadsTable.id,
+				reference: leadsTable.reference,
+				locationId: leadsTable.locationId,
+			})
+			.from(leadsTable)
+			.where(eq(leadsTable.id, data.leadId))
+			.limit(1);
+		if (!lead) throw new Error("Lead not found.");
+		if (!canAccessLocation(auth.user, lead.locationId)) {
+			throw new Error("Forbidden: no access to this lead's location.");
+		}
+
+		let assigneeName = "Unassigned";
+		if (data.assignedToUserId) {
+			const [staff] = await db
+				.select({
+					id: adminUsersTable.id,
+					name: adminUsersTable.name,
+					status: adminUsersTable.status,
+				})
+				.from(adminUsersTable)
+				.where(eq(adminUsersTable.id, data.assignedToUserId))
+				.limit(1);
+			if (!staff || staff.status !== "active") {
+				throw new Error("Selected staff member is not active.");
+			}
+			assigneeName = staff.name;
+		}
+
+		const now = new Date();
+		await db
+			.update(leadsTable)
+			.set({
+				assignedToUserId: data.assignedToUserId,
+				assignedAt: data.assignedToUserId ? now : null,
+				updatedAt: now,
+			})
+			.where(eq(leadsTable.id, lead.id));
+
+		await db.insert(leadActivitiesTable).values({
+			leadId: lead.id,
+			kind: "system",
+			body: data.assignedToUserId
+				? `Assigned to ${assigneeName}`
+				: "Unassigned lead",
+			actorEmail: auth.user.email,
+			actorUserId: auth.user.id,
+		});
+
+		await recordAuditLog({
+			actorEmail: auth.user.email,
+			actorUserId: auth.user.id,
+			locationId: lead.locationId ?? undefined,
+			action: "lead_assigned",
+			summary: `Lead ${lead.reference} → ${assigneeName}`,
+		});
+
+		return {
+			ok: true as const,
+			assignedToName: data.assignedToUserId ? assigneeName : "",
+		};
 	});

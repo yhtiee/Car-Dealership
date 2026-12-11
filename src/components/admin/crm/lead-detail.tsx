@@ -25,6 +25,13 @@ import {
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "#/components/ui/select";
+import {
 	Sheet,
 	SheetContent,
 	SheetDescription,
@@ -32,13 +39,20 @@ import {
 	SheetTitle,
 } from "#/components/ui/sheet";
 import { Skeleton } from "#/components/ui/skeleton";
+import { useAdminAuth } from "#/lib/admin/auth-context";
+import { hasPermission } from "#/lib/admin/permissions";
 import { useAdminInventory } from "#/lib/admin/store";
 import { money } from "#/lib/format";
 import { spamReasonLabel } from "#/lib/spam";
 import {
 	addLeadActivityFn,
+	assignLeadFn,
 	getLeadPhotoUrlsFn,
 } from "#/server/admin-leads.functions";
+import {
+	type AssignableStaffOption,
+	adminListAssignableStaffFn,
+} from "#/server/admin-team.functions";
 import type { AdminLead, LeadDetailSection } from "#/types/lead";
 import { ActivityTimeline, LogActivity } from "./activity";
 import { AppointmentSection } from "./appointment";
@@ -82,6 +96,9 @@ function LeadDetail({ lead }: { lead: AdminLead }) {
 		deleteSpamLead,
 	} = useCrm();
 	const { vehicles } = useAdminInventory();
+	const { profile } = useAdminAuth();
+	const [staff, setStaff] = useState<AssignableStaffOption[]>([]);
+	const [assignBusy, setAssignBusy] = useState(false);
 	const [spamBusy, setSpamBusy] = useState(false);
 	const [confirmAction, setConfirmAction] = useState<
 		null | "mark_spam" | "delete_spam"
@@ -102,6 +119,47 @@ function LeadDetail({ lead }: { lead: AdminLead }) {
 			toast.error("Could not load the timeline"),
 		);
 	}, [lead.id, loadActivities]);
+
+	useEffect(() => {
+		let live = true;
+		adminListAssignableStaffFn()
+			.then((rows) => {
+				if (live) setStaff(rows);
+			})
+			.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, []);
+
+	const canAssignAnyone = hasPermission(profile, "leads.assign");
+	const handleAssign = async (val: string) => {
+		const nextId = val === "unassigned" ? null : val;
+		setAssignBusy(true);
+		try {
+			const res = await assignLeadFn({
+				data: { leadId: lead.id, assignedToUserId: nextId },
+			});
+			apply({
+				lead: {
+					...lead,
+					assignedToUserId: nextId,
+					assignedToName: res.assignedToName,
+				},
+				activities: [],
+			});
+			await loadActivities([lead.id]);
+			toast.success(
+				res.assignedToName
+					? `Assigned to ${res.assignedToName}`
+					: "Lead unassigned",
+			);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Could not assign lead");
+		} finally {
+			setAssignBusy(false);
+		}
+	};
 
 	/** After a tap on Call / Text / Email, offer to log it with one more tap. */
 	const offerLog = (kind: "call" | "text" | "email") => {
@@ -262,6 +320,31 @@ function LeadDetail({ lead }: { lead: AdminLead }) {
 					</div>
 
 					<AppointmentSection lead={lead} />
+
+					{staff.length > 1 && (
+						<div className="space-y-1.5">
+							<p className="text-sm font-medium">Assigned to</p>
+							<Select
+								disabled={assignBusy}
+								value={lead.assignedToUserId ?? "unassigned"}
+								onValueChange={(v) => void handleAssign(v)}
+							>
+								<SelectTrigger className="h-9">
+									<SelectValue placeholder="Unassigned" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="unassigned">Unassigned</SelectItem>
+									{staff
+										.filter((s) => canAssignAnyone || s.id === profile?.id)
+										.map((s) => (
+											<SelectItem key={s.id} value={s.id}>
+												{s.name}
+											</SelectItem>
+										))}
+								</SelectContent>
+							</Select>
+						</div>
+					)}
 				</>
 			)}
 
