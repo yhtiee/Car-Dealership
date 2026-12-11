@@ -1,18 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { cn } from "cn";
 import {
 	Building2,
 	CheckCircle2,
+	Clock,
 	ExternalLink,
 	Loader2,
+	Mail,
 	MapPin,
 	Pencil,
 	Phone,
 	Plus,
 	Power,
+	Search,
 	Star,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { LocationsTableSkeleton } from "#/components/admin/admin-skeletons";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -25,13 +30,6 @@ import {
 } from "#/components/ui/alert-dialog";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "#/components/ui/card";
 import {
 	Dialog,
 	DialogContent,
@@ -49,11 +47,30 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "#/components/ui/select";
-import { Skeleton } from "#/components/ui/skeleton";
+import { Separator } from "#/components/ui/separator";
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from "#/components/ui/sheet";
 import { Switch } from "#/components/ui/switch";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "#/components/ui/table";
 import { Textarea } from "#/components/ui/textarea";
 import { DAY_NAMES, hoursLabel, WEEK_ORDER } from "#/lib/hours";
-import { locationFullAddress, locationSlug } from "#/lib/locations";
+import {
+	locationCityLabel,
+	locationFullAddress,
+	locationSlug,
+} from "#/lib/locations";
 import type { AdminDealerLocation } from "#/server/locations";
 import {
 	adminListLocationsFn,
@@ -181,10 +198,27 @@ function toFormState(loc: AdminDealerLocation): LocationFormState {
 	};
 }
 
+function LocationStatusBadge({ loc }: { loc: AdminDealerLocation }) {
+	if (!loc.isActive) return <Badge variant="secondary">Inactive</Badge>;
+	if (loc.isPublic) {
+		return (
+			<Badge
+				variant="secondary"
+				className="gap-1 text-emerald-700 dark:text-emerald-400"
+			>
+				<CheckCircle2 className="size-3" /> Public
+			</Badge>
+		);
+	}
+	return <Badge variant="outline">Staging</Badge>;
+}
+
 function AdminLocationsPage() {
 	const [locations, setLocations] = useState<AdminDealerLocation[] | null>(
 		null,
 	);
+	const [query, setQuery] = useState("");
+	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [editing, setEditing] = useState<LocationFormState | null>(null);
 	const [saving, setSaving] = useState(false);
 	const [deactivating, setDeactivating] = useState<AdminDealerLocation | null>(
@@ -207,6 +241,23 @@ function AdminLocationsPage() {
 	useEffect(() => {
 		void load();
 	}, [load]);
+
+	const filtered = useMemo(() => {
+		if (!locations) return [];
+		const q = query.trim().toLowerCase();
+		if (!q) return locations;
+		return locations.filter((l) =>
+			[l.name, l.code, l.city, l.region, l.street, l.phone]
+				.join(" ")
+				.toLowerCase()
+				.includes(q),
+		);
+	}, [locations, query]);
+
+	const selected = useMemo(
+		() => locations?.find((l) => l.id === selectedId) ?? null,
+		[locations, selectedId],
+	);
 
 	const publicCount =
 		locations?.filter((l) => l.isActive && l.isPublic).length ?? 0;
@@ -309,150 +360,316 @@ function AdminLocationsPage() {
 	);
 
 	return (
-		<div className="space-y-6">
-			<div className="flex flex-wrap items-start justify-between gap-4">
+		<div className="space-y-4">
+			{/* Header & toolbar matching Inventory / CRM */}
+			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div>
 					<h1 className="text-2xl font-semibold tracking-tight">Locations</h1>
-					<p className="mt-1 text-sm text-muted-foreground">
-						Manage dealership lots, hours, contact details and lead routing.
+					<p className="mt-0.5 text-sm text-muted-foreground">
 						{publicCount > 1
-							? ` Multi-location mode is live (${publicCount} public lots).`
-							: " Location filters stay hidden on the public site until a second lot is public."}
+							? `Multi-location mode active (${publicCount} public lots). Click any row for details.`
+							: "Location filters stay hidden on the public site until a second lot is public."}
 					</p>
 				</div>
-				<Button onClick={() => setEditing(emptyForm())}>
-					<Plus className="mr-1.5 size-4" />
+				<Button size="admin" onClick={() => setEditing(emptyForm())}>
+					<Plus className="size-4" />
 					Add location
 				</Button>
 			</div>
 
-			{!locations ? (
-				<div className="grid gap-4 md:grid-cols-2">
-					<Skeleton className="h-56 rounded-xl" />
-					<Skeleton className="h-56 rounded-xl" />
+			<div className="flex flex-wrap items-center gap-2">
+				<div className="relative flex-1 sm:max-w-xs">
+					<Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+					<Input
+						value={query}
+						onChange={(e) => setQuery(e.target.value)}
+						placeholder="Search lot name, code, city..."
+						className="pl-9"
+					/>
 				</div>
+			</div>
+
+			{!locations ? (
+				<LocationsTableSkeleton />
 			) : (
-				<div className="grid gap-4 md:grid-cols-2">
-					{locations.map((loc) => (
-						<Card
-							key={loc.id}
-							className={loc.isActive ? undefined : "opacity-65"}
-						>
-							<CardHeader className="pb-3">
-								<div className="flex items-start justify-between gap-3">
-									<div className="min-w-0">
-										<CardTitle className="flex flex-wrap items-center gap-2 text-lg">
-											<Building2 className="size-4 shrink-0 text-muted-foreground" />
-											<span className="truncate">{loc.name}</span>
-											<Badge variant="outline" className="font-mono text-xs">
-												{loc.code}
-											</Badge>
-										</CardTitle>
-										<CardDescription className="mt-1 flex flex-wrap items-center gap-1.5">
-											{loc.isPrimary && (
-												<Badge variant="default" className="gap-1">
-													<Star className="size-3" /> Primary
-												</Badge>
-											)}
-											{!loc.isActive ? (
-												<Badge variant="secondary">Inactive</Badge>
-											) : loc.isPublic ? (
-												<Badge
-													variant="secondary"
-													className="gap-1 text-emerald-700 dark:text-emerald-400"
-												>
-													<CheckCircle2 className="size-3" /> Public
-												</Badge>
-											) : (
-												<Badge variant="outline">Hidden (staging)</Badge>
-											)}
-											<span className="text-xs">
-												{loc.activeVehicleCount} active · {loc.vehicleCount}{" "}
-												total vehicles
-											</span>
-										</CardDescription>
-									</div>
-									<div className="flex shrink-0 items-center gap-1">
-										<Button
-											variant="outline"
-											size="sm"
-											onClick={() => setEditing(toFormState(loc))}
+				<>
+					{/* Desktop Table */}
+					<div className="hidden overflow-hidden rounded-xl border bg-card md:block">
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Location</TableHead>
+									<TableHead>Code</TableHead>
+									<TableHead>City / Address</TableHead>
+									<TableHead>Phone</TableHead>
+									<TableHead className="text-right">Inventory</TableHead>
+									<TableHead>Status</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{filtered.length === 0 ? (
+									<TableRow>
+										<TableCell
+											colSpan={6}
+											className="py-10 text-center text-sm text-muted-foreground"
 										>
-											<Pencil className="mr-1 size-3.5" />
-											Edit
-										</Button>
-									</div>
-								</div>
-							</CardHeader>
-							<CardContent className="space-y-3 text-sm">
-								<div className="flex items-start gap-2 text-muted-foreground">
-									<MapPin className="mt-0.5 size-4 shrink-0" />
-									<span>{locationFullAddress(loc) || "No address set"}</span>
-								</div>
-								{(loc.phone || loc.email) && (
-									<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
-										{loc.phone && (
-											<span className="inline-flex items-center gap-1.5">
-												<Phone className="size-3.5" />
-												{loc.phone}
-											</span>
-										)}
-										{loc.email && <span>{loc.email}</span>}
-									</div>
+											No locations match your search.
+										</TableCell>
+									</TableRow>
+								) : (
+									filtered.map((loc) => (
+										<TableRow
+											key={loc.id}
+											className={cn(
+												"cursor-pointer",
+												!loc.isActive && "opacity-60",
+											)}
+											onClick={() => setSelectedId(loc.id)}
+										>
+											<TableCell>
+												<div className="flex items-center gap-2 font-medium">
+													<span>{loc.name}</span>
+													{loc.isPrimary && (
+														<Badge
+															variant="default"
+															className="gap-1 text-[11px]"
+														>
+															<Star className="size-2.5" /> Primary
+														</Badge>
+													)}
+												</div>
+												<div className="text-xs text-muted-foreground">
+													/locations/{loc.slug}
+												</div>
+											</TableCell>
+											<TableCell>
+												<Badge variant="outline" className="font-mono text-xs">
+													{loc.code}
+												</Badge>
+											</TableCell>
+											<TableCell className="max-w-64 truncate text-sm">
+												<div>{locationCityLabel(loc) || "—"}</div>
+												<div className="truncate text-xs text-muted-foreground">
+													{loc.street || "No street set"}
+												</div>
+											</TableCell>
+											<TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+												{loc.phone || "—"}
+											</TableCell>
+											<TableCell className="text-right tabular-nums">
+												<div className="font-medium">
+													{loc.activeVehicleCount} active
+												</div>
+												<div className="text-xs text-muted-foreground">
+													{loc.vehicleCount} total
+												</div>
+											</TableCell>
+											<TableCell>
+												<LocationStatusBadge loc={loc} />
+											</TableCell>
+										</TableRow>
+									))
 								)}
-								<div className="rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-									<span className="font-medium text-foreground">Mon–Sat: </span>
-									{hoursLabel(1, loc.hours)} ·{" "}
-									<span className="font-medium text-foreground">Sun: </span>
-									{hoursLabel(0, loc.hours)}
+							</TableBody>
+						</Table>
+					</div>
+
+					{/* Mobile compact list */}
+					<div className="divide-y overflow-hidden rounded-xl border bg-card md:hidden">
+						{filtered.map((loc) => (
+							<button
+								key={loc.id}
+								type="button"
+								onClick={() => setSelectedId(loc.id)}
+								className={cn(
+									"flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/40",
+									!loc.isActive && "opacity-60",
+								)}
+							>
+								<div className="min-w-0">
+									<div className="flex items-center gap-2">
+										<span className="truncate font-medium text-sm">
+											{loc.name}
+										</span>
+										<Badge variant="outline" className="font-mono text-[10px]">
+											{loc.code}
+										</Badge>
+									</div>
+									<p className="mt-0.5 truncate text-xs text-muted-foreground">
+										{locationCityLabel(loc) || "No address"} ·{" "}
+										{loc.activeVehicleCount} active
+									</p>
 								</div>
-								<div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-									{loc.isActive && loc.isPublic ? (
+								<LocationStatusBadge loc={loc} />
+							</button>
+						))}
+					</div>
+				</>
+			)}
+
+			{/* Slide-over Side Panel (matches CRM LeadSheet) */}
+			<Sheet
+				open={selected !== null}
+				onOpenChange={(open) => !open && setSelectedId(null)}
+			>
+				<SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+					{selected && (
+						<div className="space-y-5 px-4 pb-8">
+							<SheetHeader className="px-0">
+								<div className="flex flex-wrap items-center gap-2">
+									<SheetTitle className="flex items-center gap-2">
+										<Building2 className="size-4 text-brand" />
+										{selected.name}
+									</SheetTitle>
+									<Badge variant="outline" className="font-mono text-xs">
+										{selected.code}
+									</Badge>
+								</div>
+								<SheetDescription>
+									{selected.legalName} · {selected.activeVehicleCount} active /{" "}
+									{selected.vehicleCount} total vehicles
+								</SheetDescription>
+								<div className="flex flex-wrap gap-1.5 pt-1">
+									{selected.isPrimary && (
+										<Badge variant="default" className="gap-1">
+											<Star className="size-3" /> Primary
+										</Badge>
+									)}
+									<LocationStatusBadge loc={selected} />
+								</div>
+							</SheetHeader>
+
+							<div className="flex flex-wrap gap-2">
+								<Button
+									size="admin-sm"
+									onClick={() => setEditing(toFormState(selected))}
+								>
+									<Pencil className="size-3.5" />
+									Edit location
+								</Button>
+								{selected.isActive && selected.isPublic && (
+									<Button asChild size="admin-sm" variant="outline">
 										<a
-											href={`/locations/${loc.slug}`}
+											href={`/locations/${selected.slug}`}
 											target="_blank"
 											rel="noreferrer"
-											className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
 										>
-											/locations/{loc.slug}
-											<ExternalLink className="size-3" />
+											Public page
+											<ExternalLink className="size-3.5" />
 										</a>
+									</Button>
+								)}
+								{!selected.isPrimary &&
+									(selected.isActive ? (
+										<Button
+											size="admin-sm"
+											variant="outline"
+											className="text-destructive hover:text-destructive"
+											onClick={() => {
+												setDeactivating(selected);
+												setTransferTarget(otherActiveLocations[0]?.id ?? "");
+											}}
+										>
+											<Power className="size-3.5" />
+											Deactivate
+										</Button>
 									) : (
-										<span className="text-xs text-muted-foreground">
-											Slug: {loc.slug}
-										</span>
-									)}
-									{!loc.isPrimary &&
-										(loc.isActive ? (
-											<Button
-												variant="ghost"
-												size="sm"
-												className="h-7 text-xs text-destructive hover:text-destructive"
-												onClick={() => {
-													setDeactivating(loc);
-													setTransferTarget(otherActiveLocations[0]?.id ?? "");
-												}}
-											>
-												<Power className="mr-1 size-3.5" />
-												Deactivate
-											</Button>
-										) : (
-											<Button
-												variant="ghost"
-												size="sm"
-												className="h-7 text-xs"
-												disabled={toggling}
-												onClick={() => void handleToggleActive(loc, true)}
-											>
-												Reactivate
-											</Button>
-										))}
+										<Button
+											size="admin-sm"
+											variant="outline"
+											disabled={toggling}
+											onClick={() => void handleToggleActive(selected, true)}
+										>
+											Reactivate
+										</Button>
+									))}
+							</div>
+
+							<Separator />
+
+							<div className="space-y-3 text-sm">
+								<h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+									Contact & Address
+								</h3>
+								<div className="flex items-start gap-2.5">
+									<MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+									<span>
+										{locationFullAddress(selected) || "No address set"}
+									</span>
 								</div>
-							</CardContent>
-						</Card>
-					))}
-				</div>
-			)}
+								{selected.phone && (
+									<div className="flex items-center gap-2.5">
+										<Phone className="size-4 shrink-0 text-muted-foreground" />
+										<span>{selected.phone}</span>
+									</div>
+								)}
+								{selected.email && (
+									<div className="flex items-center gap-2.5">
+										<Mail className="size-4 shrink-0 text-muted-foreground" />
+										<span>{selected.email}</span>
+									</div>
+								)}
+								{selected.dealerLicence && (
+									<p className="text-xs text-muted-foreground">
+										Dealer License #{selected.dealerLicence}
+										{selected.mapsPlaceId
+											? ` · Place ID: ${selected.mapsPlaceId}`
+											: ""}
+									</p>
+								)}
+							</div>
+
+							<Separator />
+
+							<div className="space-y-2.5 text-sm">
+								<h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+									<Clock className="size-3.5" />
+									Opening hours ({selected.timeZone})
+								</h3>
+								<dl className="grid gap-1.5 rounded-lg border bg-muted/30 p-3 text-xs">
+									{WEEK_ORDER.map((dayIdx) => (
+										<div key={dayIdx} className="flex justify-between gap-4">
+											<dt className="text-muted-foreground">
+												{DAY_NAMES[dayIdx]}
+											</dt>
+											<dd className="font-medium tabular-nums">
+												{hoursLabel(dayIdx, selected.hours)}
+											</dd>
+										</div>
+									))}
+								</dl>
+							</div>
+
+							<Separator />
+
+							<div className="space-y-1.5 text-xs">
+								<h3 className="font-semibold uppercase tracking-wider text-muted-foreground">
+									Lead alert emails
+								</h3>
+								<p className="text-muted-foreground">
+									{selected.leadNotifyEmails.length > 0
+										? selected.leadNotifyEmails.join(", ")
+										: "Inherits global lead alert emails / owner email."}
+								</p>
+							</div>
+
+							{selected.aboutCopy && (
+								<>
+									<Separator />
+									<div className="space-y-1.5 text-xs">
+										<h3 className="font-semibold uppercase tracking-wider text-muted-foreground">
+											Location page copy
+										</h3>
+										<p className="leading-relaxed text-muted-foreground">
+											{selected.aboutCopy}
+										</p>
+									</div>
+								</>
+							)}
+						</div>
+					)}
+				</SheetContent>
+			</Sheet>
 
 			{/* Add / Edit Location Dialog */}
 			<Dialog
@@ -468,7 +685,7 @@ function AdminLocationsPage() {
 								</DialogTitle>
 								<DialogDescription>
 									Store codes and addresses appear on vehicle listings, maps,
-									emails and future marketplace feeds.
+									emails and marketplace feeds.
 								</DialogDescription>
 							</DialogHeader>
 

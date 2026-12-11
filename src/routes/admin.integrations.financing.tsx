@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { IntegrationCardsSkeleton } from "#/components/admin/admin-skeletons";
 import { StepUpMfaDialog } from "#/components/admin/step-up-mfa-dialog";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -37,7 +38,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "#/components/ui/select";
-import { Skeleton } from "#/components/ui/skeleton";
 import { Switch } from "#/components/ui/switch";
 import { Textarea } from "#/components/ui/textarea";
 import { useAdminAuth } from "#/lib/admin/auth-context";
@@ -236,7 +236,7 @@ function AdminFinancingIntegrationsPage() {
 			</div>
 
 			{!providers ? (
-				<Skeleton className="h-44 rounded-xl" />
+				<IntegrationCardsSkeleton />
 			) : providers.length === 0 ? (
 				<Card>
 					<CardContent className="py-10 text-center text-sm text-muted-foreground">

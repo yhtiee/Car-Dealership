@@ -32,11 +32,16 @@ export function getDb(): DbInstance {
 	const client = postgres(DATABASE_URL, {
 		// Required for Supabase Supavisor transaction pooling; safe for direct connections too.
 		prepare: false,
+		// Skip extra pg_type introspection round-trips on serverless cold starts.
+		fetch_types: false,
 		ssl: isLocalDatabaseUrl(DATABASE_URL) ? false : "require",
-		max: 5,
-		idle_timeout: 20,
-		max_lifetime: 60 * 30,
-		connect_timeout: 20,
+		// Keep serverless pools small and short-lived so frozen Vercel containers
+		// do not hold half-open sockets across invocations.
+		max: 3,
+		idle_timeout: 5,
+		max_lifetime: 60 * 5,
+		connect_timeout: 8,
+		keep_alive: 10,
 	});
 	const db = drizzle(client, { schema });
 	globalForDb.__autoRoyalSql = client;

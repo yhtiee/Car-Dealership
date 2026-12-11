@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { IntegrationCardsSkeleton } from "#/components/admin/admin-skeletons";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import {
@@ -38,7 +39,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "#/components/ui/select";
-import { Skeleton } from "#/components/ui/skeleton";
 import { Switch } from "#/components/ui/switch";
 import {
 	CHANNEL_CATALOG,
@@ -229,7 +229,7 @@ function AdminMarketplaceFeedsPage() {
 			)}
 
 			{!feeds ? (
-				<Skeleton className="h-44 rounded-xl" />
+				<IntegrationCardsSkeleton />
 			) : feeds.length === 0 ? (
 				<Card>
 					<CardHeader>
