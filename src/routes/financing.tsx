@@ -194,11 +194,11 @@ function FinancingPage() {
 							</AccordionItem>
 						))}
 					</Accordion>
-					<p className="mt-8 text-[13px] leading-relaxed text-muted-foreground">
+					{/* <p className="mt-8 text-[13px] leading-relaxed text-muted-foreground">
 						Financing is subject to credit approval by participating lenders.
 						Rates and terms vary by creditworthiness, vehicle and term. Payment
 						examples are illustrations only and not an offer of credit.
-					</p>
+					</p> */}
 				</div>
 			</section>
 		</>

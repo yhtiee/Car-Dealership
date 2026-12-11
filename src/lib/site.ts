@@ -12,7 +12,7 @@ export const site = {
 	phone: "(425) 366-4623" as string | null,
 	tel: "+14253664623" as string | null,
 	sms: "+14253664623" as string | null,
-	email: "hello@dealership.example",
+	email: "contact@autoroyalautosales.com",
 	address: {
 		street: "318 SE Everett Mall Way, Suite 101",
 		city: "Everett",

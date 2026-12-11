@@ -134,10 +134,7 @@ export function SiteFooter() {
 						))}
 					</nav>
 					<p>
-						Prices exclude sales tax, title, license and a documentary service
-						fee of up to ${site.docFeeMax}. Payment estimates are illustrations
-						only, not offers of credit. Vehicle data partly from VIN decoding;
-						please verify. WA Dealer License #{site.dealerLicence}. ©{" "}
+						©{" "}
 						{new Date().getFullYear()} {site.legalName}.
 					</p>
 				</div>
