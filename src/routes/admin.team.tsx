@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { cn } from "cn";
 import {
 	Building2,
 	Check,
@@ -6,14 +7,16 @@ import {
 	Loader2,
 	Mail,
 	Pencil,
+	Phone,
 	Plus,
+	Search,
 	ShieldCheck,
 	UserCheck,
 	UserMinus,
 	Users,
 	XCircle,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { StepUpMfaDialog } from "#/components/admin/step-up-mfa-dialog";
 import { Badge } from "#/components/ui/badge";
@@ -43,8 +46,24 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "#/components/ui/select";
+import { Separator } from "#/components/ui/separator";
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from "#/components/ui/sheet";
 import { Skeleton } from "#/components/ui/skeleton";
 import { Switch } from "#/components/ui/switch";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "#/components/ui/table";
 import { useAdminAuth } from "#/lib/admin/auth-context";
 import {
 	ADMIN_ROLES,
@@ -52,6 +71,7 @@ import {
 	hasPermission,
 	ROLE_DESCRIPTIONS,
 	ROLE_LABELS,
+	resolvePermissions,
 } from "#/lib/admin/permissions";
 import type { DealerLocation } from "#/lib/locations";
 import {
@@ -102,6 +122,9 @@ function AdminTeamPage() {
 	const [members, setMembers] = useState<StaffMemberSummary[] | null>(null);
 	const [invitations, setInvitations] = useState<PendingInviteSummary[]>([]);
 	const [locations, setLocations] = useState<DealerLocation[]>([]);
+	const [query, setQuery] = useState("");
+	const [roleFilter, setRoleFilter] = useState<string>("all");
+	const [selectedId, setSelectedId] = useState<string | null>(null);
 
 	const [inviteOpen, setInviteOpen] = useState(false);
 	const [inviteForm, setInviteForm] = useState<InviteForm>({
@@ -117,7 +140,6 @@ function AdminTeamPage() {
 	const [freshInviteLink, setFreshInviteLink] = useState<string | null>(null);
 	const [copiedLink, setCopiedLink] = useState(false);
 
-	// Step-up MFA action queue when 2FA is enabled on the owner account
 	const [stepUpPending, setStepUpPending] = useState<{
 		label: string;
 		run: (stepUpToken?: string) => Promise<void>;
@@ -139,6 +161,24 @@ function AdminTeamPage() {
 		void load();
 	}, [load]);
 
+	const filtered = useMemo(() => {
+		if (!members) return [];
+		const q = query.trim().toLowerCase();
+		return members.filter((m) => {
+			if (roleFilter !== "all" && m.role !== roleFilter) return false;
+			if (!q) return true;
+			return [m.name, m.email, m.title, ROLE_LABELS[m.role]]
+				.join(" ")
+				.toLowerCase()
+				.includes(q);
+		});
+	}, [members, query, roleFilter]);
+
+	const selected = useMemo(
+		() => members?.find((m) => m.id === selectedId) ?? null,
+		[members, selectedId],
+	);
+
 	const runWithOptionalStepUp = (
 		label: string,
 		run: (stepUpToken?: string) => Promise<void>,
@@ -154,10 +194,7 @@ function AdminTeamPage() {
 		setSaving(true);
 		try {
 			const res = await adminInviteStaffFn({
-				data: {
-					...inviteForm,
-					stepUpToken,
-				},
+				data: { ...inviteForm, stepUpToken },
 			});
 			const fullUrl = `${window.location.origin}${res.acceptPath}`;
 			setFreshInviteLink(fullUrl);
@@ -262,19 +299,24 @@ function AdminTeamPage() {
 	}
 
 	const locNameById = new Map(locations.map((l) => [l.id, l.name]));
+	const locationSummary = (m: StaffMemberSummary) =>
+		m.allLocations
+			? "All locations"
+			: m.locationIds.map((id) => locNameById.get(id) ?? "Lot").join(", ") ||
+				"None";
 
 	return (
-		<div className="space-y-6">
-			<div className="flex flex-wrap items-start justify-between gap-4">
+		<div className="space-y-4">
+			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div>
 					<h1 className="text-2xl font-semibold tracking-tight">Team</h1>
-					<p className="mt-1 text-sm text-muted-foreground">
-						Invite dealership staff, assign least-privilege roles and scope
-						location access.
+					<p className="mt-0.5 text-sm text-muted-foreground">
+						Click any staff row to inspect permissions, location access and
+						status.
 					</p>
 				</div>
-				<Button onClick={() => setInviteOpen(true)}>
-					<Plus className="mr-1.5 size-4" />
+				<Button size="admin" onClick={() => setInviteOpen(true)}>
+					<Plus className="size-4" />
 					Invite staff
 				</Button>
 			</div>
@@ -324,165 +366,374 @@ function AdminTeamPage() {
 				</Card>
 			)}
 
-			{!members ? (
-				<div className="grid gap-4 md:grid-cols-2">
-					<Skeleton className="h-44 rounded-xl" />
-					<Skeleton className="h-44 rounded-xl" />
+			<div className="flex flex-wrap items-center gap-2">
+				<div className="relative flex-1 sm:max-w-xs">
+					<Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+					<Input
+						value={query}
+						onChange={(e) => setQuery(e.target.value)}
+						placeholder="Search name, email, title..."
+						className="pl-9"
+					/>
 				</div>
+				<Select value={roleFilter} onValueChange={setRoleFilter}>
+					<SelectTrigger className="w-44">
+						<SelectValue placeholder="All roles" />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value="all">All roles</SelectItem>
+						{ADMIN_ROLES.map((r) => (
+							<SelectItem key={r} value={r}>
+								{ROLE_LABELS[r]}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+			</div>
+
+			{!members ? (
+				<Skeleton className="h-56 rounded-xl" />
 			) : (
-				<div className="grid gap-4 md:grid-cols-2">
-					{members.map((m) => (
-						<Card
-							key={m.id}
-							className={m.status === "suspended" ? "opacity-65" : undefined}
-						>
-							<CardHeader className="pb-3">
-								<div className="flex items-start justify-between gap-3">
-									<div className="min-w-0">
-										<CardTitle className="flex flex-wrap items-center gap-2 text-base">
-											<Users className="size-4 shrink-0 text-muted-foreground" />
-											<span className="truncate">{m.name}</span>
-											{m.id === profile?.id && (
-												<Badge variant="outline" className="text-[11px]">
-													You
-												</Badge>
+				<>
+					{/* Desktop Table */}
+					<div className="hidden overflow-hidden rounded-xl border bg-card md:block">
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Staff Member</TableHead>
+									<TableHead>Role</TableHead>
+									<TableHead>Locations</TableHead>
+									<TableHead>Security</TableHead>
+									<TableHead>Last Sign-In</TableHead>
+									<TableHead>Status</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{filtered.length === 0 ? (
+									<TableRow>
+										<TableCell
+											colSpan={6}
+											className="py-10 text-center text-sm text-muted-foreground"
+										>
+											No staff members match your filters.
+										</TableCell>
+									</TableRow>
+								) : (
+									filtered.map((m) => (
+										<TableRow
+											key={m.id}
+											className={cn(
+												"cursor-pointer",
+												m.status === "suspended" && "opacity-60",
 											)}
-										</CardTitle>
-										<CardDescription className="mt-0.5 truncate">
-											{m.email}
-											{m.title ? ` · ${m.title}` : ""}
-										</CardDescription>
+											onClick={() => setSelectedId(m.id)}
+										>
+											<TableCell>
+												<div className="flex items-center gap-2 font-medium">
+													<span>{m.name}</span>
+													{m.id === profile?.id && (
+														<Badge variant="outline" className="text-[11px]">
+															You
+														</Badge>
+													)}
+												</div>
+												<div className="text-xs text-muted-foreground">
+													{m.email}
+													{m.title ? ` · ${m.title}` : ""}
+												</div>
+											</TableCell>
+											<TableCell>
+												<Badge
+													variant={m.role === "owner" ? "default" : "secondary"}
+												>
+													{ROLE_LABELS[m.role]}
+												</Badge>
+											</TableCell>
+											<TableCell className="max-w-52 truncate text-sm text-muted-foreground">
+												{locationSummary(m)}
+											</TableCell>
+											<TableCell>
+												{m.twoFactorEnabled ? (
+													<Badge
+														variant="outline"
+														className="gap-1 text-emerald-700 dark:text-emerald-400"
+													>
+														<ShieldCheck className="size-3" /> 2FA on
+													</Badge>
+												) : (
+													<span className="text-xs text-muted-foreground">
+														Password only
+													</span>
+												)}
+											</TableCell>
+											<TableCell className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
+												{m.lastLoginAt
+													? new Date(m.lastLoginAt).toLocaleDateString()
+													: "Never"}
+											</TableCell>
+											<TableCell>
+												{m.status === "active" ? (
+													<Badge
+														variant="secondary"
+														className="text-emerald-700 dark:text-emerald-400"
+													>
+														Active
+													</Badge>
+												) : (
+													<Badge variant="destructive">Deactivated</Badge>
+												)}
+											</TableCell>
+										</TableRow>
+									))
+								)}
+							</TableBody>
+						</Table>
+					</div>
+
+					{/* Mobile compact list */}
+					<div className="divide-y overflow-hidden rounded-xl border bg-card md:hidden">
+						{filtered.map((m) => (
+							<button
+								key={m.id}
+								type="button"
+								onClick={() => setSelectedId(m.id)}
+								className={cn(
+									"flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/40",
+									m.status === "suspended" && "opacity-60",
+								)}
+							>
+								<div className="min-w-0">
+									<div className="flex items-center gap-2">
+										<span className="truncate text-sm font-medium">
+											{m.name}
+										</span>
+										<Badge
+											variant={m.role === "owner" ? "default" : "secondary"}
+											className="text-[10px]"
+										>
+											{ROLE_LABELS[m.role]}
+										</Badge>
 									</div>
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={() =>
-											setEditing({
-												userId: m.id,
-												name: m.name,
-												email: m.email,
-												role: m.role,
-												title: m.title,
-												phone: m.phone,
-												allLocations: m.allLocations,
-												locationIds: m.locationIds,
-											})
+									<p className="mt-0.5 truncate text-xs text-muted-foreground">
+										{m.email}
+									</p>
+								</div>
+								<Badge
+									variant={m.status === "active" ? "outline" : "destructive"}
+									className="shrink-0 text-[11px]"
+								>
+									{m.status === "active" ? "Active" : "Off"}
+								</Badge>
+							</button>
+						))}
+					</div>
+				</>
+			)}
+
+			{invitations.length > 0 && (
+				<div className="space-y-2 pt-2">
+					<h2 className="text-sm font-semibold">
+						Pending invitations ({invitations.length})
+					</h2>
+					<div className="overflow-hidden rounded-xl border bg-card">
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Invitee</TableHead>
+									<TableHead>Role</TableHead>
+									<TableHead>Expires</TableHead>
+									<TableHead className="text-right">Action</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{invitations.map((inv) => (
+									<TableRow key={inv.id}>
+										<TableCell>
+											<div className="font-medium">{inv.name}</div>
+											<div className="text-xs text-muted-foreground">
+												{inv.email}
+											</div>
+										</TableCell>
+										<TableCell>
+											<Badge variant="outline">{ROLE_LABELS[inv.role]}</Badge>
+										</TableCell>
+										<TableCell className="text-xs text-muted-foreground tabular-nums">
+											{new Date(inv.expiresAt).toLocaleString()}
+										</TableCell>
+										<TableCell className="text-right">
+											<Button
+												variant="ghost"
+												size="sm"
+												className="text-destructive hover:text-destructive"
+												onClick={() => void handleRevokeInvite(inv.id)}
+											>
+												<XCircle className="mr-1 size-3.5" />
+												Revoke
+											</Button>
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</div>
+				</div>
+			)}
+
+			{/* Slide-over Side Panel (matches CRM LeadSheet) */}
+			<Sheet
+				open={selected !== null}
+				onOpenChange={(open) => !open && setSelectedId(null)}
+			>
+				<SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+					{selected && (
+						<div className="space-y-5 px-4 pb-8">
+							<SheetHeader className="px-0">
+								<div className="flex flex-wrap items-center gap-2">
+									<SheetTitle className="flex items-center gap-2">
+										<Users className="size-4 text-brand" />
+										{selected.name}
+									</SheetTitle>
+									{selected.id === profile?.id && (
+										<Badge variant="outline">You</Badge>
+									)}
+								</div>
+								<SheetDescription>
+									{selected.email}
+									{selected.title ? ` · ${selected.title}` : ""}
+								</SheetDescription>
+								<div className="flex flex-wrap gap-1.5 pt-1">
+									<Badge
+										variant={
+											selected.role === "owner" ? "default" : "secondary"
 										}
 									>
-										<Pencil className="mr-1 size-3.5" />
-										Edit
-									</Button>
-								</div>
-							</CardHeader>
-							<CardContent className="space-y-3 text-sm">
-								<div className="flex flex-wrap items-center gap-1.5">
-									<Badge variant={m.role === "owner" ? "default" : "secondary"}>
-										{ROLE_LABELS[m.role]}
+										{ROLE_LABELS[selected.role]}
 									</Badge>
-									{m.status === "suspended" && (
+									{selected.status === "suspended" ? (
 										<Badge variant="destructive">Deactivated</Badge>
+									) : (
+										<Badge
+											variant="secondary"
+											className="text-emerald-700 dark:text-emerald-400"
+										>
+											Active
+										</Badge>
 									)}
-									{m.twoFactorEnabled && (
+									{selected.twoFactorEnabled && (
 										<Badge
 											variant="outline"
 											className="gap-1 text-emerald-700 dark:text-emerald-400"
 										>
-											<ShieldCheck className="size-3" /> 2FA
+											<ShieldCheck className="size-3" /> 2FA enabled
 										</Badge>
 									)}
 								</div>
-								<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-									<Building2 className="size-3.5 shrink-0" />
-									{m.allLocations
-										? "All locations"
-										: m.locationIds
-												.map((id) => locNameById.get(id) ?? "Lot")
-												.join(", ") || "No locations assigned"}
-								</div>
-								<div className="flex items-center justify-between pt-1 text-xs text-muted-foreground">
-									<span>
-										{m.lastLoginAt
-											? `Last sign-in ${new Date(m.lastLoginAt).toLocaleDateString()}`
-											: "Never signed in"}
-									</span>
-									{m.id !== profile?.id && (
-										<Button
-											variant="ghost"
-											size="sm"
-											className={
-												m.status === "active"
-													? "h-7 text-xs text-destructive hover:text-destructive"
-													: "h-7 text-xs"
-											}
-											onClick={() =>
-												runWithOptionalStepUp(
-													m.status === "active"
-														? `Deactivate ${m.name}`
-														: `Reactivate ${m.name}`,
-													(token) => executeToggleStatus(m, token),
-												)
-											}
-										>
-											{m.status === "active" ? (
-												<>
-													<UserMinus className="mr-1 size-3.5" />
-													Deactivate
-												</>
-											) : (
-												<>
-													<UserCheck className="mr-1 size-3.5" />
-													Reactivate
-												</>
-											)}
-										</Button>
-									)}
-								</div>
-							</CardContent>
-						</Card>
-					))}
-				</div>
-			)}
+							</SheetHeader>
 
-			{invitations.length > 0 && (
-				<Card>
-					<CardHeader>
-						<CardTitle className="text-base">Pending invitations</CardTitle>
-						<CardDescription>
-							Links expire automatically 48 hours after they are sent.
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="divide-y">
-						{invitations.map((inv) => (
-							<div
-								key={inv.id}
-								className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-							>
-								<div className="min-w-0 text-sm">
-									<p className="font-medium">
-										{inv.name}{" "}
-										<span className="font-normal text-muted-foreground">
-											({inv.email})
-										</span>
-									</p>
-									<p className="text-xs text-muted-foreground">
-										{ROLE_LABELS[inv.role]} · Expires{" "}
-										{new Date(inv.expiresAt).toLocaleString()}
-									</p>
-								</div>
+							<div className="flex flex-wrap gap-2">
 								<Button
-									variant="ghost"
-									size="sm"
-									className="text-destructive hover:text-destructive"
-									onClick={() => void handleRevokeInvite(inv.id)}
+									size="admin-sm"
+									onClick={() =>
+										setEditing({
+											userId: selected.id,
+											name: selected.name,
+											email: selected.email,
+											role: selected.role,
+											title: selected.title,
+											phone: selected.phone,
+											allLocations: selected.allLocations,
+											locationIds: selected.locationIds,
+										})
+									}
 								>
-									<XCircle className="mr-1 size-3.5" />
-									Revoke
+									<Pencil className="size-3.5" />
+									Edit role & access
 								</Button>
+								{selected.id !== profile?.id && (
+									<Button
+										size="admin-sm"
+										variant="outline"
+										className={
+											selected.status === "active"
+												? "text-destructive hover:text-destructive"
+												: undefined
+										}
+										onClick={() =>
+											runWithOptionalStepUp(
+												selected.status === "active"
+													? `Deactivate ${selected.name}`
+													: `Reactivate ${selected.name}`,
+												(token) => executeToggleStatus(selected, token),
+											)
+										}
+									>
+										{selected.status === "active" ? (
+											<>
+												<UserMinus className="size-3.5" />
+												Deactivate
+											</>
+										) : (
+											<>
+												<UserCheck className="size-3.5" />
+												Reactivate
+											</>
+										)}
+									</Button>
+								)}
 							</div>
-						))}
-					</CardContent>
-				</Card>
-			)}
+
+							<Separator />
+
+							<div className="space-y-2.5 text-sm">
+								<h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+									Account & Location Scope
+								</h3>
+								<div className="flex items-center gap-2 text-muted-foreground">
+									<Building2 className="size-4 shrink-0" />
+									<span>{locationSummary(selected)}</span>
+								</div>
+								{selected.phone && (
+									<div className="flex items-center gap-2 text-muted-foreground">
+										<Phone className="size-4 shrink-0" />
+										<span>{selected.phone}</span>
+									</div>
+								)}
+								<p className="text-xs text-muted-foreground">
+									Joined {new Date(selected.createdAt).toLocaleDateString()} ·{" "}
+									{selected.lastLoginAt
+										? `Last sign-in ${new Date(selected.lastLoginAt).toLocaleString()}`
+										: "Never signed in"}
+								</p>
+							</div>
+
+							<Separator />
+
+							<div className="space-y-2 text-xs">
+								<h3 className="font-semibold uppercase tracking-wider text-muted-foreground">
+									Effective Permissions ({ROLE_LABELS[selected.role]})
+								</h3>
+								<p className="text-muted-foreground">
+									{ROLE_DESCRIPTIONS[selected.role]}
+								</p>
+								<div className="flex flex-wrap gap-1.5 pt-1">
+									{resolvePermissions(
+										selected.role,
+										selected.permissionOverrides,
+									).map((perm) => (
+										<Badge
+											key={perm}
+											variant="outline"
+											className="font-mono text-[11px]"
+										>
+											{perm}
+										</Badge>
+									))}
+								</div>
+							</div>
+						</div>
+					)}
+				</SheetContent>
+			</Sheet>
 
 			{/* Invite Staff Dialog */}
 			<Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
