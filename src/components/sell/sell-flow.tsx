@@ -17,6 +17,12 @@ import type * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { inputCls } from "#/components/leads/lead-form";
+import {
+	HoneypotField,
+	leadSubmitErrorMessage,
+	TurnstileWidget,
+	useSpamGuard,
+} from "#/components/leads/turnstile-widget";
 import { Button } from "#/components/ui/button";
 import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
 import { digitsOnly, groupThousands, money } from "#/lib/format";
@@ -202,6 +208,7 @@ export function SellFlow({
 	const [asking, setAsking] = useState("");
 	const [comments, setComments] = useState("");
 	const [sms, setSms] = useState(false);
+	const spam = useSpamGuard();
 
 	const formRef = useRef<HTMLFormElement>(null);
 	const restored = useRef(false);
@@ -492,6 +499,10 @@ export function SellFlow({
 			toast.message("Hang on, your photos are still uploading.");
 			return;
 		}
+		if (spam.turnstileConfigured && !spam.turnstileToken && !spam.website) {
+			toast.error("Please complete the security check before sending.");
+			return;
+		}
 		setSubmitting(true);
 		try {
 			const payload = leadSchema.parse({
@@ -516,6 +527,7 @@ export function SellFlow({
 					photoCount: uploaded.length,
 					photos: uploaded.flatMap((p) => (p.path ? [p.path] : [])),
 				},
+				...spam.getPayload(),
 			});
 			const res = await submitLead({
 				data: { ...payload, attribution: getLeadAttribution() },
@@ -528,15 +540,8 @@ export function SellFlow({
 			setDone(res.reference);
 			formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 		} catch (err) {
-			const msg =
-				err instanceof Error && /Social Security/.test(err.message)
-					? "Please remove anything that looks like a Social Security number from your comments."
-					: err instanceof Error && /several requests/.test(err.message)
-						? err.message
-						: site.phone
-							? `Something went wrong. Please try again or call us on ${site.phone}.`
-							: "Something went wrong. Please try again.";
-			toast.error(msg);
+			spam.resetTurnstile();
+			toast.error(leadSubmitErrorMessage(err));
 		} finally {
 			setSubmitting(false);
 		}
@@ -1082,11 +1087,27 @@ export function SellFlow({
 									By sending, you agree we can contact you about your car. We
 									never ask for your Social Security number or bank details.
 								</p>
+
+								<TurnstileWidget
+									action={`lead_${mode}`}
+									onToken={spam.setTurnstileToken}
+									onError={spam.setTurnstileError}
+									resetKey={spam.resetKey}
+								/>
+								{spam.turnstileError && (
+									<p className="text-sm text-amber-600 dark:text-amber-400">
+										Security check couldn&apos;t load. Refresh the page or call
+										us if you have trouble sending.
+									</p>
+								)}
 							</div>
 						)}
 					</motion.div>
 				</AnimatePresence>
 			</div>
+
+			{/* Honeypot (PRD §12.3): hidden from people and assistive tech. */}
+			<HoneypotField value={spam.website} onChange={spam.setWebsite} />
 
 			<div className="sticky bottom-[calc(80px+env(safe-area-inset-bottom))] z-10 flex items-center gap-3 border-t bg-card px-5 py-4 sm:px-9 lg:bottom-0">
 				{step > 0 ? (

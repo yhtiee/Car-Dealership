@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { SettingsSkeleton } from "#/components/admin/admin-skeletons";
 import { HistoryReportSettingsCard } from "#/components/admin/history-report-settings-card";
+import { SpamProtectionSettingsCard } from "#/components/admin/spam-protection-settings-card";
 import { StepUpMfaDialog } from "#/components/admin/step-up-mfa-dialog";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -689,6 +690,9 @@ function AdminSettingsPage() {
 
 			{/* Vehicle History Report Provider (CARFAX & Approved Providers) */}
 			<HistoryReportSettingsCard />
+
+			{/* Website Spam Protection (PRD §12.3) */}
+			<SpamProtectionSettingsCard />
 
 			{/* Step-up Email 2FA confirmation dialog */}
 			<StepUpMfaDialog

@@ -1,8 +1,27 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { Mail, MessageSquare, Phone, Users } from "lucide-react";
+import {
+	CheckCircle2,
+	Loader2,
+	Mail,
+	MessageSquare,
+	Phone,
+	ShieldAlert,
+	Trash2,
+	Users,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "#/components/ui/alert-dialog";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import {
@@ -15,6 +34,7 @@ import {
 import { Skeleton } from "#/components/ui/skeleton";
 import { useAdminInventory } from "#/lib/admin/store";
 import { money } from "#/lib/format";
+import { spamReasonLabel } from "#/lib/spam";
 import {
 	addLeadActivityFn,
 	getLeadPhotoUrlsFn,
@@ -36,8 +56,11 @@ import { TemplateMenu } from "./template-menu";
 
 /** The lead panel. Lives in the CRM layout, so every tab can open a lead. */
 export function LeadSheet() {
-	const { leads, openLeadId, openLead } = useCrm();
-	const lead = leads?.find((l) => l.id === openLeadId) ?? null;
+	const { leads, spamLeads, openLeadId, openLead } = useCrm();
+	const lead =
+		leads?.find((l) => l.id === openLeadId) ??
+		spamLeads?.find((l) => l.id === openLeadId) ??
+		null;
 	return (
 		<Sheet open={lead !== null} onOpenChange={(o) => !o && openLead(null)}>
 			<SheetContent className="w-full overflow-y-auto sm:max-w-lg">
@@ -48,8 +71,21 @@ export function LeadSheet() {
 }
 
 function LeadDetail({ lead }: { lead: AdminLead }) {
-	const { leads, activities, loadActivities, apply, openCustomer } = useCrm();
+	const {
+		leads,
+		activities,
+		loadActivities,
+		apply,
+		openCustomer,
+		markAsSpam,
+		releaseFromSpam,
+		deleteSpamLead,
+	} = useCrm();
 	const { vehicles } = useAdminInventory();
+	const [spamBusy, setSpamBusy] = useState(false);
+	const [confirmAction, setConfirmAction] = useState<
+		null | "mark_spam" | "delete_spam"
+	>(null);
 	const digits = phoneDigits(lead.phone);
 	const utm = Object.entries(lead.utm);
 	const siblings = useMemo(
@@ -99,8 +135,72 @@ function LeadDetail({ lead }: { lead: AdminLead }) {
 				<SheetDescription>
 					{typeLabel(lead.type)} · {lead.reference} · {when(lead.createdAt)}
 				</SheetDescription>
-				<LeadSignals lead={lead} returning={siblings > 1} className="pt-1" />
+				{!lead.isSpam && (
+					<LeadSignals lead={lead} returning={siblings > 1} className="pt-1" />
+				)}
 			</SheetHeader>
+
+			{lead.isSpam && (
+				<div className="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3.5 text-sm">
+					<div className="flex items-start gap-2">
+						<ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+						<div className="space-y-1">
+							<p className="font-semibold text-foreground">
+								Held in Spam (score {lead.spamScore})
+							</p>
+							<p className="text-xs text-muted-foreground">
+								Email alerts, auto-replies, and CRM exports were skipped for
+								this submission.
+							</p>
+						</div>
+					</div>
+					{lead.spamReasons.length > 0 && (
+						<div className="flex flex-wrap gap-1.5">
+							{lead.spamReasons.map((r) => (
+								<Badge key={r} variant="secondary" className="text-xs">
+									{spamReasonLabel(r)}
+								</Badge>
+							))}
+						</div>
+					)}
+					<div className="flex flex-wrap gap-2 pt-1">
+						<Button
+							size="admin-sm"
+							disabled={spamBusy}
+							onClick={async () => {
+								setSpamBusy(true);
+								try {
+									await releaseFromSpam(lead.id, true);
+									toast.success("Lead restored to Active Leads");
+								} catch (err) {
+									toast.error(
+										err instanceof Error ? err.message : "Could not restore",
+									);
+								} finally {
+									setSpamBusy(false);
+								}
+							}}
+						>
+							{spamBusy ? (
+								<Loader2 className="size-3.5 animate-spin" />
+							) : (
+								<CheckCircle2 className="size-3.5" />
+							)}
+							Not spam (restore)
+						</Button>
+						<Button
+							size="admin-sm"
+							variant="outline"
+							disabled={spamBusy}
+							onClick={() => setConfirmAction("delete_spam")}
+							className="text-destructive hover:text-destructive"
+						>
+							<Trash2 className="size-3.5" />
+							Delete permanently
+						</Button>
+					</div>
+				</div>
+			)}
 
 			<div className="space-y-2">
 				<div className="flex flex-wrap gap-2">
@@ -131,35 +231,39 @@ function LeadDetail({ lead }: { lead: AdminLead }) {
 				</p>
 			</div>
 
-			<div className="grid gap-3 sm:grid-cols-2">
-				<div className="space-y-1.5">
-					<p className="text-sm font-medium">Status</p>
-					<StatusControl lead={lead} />
-					{lead.status === "lost" && lead.lostReason && (
-						<p className="text-xs text-muted-foreground">
-							Reason: {lead.lostReason}
-						</p>
-					)}
-					{lead.status === "sold" && (
-						<p className="text-xs text-muted-foreground">
-							{soldVehicle
-								? `Bought: ${soldVehicle.fullTitle} (${soldVehicle.stock})`
-								: lead.soldVehicleId
-									? `Bought vehicle #${lead.soldVehicleId}`
-									: "Car not recorded"}
-						</p>
-					)}
-				</div>
-				<div className="space-y-1.5">
-					<p className="text-sm font-medium">Next follow-up</p>
-					<FollowUpPicker
-						key={`${lead.id}-${lead.nextFollowUpAt}`}
-						lead={lead}
-					/>
-				</div>
-			</div>
+			{!lead.isSpam && (
+				<>
+					<div className="grid gap-3 sm:grid-cols-2">
+						<div className="space-y-1.5">
+							<p className="text-sm font-medium">Status</p>
+							<StatusControl lead={lead} />
+							{lead.status === "lost" && lead.lostReason && (
+								<p className="text-xs text-muted-foreground">
+									Reason: {lead.lostReason}
+								</p>
+							)}
+							{lead.status === "sold" && (
+								<p className="text-xs text-muted-foreground">
+									{soldVehicle
+										? `Bought: ${soldVehicle.fullTitle} (${soldVehicle.stock})`
+										: lead.soldVehicleId
+											? `Bought vehicle #${lead.soldVehicleId}`
+											: "Car not recorded"}
+								</p>
+							)}
+						</div>
+						<div className="space-y-1.5">
+							<p className="text-sm font-medium">Next follow-up</p>
+							<FollowUpPicker
+								key={`${lead.id}-${lead.nextFollowUpAt}`}
+								lead={lead}
+							/>
+						</div>
+					</div>
 
-			<AppointmentSection lead={lead} />
+					<AppointmentSection lead={lead} />
+				</>
+			)}
 
 			{lead.vehicle && (
 				<div className="rounded-md border p-3 text-sm">
@@ -180,7 +284,7 @@ function LeadDetail({ lead }: { lead: AdminLead }) {
 				</div>
 			)}
 
-			{siblings > 1 && (
+			{!lead.isSpam && siblings > 1 && (
 				<button
 					type="button"
 					onClick={() => openCustomer(lead.customerKey)}
@@ -254,7 +358,75 @@ function LeadDetail({ lead }: { lead: AdminLead }) {
 						"not set up"
 					)}
 				</p>
+				{!lead.isSpam && (
+					<div className="pt-3">
+						<Button
+							type="button"
+							size="admin-sm"
+							variant="outline"
+							disabled={spamBusy}
+							onClick={() => setConfirmAction("mark_spam")}
+							className="text-muted-foreground hover:text-destructive"
+						>
+							<ShieldAlert className="size-3.5" />
+							Mark as spam
+						</Button>
+					</div>
+				)}
 			</div>
+
+			<AlertDialog
+				open={confirmAction !== null}
+				onOpenChange={(o) => !o && setConfirmAction(null)}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>
+							{confirmAction === "delete_spam"
+								? "Delete spam submission?"
+								: "Move this lead to Spam?"}
+						</AlertDialogTitle>
+						<AlertDialogDescription>
+							{confirmAction === "delete_spam"
+								? `This permanently deletes ${lead.name} (${lead.reference}) and any uploaded photos.`
+								: "It will be removed from Active Leads, Customers, and CRM reports. You can restore it from the Spam tab at any time."}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							className={
+								confirmAction === "delete_spam"
+									? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+									: undefined
+							}
+							onClick={async () => {
+								setSpamBusy(true);
+								try {
+									if (confirmAction === "delete_spam") {
+										await deleteSpamLead(lead.id);
+										toast.success("Spam submission deleted");
+									} else {
+										await markAsSpam(lead.id);
+										toast.success("Moved to Spam");
+									}
+								} catch (err) {
+									toast.error(
+										err instanceof Error ? err.message : "Action failed",
+									);
+								} finally {
+									setSpamBusy(false);
+									setConfirmAction(null);
+								}
+							}}
+						>
+							{confirmAction === "delete_spam"
+								? "Delete permanently"
+								: "Move to Spam"}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</div>
 	);
 }

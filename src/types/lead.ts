@@ -81,6 +81,12 @@ export interface AdminLead {
 	soldVehicleId: number | null;
 	/** Same person across enquiries (email or phone match). Set by groupCustomers. */
 	customerKey: string;
+	/** Spam protection quarantine metadata (PRD §12.3). */
+	isSpam: boolean;
+	spamScore: number;
+	spamReasons: string[];
+	spamReviewedAt: string;
+	spamReviewedBy: string;
 	createdAt: string;
 	updatedAt: string;
 }

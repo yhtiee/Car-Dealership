@@ -3,6 +3,12 @@ import { ArrowLeft, ArrowRight, Check, Info, Loader2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+	HoneypotField,
+	leadSubmitErrorMessage,
+	TurnstileWidget,
+	useSpamGuard,
+} from "#/components/leads/turnstile-widget";
 import { Button } from "#/components/ui/button";
 import {
 	Select,
@@ -130,7 +136,6 @@ interface Values {
 	hasTrade: boolean | null;
 	needsFinance: boolean | null;
 	subject: string;
-	website: string;
 }
 
 function timeSlots(date: string): { closed: boolean; slots: string[] } {
@@ -186,6 +191,7 @@ export function LeadForm({
 	);
 	const [submitting, setSubmitting] = useState(false);
 	const [reference, setReference] = useState<string | null>(null);
+	const spam = useSpamGuard();
 	const [v, setV] = useState<Values>({
 		name: "",
 		phone: "",
@@ -203,7 +209,6 @@ export function LeadForm({
 		hasTrade: null,
 		needsFinance: null,
 		subject: defaultSubject ?? "",
-		website: "",
 	});
 	const set = <K extends keyof Values>(k: K, val: Values[K]) =>
 		setV((x) => ({ ...x, [k]: val }));
@@ -287,6 +292,10 @@ export function LeadForm({
 
 	const submit = async () => {
 		if (!validate("reach")) return focusFirstError();
+		if (spam.turnstileConfigured && !spam.turnstileToken && !spam.website) {
+			toast.error("Please complete the security check before sending.");
+			return;
+		}
 		setSubmitting(true);
 		try {
 			const payload = leadSchema.parse({
@@ -312,19 +321,16 @@ export function LeadForm({
 				hasTrade: v.hasTrade ?? undefined,
 				needsFinance: v.needsFinance ?? undefined,
 				subject: type === "contact" ? v.subject : undefined,
-				website: v.website || undefined,
+				...spam.getPayload(),
 			});
 			const res = await submitLead({
 				data: { ...payload, attribution: getLeadAttribution() },
 			});
 			setReference(res.reference);
 			toast.success("Sent. We'll be in touch shortly.");
-		} catch {
-			toast.error(
-				site.phone
-					? `Something went wrong. Please call us on ${site.phone}.`
-					: "Something went wrong. Please try again or reach out via our contact page.",
-			);
+		} catch (err) {
+			spam.resetTurnstile();
+			toast.error(leadSubmitErrorMessage(err));
 		} finally {
 			setSubmitting(false);
 		}
@@ -776,20 +782,25 @@ export function LeadForm({
 								Text me about this enquiry. Msg &amp; data rates may apply.
 								Reply STOP to opt out.
 							</label>
+							<TurnstileWidget
+								action={`lead_${type}`}
+								onToken={spam.setTurnstileToken}
+								onError={spam.setTurnstileError}
+								resetKey={spam.resetKey}
+							/>
+							{spam.turnstileError && (
+								<p className="text-[13px] text-amber-600 dark:text-amber-400">
+									Security check couldn&apos;t load. Refresh the page or call us
+									if you have trouble sending.
+								</p>
+							)}
 						</>
 					)}
 				</motion.div>
 			</AnimatePresence>
 
 			{/* Honeypot (PRD §12.3): hidden from people and assistive tech. */}
-			<input
-				tabIndex={-1}
-				autoComplete="off"
-				aria-hidden
-				className="absolute -left-[9999px] h-0 w-0 opacity-0"
-				value={v.website}
-				onChange={(e) => set("website", e.target.value)}
-			/>
+			<HoneypotField value={spam.website} onChange={spam.setWebsite} />
 
 			<div
 				className={cn(

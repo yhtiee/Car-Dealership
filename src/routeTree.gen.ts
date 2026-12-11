@@ -36,6 +36,7 @@ import { Route as AdminCrmIndexRouteImport } from './routes/admin.crm.index'
 import { Route as AdminCrmAppointmentsRouteImport } from './routes/admin.crm.appointments'
 import { Route as AdminCrmCustomersRouteImport } from './routes/admin.crm.customers'
 import { Route as AdminCrmLeadsRouteImport } from './routes/admin.crm.leads'
+import { Route as AdminCrmSpamRouteImport } from './routes/admin.crm.spam'
 import { Route as AdminCrmTemplatesRouteImport } from './routes/admin.crm.templates'
 import { Route as AdminInventoryIndexRouteImport } from './routes/admin.inventory.index'
 import { Route as AdminInventoryIdRouteImport } from './routes/admin.inventory.$id'
@@ -176,6 +177,11 @@ const AdminCrmLeadsRoute = AdminCrmLeadsRouteImport.update({
   path: '/leads',
   getParentRoute: () => AdminCrmRoute,
 } as any)
+const AdminCrmSpamRoute = AdminCrmSpamRouteImport.update({
+  id: '/spam',
+  path: '/spam',
+  getParentRoute: () => AdminCrmRoute,
+} as any)
 const AdminCrmTemplatesRoute = AdminCrmTemplatesRouteImport.update({
   id: '/templates',
   path: '/templates',
@@ -224,6 +230,7 @@ export interface FileRoutesByFullPath {
   '/admin/crm/appointments': typeof AdminCrmAppointmentsRoute
   '/admin/crm/customers': typeof AdminCrmCustomersRoute
   '/admin/crm/leads': typeof AdminCrmLeadsRoute
+  '/admin/crm/spam': typeof AdminCrmSpamRoute
   '/admin/crm/templates': typeof AdminCrmTemplatesRoute
   '/admin/inventory/$id': typeof AdminInventoryIdRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
@@ -255,6 +262,7 @@ export interface FileRoutesByTo {
   '/admin/crm/appointments': typeof AdminCrmAppointmentsRoute
   '/admin/crm/customers': typeof AdminCrmCustomersRoute
   '/admin/crm/leads': typeof AdminCrmLeadsRoute
+  '/admin/crm/spam': typeof AdminCrmSpamRoute
   '/admin/crm/templates': typeof AdminCrmTemplatesRoute
   '/admin/inventory/$id': typeof AdminInventoryIdRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
@@ -289,6 +297,7 @@ export interface FileRoutesById {
   '/admin/crm/appointments': typeof AdminCrmAppointmentsRoute
   '/admin/crm/customers': typeof AdminCrmCustomersRoute
   '/admin/crm/leads': typeof AdminCrmLeadsRoute
+  '/admin/crm/spam': typeof AdminCrmSpamRoute
   '/admin/crm/templates': typeof AdminCrmTemplatesRoute
   '/admin/inventory/$id': typeof AdminInventoryIdRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
@@ -324,6 +333,7 @@ export interface FileRouteTypes {
     | '/admin/crm/appointments'
     | '/admin/crm/customers'
     | '/admin/crm/leads'
+    | '/admin/crm/spam'
     | '/admin/crm/templates'
     | '/admin/inventory/$id'
     | '/admin/inventory/new'
@@ -355,6 +365,7 @@ export interface FileRouteTypes {
     | '/admin/crm/appointments'
     | '/admin/crm/customers'
     | '/admin/crm/leads'
+    | '/admin/crm/spam'
     | '/admin/crm/templates'
     | '/admin/inventory/$id'
     | '/admin/inventory/new'
@@ -388,6 +399,7 @@ export interface FileRouteTypes {
     | '/admin/crm/appointments'
     | '/admin/crm/customers'
     | '/admin/crm/leads'
+    | '/admin/crm/spam'
     | '/admin/crm/templates'
     | '/admin/inventory/$id'
     | '/admin/inventory/new'
@@ -604,6 +616,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCrmLeadsRouteImport
       parentRoute: typeof AdminCrmRoute
     }
+    '/admin/crm/spam': {
+      id: '/admin/crm/spam'
+      path: '/spam'
+      fullPath: '/admin/crm/spam'
+      preLoaderRoute: typeof AdminCrmSpamRouteImport
+      parentRoute: typeof AdminCrmRoute
+    }
     '/admin/crm/templates': {
       id: '/admin/crm/templates'
       path: '/templates'
@@ -639,6 +658,7 @@ interface AdminCrmRouteChildren {
   AdminCrmAppointmentsRoute: typeof AdminCrmAppointmentsRoute
   AdminCrmCustomersRoute: typeof AdminCrmCustomersRoute
   AdminCrmLeadsRoute: typeof AdminCrmLeadsRoute
+  AdminCrmSpamRoute: typeof AdminCrmSpamRoute
   AdminCrmTemplatesRoute: typeof AdminCrmTemplatesRoute
   AdminCrmIndexRoute: typeof AdminCrmIndexRoute
 }
@@ -647,6 +667,7 @@ const AdminCrmRouteChildren: AdminCrmRouteChildren = {
   AdminCrmAppointmentsRoute: AdminCrmAppointmentsRoute,
   AdminCrmCustomersRoute: AdminCrmCustomersRoute,
   AdminCrmLeadsRoute: AdminCrmLeadsRoute,
+  AdminCrmSpamRoute: AdminCrmSpamRoute,
   AdminCrmTemplatesRoute: AdminCrmTemplatesRoute,
   AdminCrmIndexRoute: AdminCrmIndexRoute,
 }

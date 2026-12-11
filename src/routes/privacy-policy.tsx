@@ -33,6 +33,12 @@ export const Route = createFileRoute("/privacy-policy")({
 					Basic usage data through analytics and, with your consent, advertising
 					cookies (Google Analytics, Meta Pixel).
 				</li>
+				<li>
+					Technical spam-prevention signals (Cloudflare Turnstile verification
+					and hashed IP rate-limit checks) when you submit a form, used solely
+					to block automated abuse and not for advertising or cross-site
+					tracking.
+				</li>
 			</ul>
 			<h2>What we never collect on this website</h2>
 			<p>

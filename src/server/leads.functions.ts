@@ -3,6 +3,7 @@ import { and, count, eq, gte, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { leadSchema, MAX_LEAD_PHOTOS } from "#/lib/leads";
 import { site } from "#/lib/site";
+import { spamReasonLabel } from "#/lib/spam";
 import { getDb } from "#/server/db";
 import {
 	adminUsersTable,
@@ -10,6 +11,7 @@ import {
 	leadPhotoUploadsTable,
 	leadsTable,
 } from "#/server/db/schema";
+import { getDealerSpamSettings } from "#/server/dealer-settings";
 import { getServerEnv, hasDatabaseUrl } from "#/server/env";
 import { inventory, recordVehicleEvent } from "./inventory-repository";
 import type { LeadVehicleSnapshot } from "./leads/adf";
@@ -18,10 +20,13 @@ import {
 	sendCustomerLeadAutoReply,
 	sendDealerLeadNotification,
 } from "./leads/email";
+import { evaluateLeadSpam } from "./leads/spam";
+import { verifyTurnstileToken } from "./leads/turnstile";
 import {
 	deviceTypeFrom,
 	isLikelyBot,
 	requestIpHash,
+	requestRawIp,
 	requestUserAgent,
 } from "./request-meta";
 import { createLeadPhotoUpload, signLeadPhotoUrls } from "./storage";
@@ -32,9 +37,12 @@ const LEAD_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
 /** Dealer email photo links stay valid for a week. */
 const EMAIL_PHOTO_LINK_SECONDS = 7 * 24 * 3600;
 
-/** Per-visitor limit (PRD §12.3): this many enquiries per window from one IP. */
+/** Per-visitor limit (PRD §12.3): short burst window + daily ceiling per IP. */
 const MAX_LEADS_PER_WINDOW = 5;
 const LEAD_RATE_WINDOW_MS = 10 * 60_000;
+const MAX_LEADS_PER_DAY = 20;
+const LEAD_DAILY_WINDOW_MS = 24 * 60 * 60_000;
+const DUPLICATE_WINDOW_MS = 15 * 60_000;
 
 function newReference(): string {
 	const rand = Math.floor(Math.random() * 36 ** 2)
@@ -104,7 +112,7 @@ export const createLeadPhotoUploadFn = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		if (!hasDatabaseUrl()) {
+		if (!hasDatabaseUrl() || isLikelyBot()) {
 			throw new Error("Photo upload is unavailable right now.");
 		}
 		const db = getDb();
@@ -183,25 +191,87 @@ export const submitLead = createServerFn({ method: "POST" })
 
 		const db = getDb();
 		const ipHash = requestIpHash();
+		const now = Date.now();
 		if (ipHash) {
-			const [recent] = await db
+			const [[recent], [daily]] = await Promise.all([
+				db
+					.select({ value: count() })
+					.from(leadsTable)
+					.where(
+						and(
+							eq(leadsTable.ipHash, ipHash),
+							gte(leadsTable.createdAt, new Date(now - LEAD_RATE_WINDOW_MS)),
+						),
+					),
+				db
+					.select({ value: count() })
+					.from(leadsTable)
+					.where(
+						and(
+							eq(leadsTable.ipHash, ipHash),
+							gte(leadsTable.createdAt, new Date(now - LEAD_DAILY_WINDOW_MS)),
+						),
+					),
+			]);
+			if (
+				(recent?.value ?? 0) >= MAX_LEADS_PER_WINDOW ||
+				(daily?.value ?? 0) >= MAX_LEADS_PER_DAY
+			) {
+				throw new Error(
+					"We've received several requests from you recently. Please call us or try again shortly.",
+				);
+			}
+		}
+
+		// Spam protection (PRD §12.3): Turnstile check + server-side scoring.
+		const userAgent = requestUserAgent();
+		const spamSettings = await getDealerSpamSettings();
+		const honeypotFilled = Boolean(data.website?.trim());
+		let turnstileFailed = false;
+		if (spamSettings.enabled && !honeypotFilled) {
+			const turnstile = await verifyTurnstileToken({
+				token: data.turnstileToken,
+				remoteIp: requestRawIp(),
+				expectedAction: `lead_${data.type}`,
+			});
+			if (turnstile.status === "retry_required") {
+				throw new Error("Please complete the security check and try again.");
+			}
+			if (turnstile.status === "failed") {
+				turnstileFailed = true;
+			}
+		}
+
+		const cleanEmail = data.email.toLowerCase();
+		let isDuplicate = false;
+		if (spamSettings.enabled && data.message.trim().length >= 8) {
+			const [dup] = await db
 				.select({ value: count() })
 				.from(leadsTable)
 				.where(
 					and(
-						eq(leadsTable.ipHash, ipHash),
-						gte(
-							leadsTable.createdAt,
-							new Date(Date.now() - LEAD_RATE_WINDOW_MS),
-						),
+						eq(leadsTable.email, cleanEmail),
+						eq(leadsTable.message, data.message),
+						gte(leadsTable.createdAt, new Date(now - DUPLICATE_WINDOW_MS)),
 					),
 				);
-			if ((recent?.value ?? 0) >= MAX_LEADS_PER_WINDOW) {
-				throw new Error(
-					"We've received several requests from you in the last few minutes. Please call us or try again shortly.",
-				);
-			}
+			isDuplicate = (dup?.value ?? 0) > 0;
 		}
+
+		const spam = spamSettings.enabled
+			? evaluateLeadSpam({
+					name: data.name,
+					email: cleanEmail,
+					message: data.message,
+					website: data.website,
+					userAgent,
+					turnstileFailed,
+					formStartedAt: data.formStartedAt,
+					nowMs: now,
+					flagDisposableEmails: spamSettings.flagDisposableEmails,
+					isDuplicate,
+				})
+			: { isSpam: false, score: 0, reasons: [] };
 
 		// Only keep photos we issued upload URLs for and that no other lead has claimed.
 		const requestedPhotos = [
@@ -236,7 +306,6 @@ export const submitLead = createServerFn({ method: "POST" })
 				}
 			: data;
 
-		const userAgent = requestUserAgent();
 		const {
 			type,
 			name,
@@ -248,6 +317,8 @@ export const submitLead = createServerFn({ method: "POST" })
 			attribution,
 			consent: _consent,
 			website: _website,
+			turnstileToken: _turnstileToken,
+			formStartedAt: _formStartedAt,
 			stock: _stock,
 			...details
 		} = lead;
@@ -278,6 +349,9 @@ export const submitLead = createServerFn({ method: "POST" })
 				userAgent,
 				ipHash,
 				photos,
+				isSpam: spam.isSpam,
+				spamScore: spam.score,
+				spamReasons: spam.reasons,
 			})
 			.returning({ id: leadsTable.id, createdAt: leadsTable.createdAt });
 
@@ -286,6 +360,23 @@ export const submitLead = createServerFn({ method: "POST" })
 				.update(leadPhotoUploadsTable)
 				.set({ leadId: saved.id })
 				.where(inArray(leadPhotoUploadsTable.path, photos));
+		}
+
+		if (spam.isSpam) {
+			// Zero side effects on quarantine: no dealer alert, no auto-reply (no backscatter),
+			// no CRM webhook/ADF, and no vehicle inquiry analytics inflation.
+			const reasonSummary = spam.reasons.map(spamReasonLabel).join(", ");
+			await db
+				.insert(leadActivitiesTable)
+				.values({
+					leadId: saved.id,
+					kind: "system",
+					body: `Held in Spam (score ${spam.score}${reasonSummary ? `: ${reasonSummary}` : ""})`,
+				})
+				.catch((err) =>
+					console.error("[lead] spam activity insert failed", err),
+				);
+			return { ok: true as const, reference };
 		}
 
 		if (vehicle) void recordVehicleEvent(vehicle.id, "inquiry");

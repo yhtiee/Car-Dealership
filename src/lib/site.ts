@@ -9,7 +9,7 @@ export const site = {
 	slogan: "Drive Royal. Drive with Confidence.",
 	tagline:
 		"Discover quality pre-owned cars, SUVs and trucks at competitive prices. Exceptional service. Exceptional value.",
-	url: "https://car-dealership-rho.vercel.app",
+	url: "https://autoroyalautosales.com",
 	phone: "(425) 366-4623" as string | null,
 	tel: "+14253664623" as string | null,
 	sms: "+14253664623" as string | null,

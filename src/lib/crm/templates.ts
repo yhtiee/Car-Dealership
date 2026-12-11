@@ -18,27 +18,27 @@ export const DEFAULT_TEMPLATES: ReplyTemplate[] = [
 	{
 		id: "available",
 		name: "It's available",
-		body: "Hi {first_name}, thanks for reaching out to {dealer}. Good news: the {vehicle} (stock {stock}) is still available. When would you like to come see it? You can reach us at {phone}.",
+		body: "Hello {first_name}, thank you for reaching out to {dealer}. The {vehicle} (stock {stock}) is still available. When would you like to come see it? You can reach us at {phone}.",
 	},
 	{
 		id: "test-drive",
 		name: "Confirm test drive",
-		body: "Hi {first_name}, you're booked for a test drive of the {vehicle} on {appointment}. Please bring your driver's licence. See you then! {dealer}, {phone}",
+		body: "Hello {first_name}, your test drive of the {vehicle} is confirmed for {appointment}. Please bring a valid driver's license. We look forward to seeing you. — {dealer}, {phone}",
 	},
 	{
 		id: "follow-up",
 		name: "Following up",
-		body: "Hi {first_name}, just following up on your enquiry about the {vehicle}. Do you have any questions, or would you like to set up a time to see it? {dealer}",
+		body: "Hello {first_name}, following up on your enquiry about the {vehicle}. Let me know if you have any questions or would like to set up a time to see it. — {dealer}",
 	},
 	{
 		id: "offer",
 		name: "About your offer",
-		body: "Hi {first_name}, thanks for your offer on the {vehicle}. Could we have a quick call to talk it through? {dealer}, {phone}",
+		body: "Hello {first_name}, thank you for your offer on the {vehicle}. Do you have a few minutes for a quick call to talk it through? — {dealer}, {phone}",
 	},
 	{
 		id: "sold",
 		name: "Sold, similar available",
-		body: "Hi {first_name}, sorry, the {vehicle} has just sold. We have similar cars in stock and can look out for one for you. Want me to send a few options? {dealer}",
+		body: "Hello {first_name}, the {vehicle} has just sold, but we have similar vehicles in stock and arriving soon. Would you like me to send over a few options? — {dealer}",
 	},
 ];
 

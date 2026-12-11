@@ -113,8 +113,12 @@ export const leadSchema = z.object({
 			utm: z.record(z.string().max(40), z.string().max(120)).default({}),
 		})
 		.optional(),
-	/** Honeypot (PRD §12.3). Real people never fill this. */
-	website: z.string().max(0).optional(),
+	/** Honeypot (PRD §12.3). Real people never fill this; accepted here so the server can silently quarantine bots. */
+	website: z.string().max(200).optional(),
+	/** Cloudflare Turnstile single-use token (PRD §12.3). */
+	turnstileToken: z.string().max(2048).optional(),
+	/** Client mount timestamp (epoch ms) used to detect sub-human instant submissions. */
+	formStartedAt: z.number().int().positive().optional(),
 });
 
 export type LeadInput = z.input<typeof leadSchema>;
