@@ -122,12 +122,12 @@ export async function recordVehicleEvent(
 }
 
 async function queryLivePublishedVehicles(): Promise<Vehicle[]> {
-	const db = getDb();
 	const [dealerHistoryConfig, dealerLocations, [rows, mediaRows]] =
 		await Promise.all([
 			getDealerHistoryReportConfig(),
 			getAllDealerLocations(),
 			withDbRetry(async () => {
+				const db = getDb();
 				const vehicleRows = await db
 					.select()
 					.from(vehiclesTable)

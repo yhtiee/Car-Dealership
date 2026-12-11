@@ -35,10 +35,10 @@ export function getDb(): DbInstance {
 		// Skip extra pg_type introspection round-trips on serverless cold starts.
 		fetch_types: false,
 		ssl: isLocalDatabaseUrl(DATABASE_URL) ? false : "require",
-		// Keep serverless pools small and short-lived so frozen Vercel containers
-		// do not hold half-open sockets across invocations.
-		max: 3,
-		idle_timeout: 5,
+		// Fluid Compute runs concurrent requests in one container; keep enough slots
+		// for parallel serverFn calls while expiring idle sockets quickly.
+		max: 10,
+		idle_timeout: 10,
 		max_lifetime: 60 * 5,
 		connect_timeout: 8,
 		keep_alive: 10,
@@ -47,6 +47,38 @@ export function getDb(): DbInstance {
 	globalForDb.__autoRoyalSql = client;
 	globalForDb.__autoRoyalDb = db;
 	return db;
+}
+
+/** Drop a wedged serverless pool so the next retry opens a fresh TCP connection. */
+function resetDbPool(): void {
+	const stale = globalForDb.__autoRoyalSql;
+	globalForDb.__autoRoyalSql = undefined;
+	globalForDb.__autoRoyalDb = undefined;
+	if (stale) {
+		void stale.end({ timeout: 1 }).catch(() => {});
+	}
+}
+
+const DB_QUERY_TIMEOUT_MS = 10_000;
+
+class DbQueryTimeoutError extends Error {
+	code = "ETIMEDOUT";
+	constructor(ms: number) {
+		super(`Database query timed out after ${ms}ms`);
+		this.name = "DbQueryTimeoutError";
+	}
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	return Promise.race([
+		promise.finally(() => {
+			if (timer) clearTimeout(timer);
+		}),
+		new Promise<never>((_, reject) => {
+			timer = setTimeout(() => reject(new DbQueryTimeoutError(ms)), ms);
+		}),
+	]);
 }
 
 const TRANSIENT_CODES = new Set([
@@ -59,9 +91,11 @@ const TRANSIENT_CODES = new Set([
 	"CONNECTION_ENDED",
 	"CONNECTION_CLOSED",
 	"CONNECT_TIMEOUT",
+	"57014", // Postgres statement_timeout
 ]);
 
 function isTransientDbError(err: unknown): boolean {
+	if (err instanceof DbQueryTimeoutError) return true;
 	if (!err || typeof err !== "object") return false;
 	const candidate = err as { code?: string; cause?: { code?: string } };
 	const code = candidate.cause?.code ?? candidate.code;
@@ -70,15 +104,20 @@ function isTransientDbError(err: unknown): boolean {
 
 export async function withDbRetry<T>(
 	operation: () => Promise<T>,
-	retries = 2,
+	retries = 1,
 ): Promise<T> {
 	let lastErr: unknown;
 	for (let attempt = 0; attempt <= retries; attempt++) {
 		try {
-			return await operation();
+			return await withTimeout(operation(), DB_QUERY_TIMEOUT_MS);
 		} catch (err) {
 			lastErr = err;
-			if (!isTransientDbError(err) || attempt === retries) {
+			const transient = isTransientDbError(err);
+			if (transient) {
+				// Discard any half-open socket left behind by a frozen serverless container.
+				resetDbPool();
+			}
+			if (!transient || attempt === retries) {
 				const cause =
 					err && typeof err === "object" && "cause" in err
 						? (err as { cause?: unknown }).cause
@@ -86,7 +125,7 @@ export async function withDbRetry<T>(
 				console.error("[db] Query error:", cause ?? err);
 				throw err;
 			}
-			await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+			await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
 		}
 	}
 	throw lastErr;

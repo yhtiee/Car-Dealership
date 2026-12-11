@@ -68,9 +68,8 @@ export async function getAllDealerLocations(): Promise<DealerLocation[]> {
 	if (cachedLocations && cachedLocations.expiresAt > now) {
 		return cachedLocations.data;
 	}
-	const db = getDb();
 	const rows = await withDbRetry(() =>
-		db
+		getDb()
 			.select()
 			.from(locationsTable)
 			.orderBy(
