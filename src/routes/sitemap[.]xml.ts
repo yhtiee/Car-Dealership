@@ -21,13 +21,19 @@ export const Route = createFileRoute("/sitemap.xml")({
 					...legalNav.map((n) => n.to),
 				].filter((p) => isPublicRouteEnabled(p));
 				// Imported here so the database code never ships in the browser bundle.
-				const [{ inventory }, { getPublicLocations }] = await Promise.all([
-					import("#/server/inventory-repository"),
-					import("#/server/locations"),
-				]);
-				const [{ items }, pubLocations] = await Promise.all([
+				const [{ inventory }, { getPublicLocations }, blog] = await Promise.all(
+					[
+						import("#/server/inventory-repository"),
+						import("#/server/locations"),
+						import("#/server/blog"),
+					],
+				);
+				const [{ items }, pubLocations, blogPosts] = await Promise.all([
 					inventory.list({ sort: "newest", page: 1000 }),
 					getPublicLocations(),
+					isPublicRouteEnabled("/blog")
+						? blog.listAllPublishedSummaries().catch(() => [])
+						: Promise.resolve([]),
 				]);
 
 				const locationUrls = pubLocations.isMulti
@@ -43,6 +49,10 @@ export const Route = createFileRoute("/sitemap.xml")({
 				const urls = [
 					...pages.map((p) => `<url><loc>${xmlEscape(base + p)}</loc></url>`),
 					...locationUrls,
+					...blogPosts.map(
+						(p) =>
+							`<url><loc>${xmlEscape(`${base}/blog/${p.slug}`)}</loc><lastmod>${p.updatedAt.slice(0, 10)}</lastmod></url>`,
+					),
 					...items.map(
 						(v) =>
 							`<url><loc>${xmlEscape(`${base}/vehicle/${v.slug}`)}</loc><lastmod>${v.listedAt.slice(0, 10)}</lastmod></url>`,

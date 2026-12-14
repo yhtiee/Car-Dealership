@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { BLOG_IMAGE_MIME_TYPES, BLOG_IMAGE_PATH } from "#/lib/blog/posts";
 import { LEAD_PHOTO_PATH } from "#/lib/leads";
 import { deriveMediaFunctionSecret } from "#/server/auth/crypto";
 import { getServerEnv } from "#/server/env";
@@ -176,5 +177,89 @@ export async function deleteLeadPhotos(paths: string[]): Promise<void> {
 		});
 	} catch (err) {
 		console.error("[storage] Failed to delete lead photos:", err);
+	}
+}
+
+/* ---------- Blog images (covers + in-article photos, public bucket) ---------- */
+
+function blogBucket(): string {
+	return getServerEnv().BLOG_MEDIA_BUCKET;
+}
+
+let blogBucketReady: Promise<void> | null = null;
+
+/**
+ * Make sure the public blog-media bucket exists with its image-only limits.
+ * Runs once per server process; a failure is retried on the next call.
+ */
+export function ensureBlogMediaBucket(): Promise<void> {
+	if (!blogBucketReady) {
+		blogBucketReady = callMediaEdgeFunction<{ created: boolean }>({
+			action: "ensure-public-image-bucket",
+			bucket: blogBucket(),
+		})
+			.then((r) => {
+				if (r.created)
+					console.info(`[storage] Created bucket ${blogBucket()}.`);
+			})
+			.catch((err) => {
+				blogBucketReady = null;
+				throw err;
+			});
+	}
+	return blogBucketReady;
+}
+
+/** Origin that public blog image URLs are served from (used to allow them in posts). */
+export function blogImageOrigin(): string {
+	return new URL(getServerEnv().SUPABASE_URL).origin;
+}
+
+/** One-time signed upload URL for a blog image under blog/<postId|library>/. */
+export async function createBlogImageUpload({
+	postId,
+	filename,
+	mimeType,
+}: {
+	postId: string | null;
+	filename: string;
+	mimeType: string;
+}): Promise<{ signedUrl: string; path: string; publicUrl: string }> {
+	if (!(BLOG_IMAGE_MIME_TYPES as readonly string[]).includes(mimeType)) {
+		throw new Error("Please use a JPG, PNG, WebP, AVIF or GIF image.");
+	}
+	await ensureBlogMediaBucket();
+	const folder = postId ?? "library";
+	const ext = safeExtension(filename, mimeType).replace("jpeg", "jpg");
+	const path = `blog/${folder}/${Date.now().toString(36)}-${randomUUID().slice(0, 8)}.${ext}`;
+	if (!BLOG_IMAGE_PATH.test(path)) throw new Error("Invalid image path.");
+	const data = await callMediaEdgeFunction<EdgeUploadResponse>({
+		action: "create-signed-upload",
+		bucket: blogBucket(),
+		path,
+		mimeType,
+	});
+	if (!data.signedUrl || !data.path || !data.publicUrl) {
+		throw new Error("Image upload is unavailable right now.");
+	}
+	return {
+		signedUrl: data.signedUrl,
+		path: data.path,
+		publicUrl: data.publicUrl,
+	};
+}
+
+/** Delete blog images. Only blog/ paths are accepted, so vehicle media can never be touched. */
+export async function deleteBlogImages(paths: string[]): Promise<void> {
+	const valid = paths.filter((p) => BLOG_IMAGE_PATH.test(p));
+	if (valid.length === 0) return;
+	try {
+		await callMediaEdgeFunction({
+			action: "delete-objects",
+			bucket: blogBucket(),
+			paths: valid,
+		});
+	} catch (err) {
+		console.error("[storage] Failed to delete blog images:", err);
 	}
 }

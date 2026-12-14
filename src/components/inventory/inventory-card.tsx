@@ -38,10 +38,10 @@ export function InventoryCard({
 			<a
 				href={`/vehicle/${v.slug}`}
 				onClick={onClick}
-				className="group block min-w-0 rounded-[20px] outline-offset-4"
+				className="group block min-w-0 rounded-lg outline-offset-4"
 				aria-label={`${v.fullTitle}, ${priceLabel}`}
 			>
-				<div className="relative overflow-hidden rounded-[18px] ring-1 ring-border transition-[box-shadow] duration-300 group-hover:ring-border-strong">
+				<div className="relative overflow-hidden rounded-lg ring-1 ring-border transition-[box-shadow] duration-300 group-hover:ring-border-strong">
 					<VehiclePhoto
 						photo={v.photos[0]}
 						src={v.coverImageUrl}
@@ -57,7 +57,7 @@ export function InventoryCard({
 					/>
 					<span
 						aria-hidden
-						className="absolute right-3 bottom-3 z-[2] grid size-9 translate-y-1 place-items-center rounded-full bg-white text-[#0a0a0a] opacity-0 shadow-lg transition-[opacity,transform] duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+						className="absolute right-3 bottom-3 z-[2] grid size-9 translate-y-1 place-items-center rounded-full bg-white text-[#0a0a0a] opacity-0 shadow-float transition-[opacity,transform] duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:opacity-100"
 					>
 						<ArrowUpRight className="size-4" />
 					</span>
@@ -117,7 +117,7 @@ export function InventoryCard({
 					onClick={() => trackContact("call", v.stock)}
 					aria-label={`Call about the ${v.fullTitle}`}
 					title={site.phone ? `Call ${site.phone}` : "Call"}
-					className="absolute top-3 right-3 z-[3] grid size-9 place-items-center rounded-full bg-white/90 text-[#0a0a0a] shadow-lg backdrop-blur transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2"
+					className="absolute top-3 right-3 z-[3] grid size-9 place-items-center rounded-full bg-white/90 text-[#0a0a0a] shadow-float backdrop-blur transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2"
 				>
 					<Phone className="size-4" />
 				</a>

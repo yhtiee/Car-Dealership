@@ -210,7 +210,7 @@ export function LogActivity({ leadId }: { leadId: string }) {
 							type="button"
 							aria-pressed={outcome === o}
 							onClick={() => setOutcome(o)}
-							className={cn(pill, "h-7 rounded-full")}
+							className={cn(pill, "h-7 rounded-md")}
 						>
 							{ACTIVITY_OUTCOME_LABELS[o]}
 						</button>

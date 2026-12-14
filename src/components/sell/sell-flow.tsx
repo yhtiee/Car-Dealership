@@ -582,7 +582,7 @@ export function SellFlow({
 				if (current === "you") void submit();
 				else go(1);
 			}}
-			className="scroll-mt-[calc(var(--hdr-h)+16px)] overflow-clip rounded-[28px] border bg-card shadow-card"
+			className="scroll-mt-[calc(var(--hdr-h)+16px)] overflow-clip rounded-2xl border bg-card shadow-card"
 		>
 			{/* Progress: "Step 2 of 3 · Photos" */}
 			<div className="border-b px-5 pt-5 pb-4 sm:px-9">
@@ -813,7 +813,7 @@ export function SellFlow({
 										{FLAGS.map((f) => (
 											<label
 												key={f}
-												className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border-strong px-4 text-[15px] font-medium text-text-2 transition-colors hover:border-foreground has-[:checked]:border-foreground has-[:checked]:bg-foreground has-[:checked]:text-background has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-brand-soft"
+												className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border-strong px-4 text-[15px] font-medium text-text-2 transition-colors hover:border-foreground has-[:checked]:border-foreground has-[:checked]:bg-foreground has-[:checked]:text-background has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-brand-soft"
 											>
 												<input
 													type="checkbox"
@@ -1010,7 +1010,7 @@ export function SellFlow({
 										{CONTACT_PREFS.map((c) => (
 											<label
 												key={c.id}
-												className="flex min-h-12 cursor-pointer items-center justify-center rounded-[14px] border border-border-strong text-[15px] font-semibold transition-colors hover:border-foreground has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-brand-soft"
+												className="flex min-h-12 cursor-pointer items-center justify-center rounded-md border border-border-strong text-[15px] font-semibold transition-colors hover:border-foreground has-[:checked]:border-brand has-[:checked]:bg-brand-soft has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-brand-soft"
 											>
 												<input
 													type="radio"
@@ -1253,7 +1253,7 @@ function PickTarget({
 					value={q}
 					onChange={(e) => setQ(e.target.value)}
 					placeholder="Search, e.g. Tacoma or SUV"
-					className={cn(inputCls, "rounded-full pl-12")}
+					className={cn(inputCls, "pl-12")}
 				/>
 			</label>
 			{list.length === 0 ? (
@@ -1329,7 +1329,7 @@ function Done({
 					"If you accept, a quick look at the car in Everett and you get paid.",
 				];
 	return (
-		<div className="overflow-hidden rounded-[28px] border bg-card shadow-card">
+		<div className="overflow-hidden rounded-2xl border bg-card shadow-card">
 			<div className="grid gap-8 p-6 sm:p-10 md:grid-cols-[1.1fr_1fr] md:items-start">
 				<div>
 					<span className="mb-5 grid size-12 place-items-center rounded-full bg-brand-soft text-brand">

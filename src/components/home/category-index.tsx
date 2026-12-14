@@ -160,7 +160,7 @@ export function CategoryIndex({ stats }: { stats: CategoryStat[] }) {
 						</AnimatePresence>
 					</div>
 
-					<span className="absolute top-4 left-4 rounded-full bg-black/55 px-3 py-1.5 text-[12px] font-semibold text-white backdrop-blur-md sm:top-6 sm:left-6">
+					<span className="absolute top-4 left-4 rounded-md bg-black/55 px-3 py-1.5 text-[12px] font-semibold text-white backdrop-blur-md sm:top-6 sm:left-6">
 						{s.count} in stock · {years}
 					</span>
 
@@ -204,7 +204,7 @@ export function CategoryIndex({ stats }: { stats: CategoryStat[] }) {
 						<Link
 							to="/inventory"
 							search={{ category: s.category }}
-							className="group inline-flex items-center justify-between gap-4 justify-self-start rounded-full bg-white py-2 pr-2 pl-6 font-semibold text-[#0a0a0a] transition-colors hover:bg-acc-d hover:text-acc-d-fg"
+							className="group inline-flex items-center justify-between gap-4 justify-self-start rounded-md bg-white py-2 pr-2 pl-6 font-semibold text-[#0a0a0a] transition-colors hover:bg-acc-d hover:text-acc-d-fg"
 						>
 							Shop {s.count} {meta.label}
 							<span className="grid size-11 place-items-center rounded-full bg-[#0a0a0a] text-white transition-[rotate] duration-300 group-hover:rotate-45">

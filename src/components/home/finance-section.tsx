@@ -74,7 +74,7 @@ export function FinanceSection() {
 							as="li"
 							key={title}
 							delay={i * 60}
-							className="group relative flex gap-4 rounded-[22px] border bg-card p-4 shadow-card sm:block sm:p-5"
+							className="group relative flex gap-4 rounded-lg border bg-card p-4 shadow-card sm:block sm:p-5"
 						>
 							<div className="grid w-28 flex-none place-items-center rounded-2xl bg-surface-inset sm:w-full sm:py-5">
 								<Art delay={i * 120} className="h-20 w-full sm:h-24" />
@@ -88,7 +88,7 @@ export function FinanceSection() {
 										{title}
 									</h3>
 									{soon && (
-										<span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+										<span className="rounded-sm bg-chip px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
 											Coming soon
 										</span>
 									)}
@@ -102,7 +102,7 @@ export function FinanceSection() {
 				</ol>
 
 				{/* Privacy + CTA */}
-				<Reveal className="mt-5 grid items-center gap-8 rounded-[28px] border bg-[radial-gradient(80%_60%_at_100%_0%,var(--brand-soft),transparent_70%),var(--card)] p-5 shadow-card sm:p-8 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-12 lg:p-10">
+				<Reveal className="mt-5 grid items-center gap-8 rounded-2xl border bg-[radial-gradient(80%_60%_at_100%_0%,var(--brand-soft),transparent_70%),var(--card)] p-5 shadow-card sm:p-8 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-12 lg:p-10">
 					<PrivacyIllustration className="h-24 w-44" delay={200} />
 					<div>
 						<h3 className="text-2xl font-semibold leading-tight tracking-[-0.025em]">

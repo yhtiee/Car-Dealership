@@ -1,7 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
 	Archive,
-	ArrowLeft,
 	ChevronLeft,
 	ChevronRight,
 	History,
@@ -258,11 +257,6 @@ function EditVehiclePage() {
 			{/* Top bar */}
 			<div className="flex flex-wrap items-start justify-between gap-3">
 				<div className="flex items-start gap-2.5">
-					<Button asChild variant="ghost" size="admin-icon" className="mt-0.5">
-						<Link to="/admin/inventory" aria-label="Back to inventory">
-							<ArrowLeft className="size-4" />
-						</Link>
-					</Button>
 					<div>
 						<div className="flex flex-wrap items-center gap-2">
 							<h2 className="text-lg font-semibold tracking-tight">

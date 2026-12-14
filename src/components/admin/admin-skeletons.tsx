@@ -398,7 +398,7 @@ export function LocationsTableSkeleton() {
 								<Skeleton className="ml-auto h-4 w-16" />
 								<Skeleton className="ml-auto h-3 w-12" />
 							</div>
-							<Skeleton className="h-5 w-16 rounded-full" />
+							<Skeleton className="h-5 w-16 rounded-sm" />
 						</div>
 					))}
 				</div>
@@ -416,7 +416,7 @@ export function LocationsTableSkeleton() {
 							</div>
 							<Skeleton className="h-3 w-44" />
 						</div>
-						<Skeleton className="h-5 w-14 rounded-full" />
+						<Skeleton className="h-5 w-14 rounded-sm" />
 					</div>
 				))}
 			</div>
@@ -447,11 +447,11 @@ export function TeamTableSkeleton() {
 								<Skeleton className="h-4 w-36" />
 								<Skeleton className="h-3 w-48" />
 							</div>
-							<Skeleton className="h-5 w-20 rounded-full" />
+							<Skeleton className="h-5 w-20 rounded-sm" />
 							<Skeleton className="h-4 w-28" />
-							<Skeleton className="h-5 w-16 rounded-full" />
+							<Skeleton className="h-5 w-16 rounded-sm" />
 							<Skeleton className="h-3.5 w-20" />
-							<Skeleton className="h-5 w-14 rounded-full" />
+							<Skeleton className="h-5 w-14 rounded-sm" />
 						</div>
 					))}
 				</div>
@@ -465,11 +465,11 @@ export function TeamTableSkeleton() {
 						<div className="space-y-1.5">
 							<div className="flex items-center gap-2">
 								<Skeleton className="h-4 w-32" />
-								<Skeleton className="h-4 w-14 rounded-full" />
+								<Skeleton className="h-4 w-14 rounded-sm" />
 							</div>
 							<Skeleton className="h-3 w-44" />
 						</div>
-						<Skeleton className="h-5 w-14 rounded-full" />
+						<Skeleton className="h-5 w-14 rounded-sm" />
 					</div>
 				))}
 			</div>
@@ -491,7 +491,7 @@ export function ReservationsListSkeleton() {
 						<div className="space-y-2">
 							<div className="flex items-center gap-2">
 								<Skeleton className="h-4 w-24" />
-								<Skeleton className="h-5 w-16 rounded-full" />
+								<Skeleton className="h-5 w-16 rounded-sm" />
 								<Skeleton className="h-4 w-16" />
 							</div>
 							<Skeleton className="h-4 w-56" />
@@ -528,13 +528,13 @@ export function IntegrationCardsSkeleton() {
 								</div>
 								<Skeleton className="h-3.5 w-56" />
 							</div>
-							<Skeleton className="h-5 w-10 rounded-full" />
+							<Skeleton className="h-5 w-10 rounded-sm" />
 						</div>
 					</CardHeader>
 					<CardContent className="space-y-3">
 						<div className="flex gap-1.5">
-							<Skeleton className="h-5 w-24 rounded-full" />
-							<Skeleton className="h-5 w-20 rounded-full" />
+							<Skeleton className="h-5 w-24 rounded-sm" />
+							<Skeleton className="h-5 w-20 rounded-sm" />
 						</div>
 						<Skeleton className="h-8 w-full rounded-md" />
 						<div className="flex gap-2 pt-1">
@@ -544,6 +544,36 @@ export function IntegrationCardsSkeleton() {
 					</CardContent>
 				</Card>
 			))}
+		</section>
+	);
+}
+
+export function BlogEditorSkeleton() {
+	return (
+		<section
+			className="space-y-4"
+			aria-busy="true"
+			aria-label="Loading blog editor"
+		>
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<div className="flex items-center gap-3">
+					<Skeleton className="size-9 rounded-md" />
+					<div className="space-y-2">
+						<Skeleton className="h-6 w-40" />
+						<Skeleton className="h-4 w-32" />
+					</div>
+				</div>
+				<div className="flex gap-2">
+					<Skeleton className="h-9 w-24" />
+					<Skeleton className="h-9 w-24" />
+					<Skeleton className="h-9 w-24" />
+				</div>
+			</div>
+			<Card className="gap-3 p-4 shadow-none">
+				<Skeleton className="h-11 w-full" />
+				<Skeleton className="h-9 w-2/3" />
+			</Card>
+			<Skeleton className="h-[65vh] w-full rounded-lg" />
 		</section>
 	);
 }

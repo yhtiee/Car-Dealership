@@ -117,6 +117,9 @@ export function SiteFooter() {
 						<Link to="/about" className={linkCls}>
 							About us
 						</Link>
+						<Link to="/blog" className={linkCls}>
+							Blog
+						</Link>
 						<Link to="/contact" className={linkCls}>
 							Contact &amp; hours
 						</Link>

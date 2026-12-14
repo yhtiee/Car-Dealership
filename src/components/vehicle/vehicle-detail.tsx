@@ -145,7 +145,7 @@ export function VehicleGallery({
 
 	return (
 		<div className={cn("grid gap-2.5", className)}>
-			<div className="group relative overflow-hidden rounded-[20px]">
+			<div className="group relative overflow-hidden rounded-xl">
 				<VehiclePhoto
 					photo={current?.photoKey}
 					src={current?.url}
@@ -167,7 +167,7 @@ export function VehicleGallery({
 						type="button"
 						onClick={() => setLightboxOpen(true)}
 						aria-label="Open large photo viewer"
-						className="absolute top-3.5 right-3.5 z-[3] inline-flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-acc-d hover:text-acc-d-fg"
+						className="absolute top-3.5 right-3.5 z-[3] inline-flex items-center gap-1.5 rounded-md bg-black/65 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-acc-d hover:text-acc-d-fg"
 					>
 						<Expand className="size-3.5" />
 						<span className="hidden sm:inline">Enlarge</span>
@@ -192,7 +192,7 @@ export function VehicleGallery({
 						>
 							<ChevronRight className="size-5" />
 						</button>
-						<span className="absolute right-3.5 bottom-3.5 z-[3] inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[13px] font-semibold text-white tabular-nums backdrop-blur-md">
+						<span className="absolute right-3.5 bottom-3.5 z-[3] inline-flex items-center gap-1.5 rounded-md bg-black/70 px-3 py-1.5 text-[13px] font-semibold text-white tabular-nums backdrop-blur-md">
 							<Camera className="size-3.5" /> {safeIdx + 1} / {photos.length}
 						</span>
 					</>
@@ -208,7 +208,7 @@ export function VehicleGallery({
 							onClick={() => setI(idx)}
 							aria-label={`Show photo ${idx + 1}`}
 							aria-current={idx === safeIdx}
-							className="overflow-hidden rounded-[10px] opacity-55 transition-opacity hover:opacity-100 aria-[current=true]:opacity-100 aria-[current=true]:ring-2 aria-[current=true]:ring-brand"
+							className="overflow-hidden rounded-md opacity-55 transition-opacity hover:opacity-100 aria-[current=true]:opacity-100 aria-[current=true]:ring-2 aria-[current=true]:ring-brand"
 						>
 							<VehiclePhoto
 								photo={p.photoKey}
@@ -351,7 +351,7 @@ export function VehicleWalkaround({
 		return (
 			<div className="flex flex-col items-start justify-between gap-4 rounded-2xl border bg-surface-inset p-5 sm:flex-row sm:items-center">
 				<div className="flex items-start gap-3.5">
-					<span className="grid size-11 flex-none place-items-center rounded-[12px] bg-brand-soft text-brand">
+					<span className="grid size-11 flex-none place-items-center rounded-md bg-brand-soft text-brand">
 						<Video className="size-5" aria-hidden />
 					</span>
 					<div>
@@ -386,7 +386,7 @@ export function VehicleWalkaround({
 
 	return (
 		<div className="grid gap-3">
-			<div className="overflow-hidden rounded-[20px] border bg-black">
+			<div className="overflow-hidden rounded-xl border bg-black">
 				{current.url ? (
 					// biome-ignore lint/a11y/useMediaCaption: Dealer-uploaded vehicle walkaround video without separate caption track
 					<video
@@ -442,7 +442,7 @@ export function VehicleWalkaround({
 							type="button"
 							onClick={() => setActiveIdx(idx)}
 							className={cn(
-								"inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+								"inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
 								idx === activeIdx
 									? "border-brand bg-brand-soft text-brand"
 									: "border-border text-text-2 hover:border-border-strong",
@@ -476,7 +476,7 @@ export function KeyFacts({
 	return (
 		<dl
 			className={cn(
-				"grid w-full min-w-0 grid-cols-2 gap-px overflow-hidden rounded-[14px] border bg-border",
+				"grid w-full min-w-0 grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border",
 				className,
 			)}
 		>
@@ -524,7 +524,7 @@ export function PriceBlock({
 							<span className="text-muted-foreground line-through">
 								Was {money(v.previousPrice)}
 							</span>
-							<span className="rounded-full bg-success/15 px-2 py-0.5 font-semibold text-success">
+							<span className="rounded-sm bg-success/15 px-2 py-0.5 font-semibold text-success">
 								Save {money(v.previousPrice - v.price)}
 							</span>
 						</div>
@@ -644,18 +644,18 @@ export function HistoryReportButton({
 				target="_blank"
 				rel="noopener noreferrer"
 				className={cn(
-					"flex w-full min-w-0 items-center gap-3 rounded-[14px] border bg-surface-inset px-3.5 py-3 text-left transition-colors hover:border-brand",
+					"flex w-full min-w-0 items-center gap-3 rounded-lg border bg-surface-inset px-3.5 py-3 text-left transition-colors hover:border-brand",
 					report.isAuthorizedDealerReport && "border-brand/35",
 				)}
 			>
-				<span className="grid size-10 flex-none place-items-center rounded-[10px] bg-brand-soft text-brand">
+				<span className="grid size-10 flex-none place-items-center rounded-md bg-brand-soft text-brand">
 					<FileText className="size-5" />
 				</span>
 				<span className="min-w-0 flex-1">
 					<span className="flex flex-wrap items-center gap-1.5">
 						<b className="text-[15px]">{report.title}</b>
 						{report.isAuthorizedDealerReport && (
-							<span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand">
+							<span className="rounded-sm bg-brand-soft px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand">
 								Authorized
 							</span>
 						)}
@@ -868,7 +868,7 @@ export function VehicleHeading({
 		<div className="w-full min-w-0">
 			<div className="mb-3 flex flex-wrap gap-2">
 				<StatusBadge vehicle={v} showAvailable />
-				<span className="rounded-full bg-chip px-2.5 py-1 text-xs font-semibold">
+				<span className="rounded-sm bg-chip px-2.5 py-1 text-xs font-semibold">
 					{CATEGORY_META[v.category].label}
 				</span>
 			</div>
@@ -928,7 +928,7 @@ export function VehicleOverview({ vehicle: v }: { vehicle: Vehicle }) {
 					{v.highlights.map((h) => (
 						<li
 							key={h}
-							className="inline-flex items-center gap-1.5 rounded-full border bg-surface-inset px-3 py-1 text-xs font-medium text-foreground"
+							className="inline-flex items-center gap-1.5 rounded-md border bg-surface-inset px-3 py-1 text-xs font-medium text-foreground"
 						>
 							<Check className="size-3.5 text-brand" aria-hidden />
 							{h}

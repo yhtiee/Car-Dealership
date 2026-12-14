@@ -35,10 +35,15 @@ import { Route as AdminLoginRouteImport } from './routes/admin.login'
 import { Route as AdminReservationsRouteImport } from './routes/admin.reservations'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as AdminTeamRouteImport } from './routes/admin.team'
+import { Route as BlogIndexRouteImport } from './routes/blog.index'
+import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as LocationsIndexRouteImport } from './routes/locations.index'
 import { Route as LocationsSlugRouteImport } from './routes/locations.$slug'
 import { Route as ReservationReferenceRouteImport } from './routes/reservation.$reference'
 import { Route as VehicleSlugRouteImport } from './routes/vehicle.$slug'
+import { Route as AdminBlogIndexRouteImport } from './routes/admin.blog.index'
+import { Route as AdminBlogIdRouteImport } from './routes/admin.blog.$id'
+import { Route as AdminBlogNewRouteImport } from './routes/admin.blog.new'
 import { Route as AdminCrmIndexRouteImport } from './routes/admin.crm.index'
 import { Route as AdminCrmAppointmentsRouteImport } from './routes/admin.crm.appointments'
 import { Route as AdminCrmCustomersRouteImport } from './routes/admin.crm.customers'
@@ -188,6 +193,16 @@ const AdminTeamRoute = AdminTeamRouteImport.update({
   path: '/team',
   getParentRoute: () => AdminRoute,
 } as any)
+const BlogIndexRoute = BlogIndexRouteImport.update({
+  id: '/blog/',
+  path: '/blog/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlogSlugRoute = BlogSlugRouteImport.update({
+  id: '/blog/$slug',
+  path: '/blog/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LocationsIndexRoute = LocationsIndexRouteImport.update({
   id: '/locations/',
   path: '/locations/',
@@ -207,6 +222,21 @@ const VehicleSlugRoute = VehicleSlugRouteImport.update({
   id: '/vehicle/$slug',
   path: '/vehicle/$slug',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminBlogIndexRoute = AdminBlogIndexRouteImport.update({
+  id: '/blog/',
+  path: '/blog/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminBlogIdRoute = AdminBlogIdRouteImport.update({
+  id: '/blog/$id',
+  path: '/blog/$id',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminBlogNewRoute = AdminBlogNewRouteImport.update({
+  id: '/blog/new',
+  path: '/blog/new',
+  getParentRoute: () => AdminRoute,
 } as any)
 const AdminCrmIndexRoute = AdminCrmIndexRouteImport.update({
   id: '/',
@@ -328,11 +358,15 @@ export interface FileRoutesByFullPath {
   '/admin/reservations': typeof AdminReservationsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/team': typeof AdminTeamRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/locations/$slug': typeof LocationsSlugRoute
   '/reservation/$reference': typeof ReservationReferenceRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
   '/admin/': typeof AdminIndexRoute
+  '/blog/': typeof BlogIndexRoute
   '/locations/': typeof LocationsIndexRoute
+  '/admin/blog/$id': typeof AdminBlogIdRoute
+  '/admin/blog/new': typeof AdminBlogNewRoute
   '/admin/crm/appointments': typeof AdminCrmAppointmentsRoute
   '/admin/crm/customers': typeof AdminCrmCustomersRoute
   '/admin/crm/leads': typeof AdminCrmLeadsRoute
@@ -346,6 +380,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/dms-sync': typeof ApiCronDmsSyncRoute
   '/api/cron/reservations-expire': typeof ApiCronReservationsExpireRoute
   '/api/feeds/$slug': typeof ApiFeedsSlugRoute
+  '/admin/blog/': typeof AdminBlogIndexRoute
   '/admin/crm/': typeof AdminCrmIndexRoute
   '/admin/integrations/': typeof AdminIntegrationsIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
@@ -376,11 +411,15 @@ export interface FileRoutesByTo {
   '/admin/reservations': typeof AdminReservationsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/team': typeof AdminTeamRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/locations/$slug': typeof LocationsSlugRoute
   '/reservation/$reference': typeof ReservationReferenceRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
   '/admin': typeof AdminIndexRoute
+  '/blog': typeof BlogIndexRoute
   '/locations': typeof LocationsIndexRoute
+  '/admin/blog/$id': typeof AdminBlogIdRoute
+  '/admin/blog/new': typeof AdminBlogNewRoute
   '/admin/crm/appointments': typeof AdminCrmAppointmentsRoute
   '/admin/crm/customers': typeof AdminCrmCustomersRoute
   '/admin/crm/leads': typeof AdminCrmLeadsRoute
@@ -394,6 +433,7 @@ export interface FileRoutesByTo {
   '/api/cron/dms-sync': typeof ApiCronDmsSyncRoute
   '/api/cron/reservations-expire': typeof ApiCronReservationsExpireRoute
   '/api/feeds/$slug': typeof ApiFeedsSlugRoute
+  '/admin/blog': typeof AdminBlogIndexRoute
   '/admin/crm': typeof AdminCrmIndexRoute
   '/admin/integrations': typeof AdminIntegrationsIndexRoute
   '/admin/inventory': typeof AdminInventoryIndexRoute
@@ -427,11 +467,15 @@ export interface FileRoutesById {
   '/admin/reservations': typeof AdminReservationsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/team': typeof AdminTeamRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/locations/$slug': typeof LocationsSlugRoute
   '/reservation/$reference': typeof ReservationReferenceRoute
   '/vehicle/$slug': typeof VehicleSlugRoute
   '/admin/': typeof AdminIndexRoute
+  '/blog/': typeof BlogIndexRoute
   '/locations/': typeof LocationsIndexRoute
+  '/admin/blog/$id': typeof AdminBlogIdRoute
+  '/admin/blog/new': typeof AdminBlogNewRoute
   '/admin/crm/appointments': typeof AdminCrmAppointmentsRoute
   '/admin/crm/customers': typeof AdminCrmCustomersRoute
   '/admin/crm/leads': typeof AdminCrmLeadsRoute
@@ -445,6 +489,7 @@ export interface FileRoutesById {
   '/api/cron/dms-sync': typeof ApiCronDmsSyncRoute
   '/api/cron/reservations-expire': typeof ApiCronReservationsExpireRoute
   '/api/feeds/$slug': typeof ApiFeedsSlugRoute
+  '/admin/blog/': typeof AdminBlogIndexRoute
   '/admin/crm/': typeof AdminCrmIndexRoute
   '/admin/integrations/': typeof AdminIntegrationsIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
@@ -479,11 +524,15 @@ export interface FileRouteTypes {
     | '/admin/reservations'
     | '/admin/settings'
     | '/admin/team'
+    | '/blog/$slug'
     | '/locations/$slug'
     | '/reservation/$reference'
     | '/vehicle/$slug'
     | '/admin/'
+    | '/blog/'
     | '/locations/'
+    | '/admin/blog/$id'
+    | '/admin/blog/new'
     | '/admin/crm/appointments'
     | '/admin/crm/customers'
     | '/admin/crm/leads'
@@ -497,6 +546,7 @@ export interface FileRouteTypes {
     | '/api/cron/dms-sync'
     | '/api/cron/reservations-expire'
     | '/api/feeds/$slug'
+    | '/admin/blog/'
     | '/admin/crm/'
     | '/admin/integrations/'
     | '/admin/inventory/'
@@ -527,11 +577,15 @@ export interface FileRouteTypes {
     | '/admin/reservations'
     | '/admin/settings'
     | '/admin/team'
+    | '/blog/$slug'
     | '/locations/$slug'
     | '/reservation/$reference'
     | '/vehicle/$slug'
     | '/admin'
+    | '/blog'
     | '/locations'
+    | '/admin/blog/$id'
+    | '/admin/blog/new'
     | '/admin/crm/appointments'
     | '/admin/crm/customers'
     | '/admin/crm/leads'
@@ -545,6 +599,7 @@ export interface FileRouteTypes {
     | '/api/cron/dms-sync'
     | '/api/cron/reservations-expire'
     | '/api/feeds/$slug'
+    | '/admin/blog'
     | '/admin/crm'
     | '/admin/integrations'
     | '/admin/inventory'
@@ -577,11 +632,15 @@ export interface FileRouteTypes {
     | '/admin/reservations'
     | '/admin/settings'
     | '/admin/team'
+    | '/blog/$slug'
     | '/locations/$slug'
     | '/reservation/$reference'
     | '/vehicle/$slug'
     | '/admin/'
+    | '/blog/'
     | '/locations/'
+    | '/admin/blog/$id'
+    | '/admin/blog/new'
     | '/admin/crm/appointments'
     | '/admin/crm/customers'
     | '/admin/crm/leads'
@@ -595,6 +654,7 @@ export interface FileRouteTypes {
     | '/api/cron/dms-sync'
     | '/api/cron/reservations-expire'
     | '/api/feeds/$slug'
+    | '/admin/blog/'
     | '/admin/crm/'
     | '/admin/integrations/'
     | '/admin/inventory/'
@@ -617,9 +677,11 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermsRoute: typeof TermsRoute
   TradeInRoute: typeof TradeInRoute
+  BlogSlugRoute: typeof BlogSlugRoute
   LocationsSlugRoute: typeof LocationsSlugRoute
   ReservationReferenceRoute: typeof ReservationReferenceRoute
   VehicleSlugRoute: typeof VehicleSlugRoute
+  BlogIndexRoute: typeof BlogIndexRoute
   LocationsIndexRoute: typeof LocationsIndexRoute
   ApiCronDmsSyncRoute: typeof ApiCronDmsSyncRoute
   ApiCronReservationsExpireRoute: typeof ApiCronReservationsExpireRoute
@@ -812,6 +874,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminTeamRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/blog/': {
+      id: '/blog/'
+      path: '/blog'
+      fullPath: '/blog/'
+      preLoaderRoute: typeof BlogIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blog/$slug': {
+      id: '/blog/$slug'
+      path: '/blog/$slug'
+      fullPath: '/blog/$slug'
+      preLoaderRoute: typeof BlogSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/locations/': {
       id: '/locations/'
       path: '/locations'
@@ -839,6 +915,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/vehicle/$slug'
       preLoaderRoute: typeof VehicleSlugRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/admin/blog/': {
+      id: '/admin/blog/'
+      path: '/blog'
+      fullPath: '/admin/blog/'
+      preLoaderRoute: typeof AdminBlogIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/blog/$id': {
+      id: '/admin/blog/$id'
+      path: '/blog/$id'
+      fullPath: '/admin/blog/$id'
+      preLoaderRoute: typeof AdminBlogIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/blog/new': {
+      id: '/admin/blog/new'
+      path: '/blog/new'
+      fullPath: '/admin/blog/new'
+      preLoaderRoute: typeof AdminBlogNewRouteImport
+      parentRoute: typeof AdminRoute
     }
     '/admin/crm/': {
       id: '/admin/crm/'
@@ -1004,11 +1101,14 @@ interface AdminRouteChildren {
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminTeamRoute: typeof AdminTeamRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminBlogIdRoute: typeof AdminBlogIdRoute
+  AdminBlogNewRoute: typeof AdminBlogNewRoute
   AdminIntegrationsDmsRoute: typeof AdminIntegrationsDmsRoute
   AdminIntegrationsFeedsRoute: typeof AdminIntegrationsFeedsRoute
   AdminIntegrationsFinancingRoute: typeof AdminIntegrationsFinancingRoute
   AdminInventoryIdRoute: typeof AdminInventoryIdRoute
   AdminInventoryNewRoute: typeof AdminInventoryNewRoute
+  AdminBlogIndexRoute: typeof AdminBlogIndexRoute
   AdminIntegrationsIndexRoute: typeof AdminIntegrationsIndexRoute
   AdminInventoryIndexRoute: typeof AdminInventoryIndexRoute
 }
@@ -1026,11 +1126,14 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminSettingsRoute: AdminSettingsRoute,
   AdminTeamRoute: AdminTeamRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminBlogIdRoute: AdminBlogIdRoute,
+  AdminBlogNewRoute: AdminBlogNewRoute,
   AdminIntegrationsDmsRoute: AdminIntegrationsDmsRoute,
   AdminIntegrationsFeedsRoute: AdminIntegrationsFeedsRoute,
   AdminIntegrationsFinancingRoute: AdminIntegrationsFinancingRoute,
   AdminInventoryIdRoute: AdminInventoryIdRoute,
   AdminInventoryNewRoute: AdminInventoryNewRoute,
+  AdminBlogIndexRoute: AdminBlogIndexRoute,
   AdminIntegrationsIndexRoute: AdminIntegrationsIndexRoute,
   AdminInventoryIndexRoute: AdminInventoryIndexRoute,
 }
@@ -1052,9 +1155,11 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermsRoute: TermsRoute,
   TradeInRoute: TradeInRoute,
+  BlogSlugRoute: BlogSlugRoute,
   LocationsSlugRoute: LocationsSlugRoute,
   ReservationReferenceRoute: ReservationReferenceRoute,
   VehicleSlugRoute: VehicleSlugRoute,
+  BlogIndexRoute: BlogIndexRoute,
   LocationsIndexRoute: LocationsIndexRoute,
   ApiCronDmsSyncRoute: ApiCronDmsSyncRoute,
   ApiCronReservationsExpireRoute: ApiCronReservationsExpireRoute,

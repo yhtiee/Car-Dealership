@@ -187,7 +187,7 @@ function VehiclePage() {
 								<Link
 									to="/locations/$slug"
 									params={{ slug: v.location.slug }}
-									className="inline-flex w-fit items-center gap-1.5 rounded-full border bg-muted/40 px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+									className="inline-flex w-fit items-center gap-1.5 rounded-md border bg-muted/40 px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
 								>
 									<MapPin className="size-3.5" />
 									{v.location.name}

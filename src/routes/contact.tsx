@@ -124,7 +124,7 @@ function ContactPage() {
 							type="button"
 							aria-pressed={intent === id}
 							onClick={() => setIntent(id)}
-							className="group grid w-[200px] flex-none gap-3 rounded-[20px] border border-border p-5 text-left transition-colors hover:border-border-strong aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background md:w-auto"
+							className="group grid w-[200px] flex-none gap-3 rounded-lg border border-border p-5 text-left transition-colors hover:border-border-strong aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background md:w-auto"
 						>
 							<Icon className="size-5 text-brand group-aria-pressed:text-background" />
 							<span>
@@ -139,7 +139,7 @@ function ContactPage() {
 			</section>
 
 			<section className="container-page grid grid-cols-[minmax(0,1fr)] gap-8 py-12 pb-24 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start lg:gap-14">
-				<div className="rounded-[28px] border bg-card p-6 shadow-card sm:p-9 lg:p-11">
+				<div className="rounded-2xl border bg-card p-6 shadow-card sm:p-9 lg:p-11">
 					<AnimatePresence mode="wait" initial={false}>
 						<motion.div
 							key={intent}
@@ -251,7 +251,7 @@ function ContactPage() {
 
 				<aside className="grid gap-5 lg:sticky lg:top-[calc(var(--hdr-h)+24px)]">
 					<DealerMap className="aspect-[4/3]" />
-					<div className="rounded-[28px] border bg-card p-7 shadow-card">
+					<div className="rounded-2xl border bg-card p-7 shadow-card">
 						<address className="text-[22px] font-semibold not-italic leading-snug tracking-[-0.02em]">
 							{site.address.street}
 							<br />

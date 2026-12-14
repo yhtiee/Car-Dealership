@@ -9,11 +9,22 @@ const ALLOWED_MIME_PREFIXES = ["image/", "video/"];
 /** Customer-submitted photos (sell / trade-in leads): images only, private bucket only. */
 const LEAD_PHOTO_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const LEAD_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+/** Blog images (covers and in-article photos): images only, public bucket only. */
+const BLOG_IMAGE_MIME_TYPES = [
+	"image/jpeg",
+	"image/png",
+	"image/webp",
+	"image/avif",
+	"image/gif",
+];
+const BLOG_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
 function isSafePath(p: unknown): p is string {
 	return (
 		typeof p === "string" &&
-		(p.startsWith("vehicles/") || p.startsWith("leads/")) &&
+		(p.startsWith("vehicles/") ||
+			p.startsWith("leads/") ||
+			p.startsWith("blog/")) &&
 		!p.includes("..")
 	);
 }
@@ -109,6 +120,33 @@ Deno.serve(async (req: Request) => {
 		return jsonResponse({ ok: true, created: true, bucket });
 	}
 
+	if (payload.action === "ensure-public-image-bucket") {
+		const options = {
+			public: true,
+			fileSizeLimit: BLOG_IMAGE_MAX_BYTES,
+			allowedMimeTypes: BLOG_IMAGE_MIME_TYPES,
+		};
+		const { data: existing } = await supabase.storage.getBucket(bucket);
+		if (existing) {
+			const { error: updateError } = await supabase.storage.updateBucket(
+				bucket,
+				options,
+			);
+			if (updateError) {
+				return jsonResponse({ error: updateError.message }, 500);
+			}
+			return jsonResponse({ ok: true, created: false, bucket });
+		}
+		const { error: createError } = await supabase.storage.createBucket(
+			bucket,
+			options,
+		);
+		if (createError) {
+			return jsonResponse({ error: createError.message }, 500);
+		}
+		return jsonResponse({ ok: true, created: true, bucket });
+	}
+
 	if (payload.action === "create-signed-urls") {
 		const paths = Array.isArray(payload.paths)
 			? payload.paths.filter(isSafePath).slice(0, 50)
@@ -168,6 +206,19 @@ Deno.serve(async (req: Request) => {
 			if (!(await bucketIsPrivate())) {
 				return jsonResponse(
 					{ error: "Lead photos require a private bucket" },
+					400,
+				);
+			}
+		}
+		if (path.startsWith("blog/")) {
+			if (!BLOG_IMAGE_MIME_TYPES.includes(mimeType)) {
+				return jsonResponse({ error: "Unsupported image type" }, 400);
+			}
+			const { data: blogBucket, error: blogBucketError } =
+				await supabase.storage.getBucket(bucket);
+			if (blogBucketError || !blogBucket?.public) {
+				return jsonResponse(
+					{ error: "Blog images require a public bucket" },
 					400,
 				);
 			}

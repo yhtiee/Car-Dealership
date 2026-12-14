@@ -12,6 +12,9 @@ import {
 	MapPin,
 	Menu,
 	Moon,
+	Newspaper,
+	PanelLeftClose,
+	PanelLeftOpen,
 	Plug,
 	Plus,
 	Settings,
@@ -32,6 +35,11 @@ import {
 	SheetTitle,
 	SheetTrigger,
 } from "#/components/ui/sheet";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "#/components/ui/tooltip";
 import { useAdminAuth } from "#/lib/admin/auth-context";
 import { hasPermission, type Permission } from "#/lib/admin/permissions";
 import {
@@ -51,6 +59,7 @@ const NAV_ITEMS: {
 		| "/admin/reservations"
 		| "/admin/analytics"
 		| "/admin/featured"
+		| "/admin/blog"
 		| "/admin/locations"
 		| "/admin/team"
 		| "/admin/integrations"
@@ -95,6 +104,13 @@ const NAV_ITEMS: {
 		shortLabel: "Featured",
 		icon: Star,
 		permission: "inventory.write_pricing_status",
+	},
+	{
+		to: "/admin/blog",
+		label: "Blog",
+		shortLabel: "Blog",
+		icon: Newspaper,
+		permission: "blog.manage",
 	},
 	{
 		to: "/admin/locations",
@@ -155,6 +171,9 @@ function pageTitleFor(pathname: string): string {
 	if (pathname.startsWith("/admin/reservations")) return "Reservations";
 	if (pathname.startsWith("/admin/analytics")) return "Analytics";
 	if (pathname.startsWith("/admin/featured")) return "Homepage Featured";
+	if (pathname.startsWith("/admin/blog/new")) return "New Post";
+	if (pathname.startsWith("/admin/blog/")) return "Edit Post";
+	if (pathname.startsWith("/admin/blog")) return "Blog";
 	if (pathname.startsWith("/admin/locations")) return "Locations";
 	if (pathname.startsWith("/admin/team")) return "Team";
 	if (pathname.startsWith("/admin/integrations/financing"))
@@ -170,6 +189,7 @@ function pageTitleFor(pathname: string): string {
 
 type AdminParentRoute =
 	| "/admin/inventory"
+	| "/admin/blog"
 	| "/admin/crm"
 	| "/admin/integrations";
 
@@ -183,6 +203,9 @@ function parentBreadcrumbFor(
 	) {
 		return { to: "/admin/inventory", label: "Inventory" };
 	}
+	if (pathname.startsWith("/admin/blog/") && pathname !== "/admin/blog/") {
+		return { to: "/admin/blog", label: "Blog" };
+	}
 	if (pathname.startsWith("/admin/crm/") && pathname !== "/admin/crm/") {
 		return { to: "/admin/crm", label: "CRM" };
 	}
@@ -193,6 +216,29 @@ function parentBreadcrumbFor(
 		return { to: "/admin/integrations", label: "Integrations" };
 	}
 	return null;
+}
+
+const SIDEBAR_COLLAPSED_KEY = "admin:sidebar-collapsed";
+
+/** In the collapsed (icon-only) sidebar, hovering or focusing an item names it. */
+function RailTip({
+	rail,
+	label,
+	children,
+}: {
+	rail: boolean;
+	label: string;
+	children: ReactNode;
+}) {
+	if (!rail) return children;
+	return (
+		<Tooltip>
+			<TooltipTrigger asChild>{children}</TooltipTrigger>
+			<TooltipContent side="right" sideOffset={8}>
+				{label}
+			</TooltipContent>
+		</Tooltip>
+	);
 }
 
 export function AdminShell({
@@ -208,6 +254,21 @@ export function AdminShell({
 	const { vehicles } = useAdminInventory();
 	const { profile, refreshSession } = useAdminAuth();
 	const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+	/** Desktop sidebar collapsed to icons; remembered on this device. */
+	const [collapsed, setCollapsed] = useState(false);
+	useEffect(() => {
+		try {
+			setCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1");
+		} catch {}
+	}, []);
+	const toggleCollapsed = () => {
+		setCollapsed((c) => {
+			try {
+				localStorage.setItem(SIDEBAR_COLLAPSED_KEY, c ? "0" : "1");
+			} catch {}
+			return !c;
+		});
+	};
 	/** New leads + follow-ups due: cached 60s so route clicks do not spam Postgres. */
 	const [crmBadge, setCrmBadge] = useState(0);
 	const canReadLeads = hasPermission(session, "leads.read_all");
@@ -262,53 +323,78 @@ export function AdminShell({
 		}
 	};
 
-	const sidebarContent = (
+	/** Sidebar body. `rail` = collapsed desktop sidebar: icons only, names in tooltips. */
+	const renderSidebar = (rail: boolean) => (
 		<div className="flex h-full flex-col font-sans">
 			{/* Brand header matching homepage */}
-			<div className="flex h-15 items-center justify-between gap-2 px-4">
+			<div
+				className={cn(
+					"flex h-15 shrink-0 items-center gap-2",
+					rail ? "justify-center px-2" : "justify-between px-4",
+				)}
+			>
 				<Link
 					to="/admin/inventory"
 					onClick={() => setMobileMenuOpen(false)}
 					className="flex min-w-0 items-center gap-2"
 				>
-					<img
-						src="/brand/logo-on-dark.png"
-						alt="Auto Royal"
-						className="h-6 w-auto light:hidden"
-					/>
-					<img
-						src="/brand/logo-on-light.png"
-						alt="Auto Royal"
-						className="hidden h-6 w-auto light:block"
-					/>
+					{rail ? (
+						<img
+							src="/brand/icon-48.png"
+							alt="Auto Royal"
+							className="size-7 rounded-md"
+						/>
+					) : (
+						<>
+							<img
+								src="/brand/logo-on-dark.png"
+								alt="Auto Royal"
+								className="h-6 w-auto light:hidden"
+							/>
+							<img
+								src="/brand/logo-on-light.png"
+								alt="Auto Royal"
+								className="hidden h-6 w-auto light:block"
+							/>
+						</>
+					)}
 				</Link>
-				<span className="rounded-md border px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-					Admin
-				</span>
+				{!rail && (
+					<span className="rounded-md border px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+						Admin
+					</span>
+				)}
 			</div>
 
 			<Separator />
 
 			{/* Primary action */}
 			{canWriteInventory && (
-				<div className="p-3">
-					<Button
-						asChild
-						size="admin"
-						className="w-full justify-start"
-						onClick={() => setMobileMenuOpen(false)}
-					>
-						<Link to="/admin/inventory/new">
-							<Plus className="size-4" />
-							Add vehicle
-						</Link>
-					</Button>
+				<div className={rail ? "px-2.5 py-3" : "p-3"}>
+					<RailTip rail={rail} label="Add vehicle">
+						<Button
+							asChild
+							size="admin"
+							className={cn(
+								"w-full",
+								rail ? "justify-center px-0" : "justify-start",
+							)}
+							onClick={() => setMobileMenuOpen(false)}
+						>
+							<Link to="/admin/inventory/new">
+								<Plus className="size-4" />
+								<span className={rail ? "sr-only" : undefined}>
+									Add vehicle
+								</span>
+							</Link>
+						</Button>
+					</RailTip>
 				</div>
 			)}
 
 			{/* Navigation */}
 			<nav
-				className="flex-1 space-y-1 px-2.5 py-1"
+				className="flex-1 space-y-1 overflow-y-auto px-2.5 py-1"
 				aria-label="Admin navigation"
 			>
 				{visibleNavItems.map((item) => {
@@ -320,101 +406,164 @@ export function AdminShell({
 							: item.to === "/admin/featured"
 								? featuredCount
 								: null;
+					const crmCount = item.to === "/admin/crm" ? crmBadge : 0;
+					const tip =
+						count !== null
+							? `${item.label} · ${count}`
+							: crmCount > 0
+								? `${item.label} · ${crmCount} new or due`
+								: item.label;
 
 					return (
-						<Link
-							key={item.to}
-							to={item.to}
-							onClick={() => setMobileMenuOpen(false)}
-							className={cn(
-								"flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-								active
-									? "bg-muted text-foreground"
-									: "text-text-2 hover:bg-muted/60 hover:text-foreground",
-							)}
-						>
-							<Icon
-								className={cn("size-4 shrink-0", active && "text-brand")}
-								aria-hidden
-							/>
-							<span className="flex-1 truncate">{item.label}</span>
-							{count !== null && (
-								<span className="text-xs font-medium tabular-nums text-muted-foreground">
-									{count}
+						<RailTip key={item.to} rail={rail} label={tip}>
+							<Link
+								to={item.to}
+								onClick={() => setMobileMenuOpen(false)}
+								className={cn(
+									"relative flex items-center gap-2.5 rounded-md py-2 text-sm font-medium transition-colors",
+									rail ? "justify-center px-0" : "px-3",
+									active
+										? "bg-muted text-foreground"
+										: "text-text-2 hover:bg-muted/60 hover:text-foreground",
+								)}
+							>
+								<Icon
+									className={cn("size-4 shrink-0", active && "text-brand")}
+									aria-hidden
+								/>
+								<span className={rail ? "sr-only" : "flex-1 truncate"}>
+									{item.label}
 								</span>
-							)}
-							{item.to === "/admin/crm" && crmBadge > 0 && (
-								<span
-									className="min-w-5 rounded-full bg-brand px-1.5 text-center text-[11px] font-semibold leading-5 text-white tabular-nums"
-									title="New leads and follow-ups due"
-								>
-									{crmBadge}
-								</span>
-							)}
-						</Link>
+								{!rail && count !== null && (
+									<span className="text-xs font-medium tabular-nums text-muted-foreground">
+										{count}
+									</span>
+								)}
+								{crmCount > 0 &&
+									(rail ? (
+										<span
+											className="absolute top-1.5 right-2.5 size-2 rounded-full bg-brand"
+											aria-hidden
+										/>
+									) : (
+										<span
+											className="min-w-5 rounded-full bg-brand px-1.5 text-center text-[11px] font-semibold leading-5 text-white tabular-nums"
+											title="New leads and follow-ups due"
+										>
+											{crmCount}
+										</span>
+									))}
+							</Link>
+						</RailTip>
 					);
 				})}
 			</nav>
 
 			{/* Footer utilities */}
 			<div className="space-y-1 border-t p-2.5">
-				<Link
-					to="/"
-					onClick={() => setMobileMenuOpen(false)}
-					className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-text-2 transition-colors hover:bg-muted/60 hover:text-foreground"
+				<RailTip rail={rail} label="View homepage">
+					<Link
+						to="/"
+						onClick={() => setMobileMenuOpen(false)}
+						className={cn(
+							"flex items-center rounded-md py-2 text-sm font-medium text-text-2 transition-colors hover:bg-muted/60 hover:text-foreground",
+							rail ? "justify-center px-0" : "justify-between px-3",
+						)}
+					>
+						<span className={rail ? "sr-only" : undefined}>View homepage</span>
+						<ExternalLink className="size-3.5" aria-hidden />
+					</Link>
+				</RailTip>
+				<RailTip
+					rail={rail}
+					label={theme === "dark" ? "Light theme" : "Dark theme"}
 				>
-					<span>View homepage</span>
-					<ExternalLink className="size-3.5" aria-hidden />
-				</Link>
-				<button
-					type="button"
-					onClick={toggle}
-					className="flex w-full items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-text-2 transition-colors hover:bg-muted/60 hover:text-foreground"
-				>
-					<span>{theme === "dark" ? "Light theme" : "Dark theme"}</span>
-					{theme === "dark" ? (
-						<Sun className="size-4" aria-hidden />
-					) : (
-						<Moon className="size-4" aria-hidden />
-					)}
-				</button>
+					<button
+						type="button"
+						onClick={toggle}
+						className={cn(
+							"flex w-full items-center rounded-md py-2 text-sm font-medium text-text-2 transition-colors hover:bg-muted/60 hover:text-foreground",
+							rail ? "justify-center px-0" : "justify-between px-3",
+						)}
+					>
+						<span className={rail ? "sr-only" : undefined}>
+							{theme === "dark" ? "Light theme" : "Dark theme"}
+						</span>
+						{theme === "dark" ? (
+							<Sun className="size-4" aria-hidden />
+						) : (
+							<Moon className="size-4" aria-hidden />
+						)}
+					</button>
+				</RailTip>
 
 				<Separator className="my-1.5" />
 
-				<Link
-					to="/admin/settings"
-					onClick={() => setMobileMenuOpen(false)}
-					className="block rounded-md px-3 py-2 transition-colors hover:bg-muted/60"
-				>
-					<div className="flex items-center justify-between gap-2">
-						<span className="truncate text-sm font-medium text-foreground">
-							{session.name}
-						</span>
-						{twoFactorEnabled ? (
-							<span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-success">
-								<ShieldCheck className="size-3.5" aria-hidden />
-								2FA
+				{rail ? (
+					<RailTip
+						rail
+						label={`${session.name} · Settings${twoFactorEnabled ? "" : " (2FA off)"}`}
+					>
+						<Link
+							to="/admin/settings"
+							className={cn(
+								"relative flex items-center justify-center rounded-md py-2 transition-colors hover:bg-muted/60",
+								isActive("/admin/settings")
+									? "bg-muted text-brand"
+									: "text-text-2 hover:text-foreground",
+							)}
+						>
+							<Settings className="size-4" aria-hidden />
+							<span className="sr-only">Settings</span>
+							{!twoFactorEnabled && (
+								<span
+									className="absolute top-1.5 right-2.5 size-2 rounded-full bg-warning"
+									aria-hidden
+								/>
+							)}
+						</Link>
+					</RailTip>
+				) : (
+					<Link
+						to="/admin/settings"
+						onClick={() => setMobileMenuOpen(false)}
+						className="block rounded-md px-3 py-2 transition-colors hover:bg-muted/60"
+					>
+						<div className="flex items-center justify-between gap-2">
+							<span className="truncate text-sm font-medium text-foreground">
+								{session.name}
 							</span>
-						) : (
-							<span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-warning">
-								<ShieldAlert className="size-3.5" aria-hidden />
-								2FA Off
-							</span>
-						)}
-					</div>
-					<p className="mt-0.5 truncate text-xs text-muted-foreground">
-						{session.email}
-					</p>
-				</Link>
+							{twoFactorEnabled ? (
+								<span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-success">
+									<ShieldCheck className="size-3.5" aria-hidden />
+									2FA
+								</span>
+							) : (
+								<span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-warning">
+									<ShieldAlert className="size-3.5" aria-hidden />
+									2FA Off
+								</span>
+							)}
+						</div>
+						<p className="mt-0.5 truncate text-xs text-muted-foreground">
+							{session.email}
+						</p>
+					</Link>
+				)}
 
-				<button
-					type="button"
-					onClick={handleSignOut}
-					className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-destructive"
-				>
-					<LogOut className="size-4" aria-hidden />
-					<span>Sign out</span>
-				</button>
+				<RailTip rail={rail} label="Sign out">
+					<button
+						type="button"
+						onClick={handleSignOut}
+						className={cn(
+							"flex w-full items-center gap-2 rounded-md py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-destructive",
+							rail ? "justify-center px-0" : "px-3",
+						)}
+					>
+						<LogOut className="size-4" aria-hidden />
+						<span className={rail ? "sr-only" : undefined}>Sign out</span>
+					</button>
+				</RailTip>
 			</div>
 		</div>
 	);
@@ -427,8 +576,13 @@ export function AdminShell({
 	return (
 		<div className="flex min-h-svh bg-background font-sans text-foreground">
 			{/* Desktop sidebar */}
-			<aside className="sticky top-0 hidden h-svh w-60 shrink-0 border-r bg-card lg:block">
-				{sidebarContent}
+			<aside
+				className={cn(
+					"sticky top-0 hidden h-svh shrink-0 overflow-x-hidden border-r bg-card transition-[width] duration-200 ease-out lg:block",
+					collapsed ? "w-16" : "w-60",
+				)}
+			>
+				{renderSidebar(collapsed)}
 			</aside>
 
 			{/* Main workspace column */}
@@ -436,6 +590,28 @@ export function AdminShell({
 				{/* Sticky top header */}
 				<header className="sticky top-0 z-30 flex h-15 items-center justify-between gap-3 border-b bg-background/90 px-4 backdrop-blur-sm lg:px-6">
 					<div className="flex min-w-0 items-center gap-2.5">
+						<Tooltip>
+							<TooltipTrigger asChild>
+								<Button
+									type="button"
+									variant="ghost"
+									size="admin-icon"
+									className="-ml-2 hidden text-muted-foreground lg:inline-flex"
+									aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+									aria-pressed={collapsed}
+									onClick={toggleCollapsed}
+								>
+									{collapsed ? (
+										<PanelLeftOpen className="size-[18px]" />
+									) : (
+										<PanelLeftClose className="size-[18px]" />
+									)}
+								</Button>
+							</TooltipTrigger>
+							<TooltipContent side="bottom">
+								{collapsed ? "Expand sidebar" : "Collapse sidebar"}
+							</TooltipContent>
+						</Tooltip>
 						<Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
 							<SheetTrigger asChild>
 								<Button
@@ -452,7 +628,7 @@ export function AdminShell({
 								<SheetHeader className="sr-only">
 									<SheetTitle>Admin Navigation</SheetTitle>
 								</SheetHeader>
-								{sidebarContent}
+								{renderSidebar(false)}
 							</SheetContent>
 						</Sheet>
 						{parentCrumb ? (

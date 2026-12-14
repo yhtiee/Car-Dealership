@@ -212,7 +212,7 @@ export function HistoryReportSettingsCard() {
 						</CardTitle>
 					</div>
 					{loading ? (
-						<Skeleton className="h-5 w-24 rounded-full" />
+						<Skeleton className="h-5 w-24 rounded-sm" />
 					) : saved.enabled && saved.provider !== "none" ? (
 						<Badge className="gap-1 bg-success/15 text-success hover:bg-success/15">
 							<CheckCircle2 className="size-3" />

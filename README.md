@@ -27,6 +27,9 @@ src/
     inventory.tsx          /inventory  (filters validated from the URL)
     vehicle.$slug.tsx      /vehicle/:slug  (gallery, buy box, lead sheets, JSON-LD)
     financing.tsx, sell-your-car.tsx, trade-in.tsx, about.tsx, contact.tsx
+    blog.index.tsx         /blog  (article list, category filter)
+    blog.$slug.tsx         /blog/:slug  (Markdown article, TOC, BlogPosting + FAQPage JSON-LD)
+    admin.blog.*.tsx       Admin → Blog CMS (list, Markdown editor with preview, image uploads)
     privacy-policy.tsx, terms.tsx, disclosures.tsx, accessibility.tsx
   server/                  SERVER ONLY. Never shipped to the browser
     inventory.functions.ts   createServerFn: getHomeData, getInventoryPage, getVehicle

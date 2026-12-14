@@ -135,7 +135,13 @@ export type AuditAction =
 	| "feed_saved"
 	| "feed_token_rotated"
 	| "dms_connection_saved"
-	| "dms_sync_completed";
+	| "dms_sync_completed"
+	| "blog_post_created"
+	| "blog_post_updated"
+	| "blog_post_published"
+	| "blog_post_unpublished"
+	| "blog_post_deleted"
+	| "blog_media_deleted";
 
 export interface AuditLogEntry {
 	id: string;

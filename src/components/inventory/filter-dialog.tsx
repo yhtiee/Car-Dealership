@@ -100,7 +100,7 @@ export function FilterDialog({
 			<DialogContent
 				showCloseButton={false}
 				className={cn(
-					"flex max-h-[88svh] w-[min(760px,94vw)] max-w-none flex-col gap-0 overflow-hidden rounded-[28px] border bg-[#111] p-0 light:bg-white sm:max-w-none",
+					"flex max-h-[88svh] w-[min(760px,94vw)] max-w-none flex-col gap-0 overflow-hidden rounded-2xl border bg-[#111] p-0 light:bg-white sm:max-w-none",
 					// Phones: bottom sheet
 					"max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:max-h-[92svh] max-md:w-full max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-b-none max-md:data-[state=open]:slide-in-from-bottom max-md:data-[state=open]:zoom-in-100",
 				)}
@@ -347,7 +347,7 @@ function Chip({
 			type="button"
 			aria-pressed={on}
 			onClick={onClick}
-			className="inline-flex min-h-10 items-center rounded-full border border-border-strong px-4 text-sm font-medium text-text-2 transition-colors hover:border-foreground hover:text-foreground aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+			className="inline-flex min-h-10 items-center rounded-md border border-border-strong px-4 text-sm font-medium text-text-2 transition-colors hover:border-foreground hover:text-foreground aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
 		>
 			{children}
 		</button>

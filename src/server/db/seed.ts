@@ -1,7 +1,9 @@
 import { resolve } from "node:path";
 import dotenv from "dotenv";
 import { count, eq, isNotNull } from "drizzle-orm";
+import { SEED_BLOG_POSTS } from "#/data/blog.seed";
 import { SEED_VEHICLES } from "#/data/inventory.seed";
+import { readingMinutes } from "#/lib/blog/markdown";
 import { photoUrl } from "#/lib/images";
 import { site } from "#/lib/site";
 import {
@@ -16,6 +18,7 @@ import {
 	adminUsersTable,
 	auditLogsTable,
 	backupRecordsTable,
+	blogPostsTable,
 	locationsTable,
 	vehicleEventsTable,
 	vehicleMediaTable,
@@ -254,7 +257,51 @@ async function seed() {
 	}
 }
 
+/** 3. Blog articles: insert by slug, never overwrite a post edited in Admin → Blog. */
+async function seedBlog() {
+	const db = getDb();
+	let inserted = 0;
+	for (const p of SEED_BLOG_POSTS) {
+		const rows = await db
+			.insert(blogPostsTable)
+			.values({
+				slug: p.slug,
+				title: p.title,
+				excerpt: p.excerpt,
+				contentMd: p.contentMd,
+				seoTitle: p.seoTitle,
+				seoDescription: p.seoDescription,
+				targetKeyword: p.targetKeyword,
+				category: p.category,
+				tags: p.tags,
+				authorName: "Auto Royal Team",
+				status: "published",
+				publishedAt: new Date(p.publishedAt),
+				readingMinutes: readingMinutes(p.contentMd),
+			})
+			.onConflictDoNothing({ target: blogPostsTable.slug })
+			.returning({ id: blogPostsTable.id });
+		if (rows.length) inserted++;
+		else console.info(`Blog post "${p.slug}" already exists, skipping.`);
+	}
+	console.info(`Seeded ${inserted} of ${SEED_BLOG_POSTS.length} blog posts.`);
+
+	// Create the public blog-media bucket now so the first upload in Admin is instant.
+	try {
+		const { ensureBlogMediaBucket } = await import("#/server/storage");
+		await ensureBlogMediaBucket();
+		console.info("Blog image bucket is ready.");
+	} catch (err) {
+		console.warn(
+			`Skipped blog image bucket setup (it will be created on first upload): ${
+				err instanceof Error ? err.message : String(err)
+			}`,
+		);
+	}
+}
+
 seed()
+	.then(() => seedBlog())
 	.catch((err) => {
 		console.error("Seed failed:", err);
 		process.exit(1);

@@ -110,14 +110,14 @@ export function BudgetFinder({ vehicles }: { vehicles: Vehicle[] }) {
 					<div className="grid gap-6 sm:grid-cols-2">
 						<fieldset>
 							<legend className="mb-3 text-[15px] font-semibold">Term</legend>
-							<div className="grid grid-cols-4 gap-1 rounded-full border bg-surface-inset p-1">
+							<div className="grid grid-cols-4 gap-1 rounded-lg border bg-surface-inset p-1">
 								{TERMS.map((t) => (
 									<button
 										key={t}
 										type="button"
 										aria-pressed={term === t}
 										onClick={() => setTerm(t)}
-										className="min-h-10 rounded-full text-sm font-semibold text-muted-foreground tabular-nums transition-colors aria-pressed:bg-foreground aria-pressed:text-background"
+										className="min-h-10 rounded-md text-sm font-semibold text-muted-foreground tabular-nums transition-colors aria-pressed:bg-foreground aria-pressed:text-background"
 									>
 										{t}
 									</button>
@@ -135,7 +135,7 @@ export function BudgetFinder({ vehicles }: { vehicles: Vehicle[] }) {
 										type="button"
 										aria-pressed={band === b.id}
 										onClick={() => setBand(b.id)}
-										className="min-h-10 rounded-full border border-border px-3 text-[13px] font-semibold text-text-2 transition-colors hover:border-border-strong aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+										className="min-h-10 rounded-md border border-border px-3 text-[13px] font-semibold text-text-2 transition-colors hover:border-border-strong aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
 									>
 										{b.label}
 									</button>
@@ -170,14 +170,14 @@ export function BudgetFinder({ vehicles }: { vehicles: Vehicle[] }) {
 									<p className="mb-3 text-[13px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
 										Your budget could drive home
 									</p>
-									<div className="relative overflow-hidden rounded-[22px] ring-1 ring-border transition-[box-shadow] group-hover:ring-border-strong">
+									<div className="relative overflow-hidden rounded-lg ring-1 ring-border transition-[box-shadow] group-hover:ring-border-strong">
 										<VehiclePhoto
 											photo={hero.photos[0]}
 											alt={`${hero.fullTitle}, ${hero.exteriorColor}`}
 											sizes="(min-width: 1024px) 640px, 92vw"
 											priority
 										/>
-										<span className="absolute right-4 bottom-4 grid size-10 place-items-center rounded-full bg-white text-[#0a0a0a] shadow-lg transition-transform group-hover:-translate-y-0.5">
+										<span className="absolute right-4 bottom-4 grid size-10 place-items-center rounded-full bg-white text-[#0a0a0a] shadow-float transition-transform group-hover:-translate-y-0.5">
 											<ArrowUpRight className="size-[18px]" />
 										</span>
 									</div>
@@ -205,7 +205,7 @@ export function BudgetFinder({ vehicles }: { vehicles: Vehicle[] }) {
 								initial={{ opacity: 0 }}
 								animate={{ opacity: 1 }}
 								exit={{ opacity: 0 }}
-								className="grid aspect-[3/2] place-content-center justify-items-center gap-2 rounded-[22px] border border-dashed border-border-strong p-8 text-center"
+								className="grid aspect-[3/2] place-content-center justify-items-center gap-2 rounded-lg border border-dashed border-border-strong p-8 text-center"
 							>
 								<p className="text-xl font-semibold tracking-[-0.02em]">
 									Nudge the budget up a little.
@@ -250,7 +250,7 @@ export function BudgetFinder({ vehicles }: { vehicles: Vehicle[] }) {
 								>
 									<div
 										className={cn(
-											"overflow-hidden rounded-[18px] ring-1 ring-border transition-[box-shadow] group-hover:ring-border-strong",
+											"overflow-hidden rounded-lg ring-1 ring-border transition-[box-shadow] group-hover:ring-border-strong",
 										)}
 									>
 										<VehiclePhoto
