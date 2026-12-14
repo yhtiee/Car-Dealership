@@ -71,7 +71,7 @@ export function SellTradeSection() {
 								key={key}
 								to={to}
 								className={cn(
-									"group relative isolate flex min-w-0 flex-col overflow-hidden rounded-[32px] p-6 text-foreground shadow-[0_40px_80px_-50px_rgb(60_40_0/0.55)] transition-[flex-grow] duration-500 ease-out-expo sm:p-9 lg:flex-1 lg:hover:flex-[1.3]",
+									"group relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl p-6 text-foreground transition-[flex-grow] duration-500 ease-out-expo sm:p-9 lg:flex-1 lg:hover:flex-[1.3]",
 									theme,
 								)}
 							>
@@ -81,7 +81,7 @@ export function SellTradeSection() {
 								/>
 
 								<div className="flex items-center justify-between gap-4">
-									<span className="inline-flex items-center gap-2 rounded-full border border-border-strong px-3.5 py-1.5 text-[13px] font-semibold">
+									<span className="inline-flex items-center gap-2 rounded-md border border-border-strong px-3.5 py-1.5 text-[13px] font-semibold">
 										<Icon className="size-4 text-brand" /> {label}
 									</span>
 									<span className="font-mono text-xs text-muted-foreground tabular-nums">

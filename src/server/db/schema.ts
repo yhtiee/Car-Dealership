@@ -900,3 +900,58 @@ export const dmsSyncRunsTable = pgTable("dms_sync_runs", {
 		.defaultNow(),
 	finishedAt: timestamp("finished_at", { withTimezone: true }),
 });
+
+/** Blog posts (public /blog, managed in Admin → Blog). Body is Markdown. */
+export const blogPostsTable = pgTable("blog_posts", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	slug: text("slug").notNull().unique(),
+	title: text("title").notNull(),
+	excerpt: text("excerpt").notNull().default(""),
+	contentMd: text("content_md").notNull().default(""),
+	coverImageUrl: text("cover_image_url").notNull().default(""),
+	coverImageAlt: text("cover_image_alt").notNull().default(""),
+	coverStoragePath: text("cover_storage_path").notNull().default(""),
+	seoTitle: text("seo_title").notNull().default(""),
+	seoDescription: text("seo_description").notNull().default(""),
+	targetKeyword: text("target_keyword").notNull().default(""),
+	category: text("category").notNull().default(""),
+	tags: text("tags").array().notNull().default([]),
+	authorName: text("author_name").notNull().default("Auto Royal Team"),
+	/** draft | published (published + future publishedAt = scheduled) */
+	status: text("status").notNull().default("draft"),
+	publishedAt: timestamp("published_at", { withTimezone: true }),
+	readingMinutes: integer("reading_minutes").notNull().default(1),
+	createdBy: uuid("created_by").references(() => adminUsersTable.id, {
+		onDelete: "set null",
+	}),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+/** Images uploaded for blog posts; files live in the public blog-media bucket under blog/. */
+export const blogMediaTable = pgTable("blog_media", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	postId: uuid("post_id").references(() => blogPostsTable.id, {
+		onDelete: "set null",
+	}),
+	storagePath: text("storage_path").notNull().unique(),
+	publicUrl: text("public_url").notNull(),
+	altText: text("alt_text").notNull().default(""),
+	mimeType: text("mime_type").notNull().default(""),
+	sizeBytes: integer("size_bytes").notNull().default(0),
+	width: integer("width"),
+	height: integer("height"),
+	uploadedBy: uuid("uploaded_by").references(() => adminUsersTable.id, {
+		onDelete: "set null",
+	}),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+export type BlogPostRow = typeof blogPostsTable.$inferSelect;
+export type BlogMediaRow = typeof blogMediaTable.$inferSelect;

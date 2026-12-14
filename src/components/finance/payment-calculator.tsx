@@ -87,11 +87,11 @@ export function PaymentCalculator({
 				</div>
 				<fieldset className="lg:col-span-2">
 					<legend className="mb-1 text-sm text-text-2">Term (months)</legend>
-					<div className="grid grid-cols-5 gap-1 rounded-full border bg-surface-inset p-1">
+					<div className="grid grid-cols-5 gap-1 rounded-lg border bg-surface-inset p-1">
 						{TERMS.map((t) => (
 							<label
 								key={t}
-								className="relative grid min-h-[42px] cursor-pointer place-items-center rounded-full text-[15px] font-semibold text-muted-foreground transition-colors has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring"
+								className="relative grid min-h-[42px] cursor-pointer place-items-center rounded-md text-[15px] font-semibold text-muted-foreground transition-colors has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring"
 							>
 								<input
 									type="radio"
@@ -134,7 +134,7 @@ export function PaymentCalculator({
 				</div>
 			</div>
 			<div
-				className="rounded-[20px] border bg-surface-inset p-6"
+				className="rounded-xl border bg-surface-inset p-6"
 				aria-live="polite"
 			>
 				<p className="text-[13px] text-muted-foreground">

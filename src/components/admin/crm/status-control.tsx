@@ -180,7 +180,7 @@ function OutcomeDialog({
 	};
 
 	const pill =
-		"rounded-full border px-3 py-1.5 text-sm transition-colors aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background";
+		"rounded-md border px-3 py-1.5 text-sm transition-colors aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background";
 
 	return (
 		<Dialog open onOpenChange={(o) => !o && onClose()}>

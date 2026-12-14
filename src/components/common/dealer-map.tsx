@@ -66,7 +66,7 @@ export function DealerMap({
 						<button
 							type="button"
 							onClick={() => setLive(true)}
-							className="inline-flex min-h-11 items-center gap-2 rounded-full bg-invert px-4 text-sm font-semibold text-invert-foreground"
+							className="inline-flex min-h-11 items-center gap-2 rounded-md bg-invert px-4 text-sm font-semibold text-invert-foreground"
 						>
 							<MapPin className="size-4" /> Load interactive map
 						</button>
@@ -75,7 +75,7 @@ export function DealerMap({
 						href={googleMapsPlaceUrl(location)}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="inline-flex min-h-11 items-center gap-2 rounded-full border bg-background/90 px-4 text-sm font-semibold backdrop-blur"
+						className="inline-flex min-h-11 items-center gap-2 rounded-md border bg-background/90 px-4 text-sm font-semibold backdrop-blur"
 					>
 						<ExternalLink className="size-4" /> Open in Google Maps
 					</a>

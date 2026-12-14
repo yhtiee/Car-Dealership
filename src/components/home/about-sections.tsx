@@ -92,7 +92,7 @@ export function WhatWeDo() {
 					What We <span className="text-brand">Do</span>
 				</Header>
 
-				<ul className="grid gap-px overflow-hidden rounded-[28px] border bg-border sm:grid-cols-2 lg:grid-cols-3">
+				<ul className="grid gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-2 lg:grid-cols-3">
 					{SERVICES.map(({ Icon, title, text, to }, i) => (
 						<Reveal
 							as="li"
@@ -168,7 +168,7 @@ export function WhyAutoRoyal() {
 				</Header>
 
 				<div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-8">
-					<Reveal className="relative isolate flex min-h-[320px] flex-col justify-between overflow-hidden rounded-[28px] bg-[#0a0a0a] p-8 text-white lg:p-12">
+					<Reveal className="relative isolate flex min-h-[320px] flex-col justify-between overflow-hidden rounded-2xl bg-[#0a0a0a] p-8 text-white lg:p-12">
 						<span
 							aria-hidden
 							className="absolute -top-24 -right-24 -z-10 size-72 rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--acc-d)_45%,transparent),transparent)]"

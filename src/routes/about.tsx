@@ -70,8 +70,8 @@ function AboutPage() {
 							<span className="text-brand">we'd drive ourselves.</span>
 						</h1>
 						<p className="lead max-w-[38ch] lg:pb-2">
-							We offer quality pre-owned cars, SUVs and
-							trucks at competitive prices in Everett, WA.
+							We offer quality pre-owned cars, SUVs and trucks at competitive
+							prices in Everett, WA.
 						</p>
 					</div>
 				</div>
@@ -80,7 +80,7 @@ function AboutPage() {
 				<VehiclePhoto
 					photo="rav4"
 					alt="Quality pre-owned SUV ready for the road"
-					className="rounded-[28px]"
+					className="rounded-2xl"
 					sizes="(min-width: 1360px) 1280px, 100vw"
 					priority
 				/>
@@ -91,7 +91,7 @@ function AboutPage() {
 				className="container-page grid gap-10 py-24 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-center lg:gap-20 lg:py-32"
 				aria-label="A note from the owner"
 			>
-				<Reveal className="grid aspect-[4/5] place-content-center justify-items-center gap-2.5 rounded-[28px] border-[1.5px] border-dashed border-border-strong bg-surface-inset text-center text-sm text-muted-foreground">
+				<Reveal className="grid aspect-[4/5] place-content-center justify-items-center gap-2.5 rounded-2xl border-[1.5px] border-dashed border-border-strong bg-surface-inset text-center text-sm text-muted-foreground">
 					<User className="size-8" />
 					Owner portrait
 					<br />
@@ -156,7 +156,7 @@ function AboutPage() {
 				<Carousel label="Inside the dealership" variant="cards">
 					{INSIDE.map((x) => (
 						<figure key={x.photo}>
-							<div className="overflow-hidden rounded-[18px] ring-1 ring-border">
+							<div className="overflow-hidden rounded-lg ring-1 ring-border">
 								<VehiclePhoto
 									photo={x.photo}
 									alt={x.caption}
@@ -195,7 +195,7 @@ function AboutPage() {
 
 			{/* 6 · Visit band */}
 			<section className="container-page pb-24">
-				<div className="force-dark relative isolate overflow-hidden rounded-[28px] bg-black px-7 py-12 sm:px-12 lg:px-16 lg:py-20">
+				<div className="force-dark relative isolate overflow-hidden rounded-2xl bg-black px-7 py-12 sm:px-12 lg:px-16 lg:py-20">
 					<div
 						aria-hidden
 						className="absolute inset-0 -z-10 bg-[radial-gradient(60%_80%_at_100%_0%,var(--brand-soft),transparent_70%)]"

@@ -5,7 +5,7 @@ import { smsHref, trackContact } from "#/lib/contact-links";
 import { site } from "#/lib/site";
 
 const item =
-	"flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full text-[15px] font-semibold";
+	"flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-md text-[15px] font-semibold";
 
 /**
  * Thumb-reachable Call / Text / primary action on phones (PRD VDP-27, GL-03).
@@ -26,7 +26,7 @@ export function MobileActionBar({
 	return (
 		<nav
 			aria-label="Quick actions"
-			className={`fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-40 grid gap-1 rounded-full border border-glass-border bg-[var(--bar-bg)] p-1.5 shadow-float backdrop-blur-lg lg:hidden ${
+			className={`fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-40 grid gap-1 rounded-lg border border-glass-border bg-[var(--bar-bg)] p-1.5 shadow-float backdrop-blur-lg lg:hidden ${
 				hasPhone ? "grid-cols-[1fr_1fr_1.25fr]" : "grid-cols-[1fr_1.35fr]"
 			}`}
 		>

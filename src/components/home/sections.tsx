@@ -82,7 +82,7 @@ export function Categories({ counts }: { counts: Record<Category, number> }) {
 											{CATEGORY_META[c].blurb}
 										</span>
 									</div>
-									<span className="inline-flex flex-none items-center gap-1 rounded-full bg-chip px-3 py-1.5 text-[13px] font-semibold tabular-nums transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+									<span className="inline-flex flex-none items-center gap-1 rounded-md bg-chip px-3 py-1.5 text-[13px] font-semibold tabular-nums transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
 										{counts[c]} <ArrowRight className="size-3.5" />
 									</span>
 								</div>
@@ -140,10 +140,7 @@ export function SellBand() {
 						</Button>
 					</div>
 				</Reveal>
-				<Reveal
-					delay={80}
-					className="overflow-hidden rounded-3xl shadow-[0_30px_60px_-30px_rgb(0_0_0/0.35)]"
-				>
+				<Reveal delay={80} className="overflow-hidden rounded-3xl">
 					<img
 						src={photoUrl("key", 1200)}
 						alt="A hand holding out a car key"

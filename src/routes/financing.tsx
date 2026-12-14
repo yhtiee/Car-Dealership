@@ -149,7 +149,7 @@ function FinancingPage() {
 				aria-labelledby="enq-h"
 			>
 				<div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-12">
-					<Reveal className="force-dark relative isolate order-2 min-h-[300px] overflow-hidden rounded-[28px] bg-black lg:order-none lg:min-h-full">
+					<Reveal className="force-dark relative isolate order-2 min-h-[300px] overflow-hidden rounded-2xl bg-black lg:order-none lg:min-h-full">
 						<img
 							src={photoUrl("key", 1400)}
 							alt="A hand holding out a car key"
@@ -173,7 +173,7 @@ function FinancingPage() {
 					</Reveal>
 					<Reveal
 						delay={60}
-						className="rounded-[28px] border bg-card p-6 shadow-card sm:p-9 lg:p-12"
+						className="rounded-2xl border bg-card p-6 shadow-card sm:p-9 lg:p-12"
 					>
 						<p className="kicker">Financing enquiry</p>
 						<h2

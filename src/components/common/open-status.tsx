@@ -33,7 +33,7 @@ export function OpenStatus({
 		<p
 			className={cn(
 				"inline-flex min-h-6 items-center text-sm font-semibold",
-				pill && "min-h-10 rounded-full border bg-surface-inset px-3.5",
+				pill && "min-h-10 rounded-md border bg-surface-inset px-3.5",
 				className,
 			)}
 			aria-live="polite"
@@ -80,7 +80,7 @@ export function HoursTable({ className }: { className?: string }) {
 							<th scope="row" className="py-2.5 text-left font-[inherit]">
 								{DAY_NAMES[d]}
 								{today && (
-									<span className="ml-2 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold tracking-wide text-primary-foreground">
+									<span className="ml-2 rounded-sm bg-primary px-2 py-0.5 text-[11px] font-semibold tracking-wide text-primary-foreground">
 										Today
 									</span>
 								)}

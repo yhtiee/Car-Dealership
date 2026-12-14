@@ -41,7 +41,7 @@ export function LegalPage({
 						<Link
 							key={n.to}
 							to={n.to}
-							className="flex-none rounded-full px-4 py-2.5 text-[15px] font-medium text-text-2 hover:bg-hover hover:text-foreground lg:rounded-xl"
+							className="flex-none rounded-md px-4 py-2.5 text-[15px] font-medium text-text-2 hover:bg-hover hover:text-foreground lg:rounded-md"
 							activeProps={{
 								className: "bg-foreground !text-background hover:bg-foreground",
 								"aria-current": "page",
@@ -52,7 +52,7 @@ export function LegalPage({
 					))}
 				</nav>
 				<article className="max-w-[68ch]">
-					<div className="rounded-[22px] border bg-card p-6 shadow-card sm:p-8">
+					<div className="rounded-2xl border bg-card p-6 shadow-card sm:p-8">
 						<p className="kicker">In short</p>
 						<ul className="mt-4 grid gap-3">
 							{summary.map((s) => (

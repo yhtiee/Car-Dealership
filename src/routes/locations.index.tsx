@@ -57,8 +57,8 @@ function LocationsDirectoryPage() {
 										<span
 											className={
 												status.open
-													? "rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"
-													: "rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground"
+													? "rounded-sm bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"
+													: "rounded-sm bg-muted px-3 py-1 text-xs font-medium text-muted-foreground"
 											}
 										>
 											{status.label}

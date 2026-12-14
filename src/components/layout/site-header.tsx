@@ -94,7 +94,7 @@ export function SiteHeader() {
 						<Link
 							key={n.to}
 							to={n.to}
-							className="relative rounded-full px-3 py-2.5 text-text-2 transition-colors hover:bg-hover hover:text-foreground xl:px-3.5"
+							className="relative rounded-md px-3 py-2.5 text-text-2 transition-colors hover:bg-hover hover:text-foreground xl:px-3.5"
 							activeProps={{
 								className:
 									"!text-foreground after:absolute after:inset-x-3 after:bottom-1 after:h-0.5 after:rounded-full after:bg-brand xl:after:inset-x-3.5",
@@ -109,7 +109,7 @@ export function SiteHeader() {
 					{site.tel && site.phone && (
 						<a
 							href={`tel:${site.tel}`}
-							className="hidden min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-text-2 hover:text-foreground lg:inline-flex"
+							className="hidden min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-text-2 hover:text-foreground lg:inline-flex"
 							aria-label={`Call ${site.phone}`}
 						>
 							<Phone className="size-4" />
@@ -184,7 +184,7 @@ function MobileMenu() {
 					<div className="flex items-center justify-between gap-3 border-t pt-3 text-[13px] text-muted-foreground">
 						<span>Appearance</span>
 						<fieldset
-							className="grid grid-cols-2 gap-1 rounded-full border bg-surface-inset p-1"
+							className="grid grid-cols-2 gap-1 rounded-lg border bg-surface-inset p-1"
 							aria-label="Appearance"
 						>
 							{(["dark", "light"] as Theme[]).map((t) => (
@@ -193,7 +193,7 @@ function MobileMenu() {
 									type="button"
 									aria-pressed={theme === t}
 									onClick={() => setTheme(t)}
-									className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-semibold capitalize aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+									className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-3 text-[13px] font-semibold capitalize aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
 								>
 									{t === "dark" ? (
 										<Moon className="size-3.5" />

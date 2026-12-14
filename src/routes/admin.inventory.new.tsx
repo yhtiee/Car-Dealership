@@ -1,6 +1,6 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
-import { ArrowLeft, Check, ChevronRight, Save } from "lucide-react";
+import { Check, ChevronRight, Save } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DetailsStep } from "#/components/admin/vehicle-form/details-step";
@@ -248,11 +248,6 @@ function AddVehiclePage() {
 			{/* Top header & auto-save indicator */}
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div className="flex items-center gap-2.5">
-					<Button asChild variant="ghost" size="admin-icon">
-						<Link to="/admin/inventory" aria-label="Back to inventory">
-							<ArrowLeft className="size-4" />
-						</Link>
-					</Button>
 					<div>
 						<h2 className="text-base font-semibold tracking-tight">
 							{draft.make && draft.model

@@ -25,7 +25,7 @@ export const ROLE_LABELS: Record<AdminRole, string> = {
 export const ROLE_DESCRIPTIONS: Record<AdminRole, string> = {
 	owner: "Full access to every lot, team member, integration and setting.",
 	manager:
-		"Manage inventory, pricing, leads and exports without user or integration settings.",
+		"Manage inventory, pricing, leads, blog posts and exports without user or integration settings.",
 	sales: "Work leads, appointments and customers; read-only inventory.",
 	inventory_photo:
 		"Add and edit vehicle details and photos; no pricing changes or deletions.",
@@ -50,6 +50,7 @@ export const ALL_PERMISSIONS = [
 	"integrations.manage",
 	"locations.manage",
 	"team.manage",
+	"blog.manage",
 ] as const;
 export type Permission = (typeof ALL_PERMISSIONS)[number];
 
@@ -75,6 +76,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, readonly Permission[]> = {
 		"reservations.refund",
 		"analytics.read",
 		"backup.export",
+		"blog.manage",
 	],
 	sales: [
 		"inventory.read",

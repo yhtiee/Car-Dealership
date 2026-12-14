@@ -178,7 +178,7 @@ export function Hero({ options }: { options: SearchOptions }) {
 					</div>
 					{/* White text on a dark glass bar in both themes, so it reads over any photo.
 					    Phones: three equal columns (icon over title); sm and up: one row with sub-lines. */}
-					<ul className="mx-auto mt-8 grid w-full max-w-[420px] grid-cols-3 divide-x divide-white/15 rounded-2xl border border-white/15 bg-black/55 py-3 text-white backdrop-blur-md sm:flex sm:w-fit sm:max-w-none sm:justify-center sm:gap-x-8 sm:divide-x-0 sm:rounded-full sm:px-7 sm:py-3">
+					<ul className="mx-auto mt-8 grid w-full max-w-[420px] grid-cols-3 divide-x divide-white/15 rounded-2xl border border-white/15 bg-black/55 py-3 text-white backdrop-blur-md sm:flex sm:w-fit sm:max-w-none sm:justify-center sm:gap-x-8 sm:divide-x-0 sm:px-7 sm:py-3">
 						{HERO_FEATURES.map(({ Icon, title, short, sub }) => (
 							<li
 								key={title}
@@ -298,7 +298,7 @@ function FieldSelect({
 					className={
 						bar
 							? "h-auto! w-full cursor-pointer border-0 bg-transparent! p-0 py-0.5 text-base font-medium text-foreground shadow-none hover:bg-transparent! focus-visible:ring-0 [&_svg]:opacity-70"
-							: "h-[52px]! w-full cursor-pointer rounded-[14px] border-input bg-surface-inset! px-4 text-base text-foreground shadow-none hover:bg-surface-inset! focus-visible:border-brand focus-visible:ring-[3px] focus-visible:ring-brand-soft"
+							: "h-[52px]! w-full cursor-pointer rounded-md border-input bg-surface-inset! px-4 text-base text-foreground shadow-none hover:bg-surface-inset! focus-visible:border-brand focus-visible:ring-[3px] focus-visible:ring-brand-soft"
 					}
 				>
 					<SelectValue placeholder={placeholder} />
@@ -418,7 +418,7 @@ function HeroSearch({
 					role="search"
 					aria-label="Search used cars"
 					onSubmit={submit}
-					className="grid grid-cols-[repeat(4,minmax(0,1fr))_auto] items-center rounded-[24px] border border-glass-border bg-card p-3 shadow-float backdrop-blur-xl [&>div:nth-child(4)]:border-r-0"
+					className="grid grid-cols-[repeat(4,minmax(0,1fr))_auto] items-center rounded-2xl border border-glass-border bg-card p-3 shadow-float backdrop-blur-xl [&>div:nth-child(4)]:border-r-0"
 				>
 					{fields}
 					<Button

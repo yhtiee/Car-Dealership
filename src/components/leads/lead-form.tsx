@@ -28,9 +28,9 @@ import { submitLead } from "#/server/leads.functions";
 import type { Vehicle } from "#/types/vehicle";
 
 export const inputCls =
-	"min-h-[52px] w-full rounded-[14px] border border-input bg-surface-inset px-4 text-base text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-placeholder focus:border-brand focus:ring-[3px] focus:ring-brand-soft aria-invalid:border-destructive";
+	"min-h-[52px] w-full rounded-md border border-input bg-surface-inset px-4 text-base text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-placeholder focus:border-brand focus:ring-[3px] focus:ring-brand-soft aria-invalid:border-destructive";
 export const selectTriggerCls =
-	"h-[52px]! w-full cursor-pointer rounded-[14px] border-input bg-surface-inset! px-4 text-base text-foreground shadow-none hover:bg-surface-inset! focus-visible:border-brand focus-visible:ring-[3px] focus-visible:ring-brand-soft aria-invalid:border-destructive";
+	"h-[52px]! w-full cursor-pointer rounded-md border-input bg-surface-inset! px-4 text-base text-foreground shadow-none hover:bg-surface-inset! focus-visible:border-brand focus-visible:ring-[3px] focus-visible:ring-brand-soft aria-invalid:border-destructive";
 
 type StepId = "when" | "offer" | "situation" | "topic" | "you" | "reach";
 
@@ -387,7 +387,7 @@ export function LeadForm({
 			</span>
 		);
 	const pill =
-		"inline-flex min-h-11 items-center justify-center rounded-full border border-border-strong px-4 text-sm font-medium text-text-2 transition-colors hover:border-foreground aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background";
+		"inline-flex min-h-11 items-center justify-center rounded-md border border-border-strong px-4 text-sm font-medium text-text-2 transition-colors hover:border-foreground aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background";
 	const choice =
 		"rounded-2xl border border-border-strong text-left transition-colors hover:border-foreground aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:shadow-[inset_0_0_0_1px_var(--brand)]";
 	const yesNo = (k: "hasTrade" | "needsFinance", q: string) => (
@@ -426,7 +426,7 @@ export function LeadForm({
 			}}
 		>
 			{vehicle && i === 0 && (
-				<div className="flex items-center gap-3 rounded-[14px] border bg-surface-inset p-2.5">
+				<div className="flex items-center gap-3 rounded-lg border bg-surface-inset p-2.5">
 					<VehiclePhoto
 						photo={vehicle.photos[0]}
 						src={vehicle.coverImageUrl}

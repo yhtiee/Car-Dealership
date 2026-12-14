@@ -193,7 +193,7 @@ function InventoryPage() {
 								value={q}
 								onChange={(e) => setQ(e.target.value)}
 								placeholder="Search make, model, stock or VIN"
-								className="h-[52px] w-full rounded-full border border-border-strong bg-card pr-5 pl-12 text-base outline-none transition-[border-color,box-shadow] placeholder:text-placeholder focus:border-brand focus:ring-[3px] focus:ring-brand-soft"
+								className="h-[52px] w-full rounded-md border border-border-strong bg-card pr-5 pl-12 text-base outline-none transition-[border-color,box-shadow] placeholder:text-placeholder focus:border-brand focus:ring-[3px] focus:ring-brand-soft"
 							/>
 						</label>
 					</div>
@@ -222,7 +222,7 @@ function InventoryPage() {
 						>
 							<SelectTrigger
 								aria-label="Vehicle category"
-								className="h-10! w-full cursor-pointer rounded-full border-border-strong bg-card! px-4 text-sm font-semibold shadow-none"
+								className="h-10! w-full cursor-pointer rounded-md border-border-strong bg-card! px-4 text-sm font-semibold shadow-none"
 							>
 								<SelectValue placeholder="All categories" />
 							</SelectTrigger>
@@ -257,7 +257,7 @@ function InventoryPage() {
 									resetScroll={false}
 									aria-current={current ? "page" : undefined}
 									className={cn(
-										"inline-flex min-h-10 flex-none items-center rounded-full px-4 text-[15px] font-medium text-text-2 transition-colors hover:bg-hover hover:text-foreground",
+										"inline-flex min-h-10 flex-none items-center rounded-md px-4 text-[15px] font-medium text-text-2 transition-colors hover:bg-hover hover:text-foreground",
 										current &&
 											"bg-foreground text-background hover:bg-foreground hover:text-background",
 									)}
@@ -279,7 +279,7 @@ function InventoryPage() {
 							>
 								<SelectTrigger
 									aria-label="Dealership location"
-									className="h-10! min-w-[140px] cursor-pointer rounded-full border-border-strong bg-transparent! px-3.5 text-sm font-semibold shadow-none hover:border-foreground hover:bg-transparent!"
+									className="h-10! min-w-[140px] cursor-pointer rounded-md border-border-strong bg-transparent! px-3.5 text-sm font-semibold shadow-none hover:border-foreground hover:bg-transparent!"
 								>
 									<SelectValue placeholder="All locations" />
 								</SelectTrigger>
@@ -296,7 +296,7 @@ function InventoryPage() {
 						<button
 							type="button"
 							onClick={() => setFiltersOpen(true)}
-							className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border-strong px-3.5 text-sm font-semibold transition-colors hover:border-foreground sm:gap-2 sm:px-4"
+							className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-border-strong px-3.5 text-sm font-semibold transition-colors hover:border-foreground sm:gap-2 sm:px-4"
 						>
 							<SlidersHorizontal className="size-4" />
 							<span>Filters</span>
@@ -317,7 +317,7 @@ function InventoryPage() {
 							>
 								<SelectTrigger
 									aria-label="Sort by"
-									className="h-10! min-w-[164px] cursor-pointer rounded-full border-border-strong bg-transparent! px-4 text-sm font-semibold shadow-none hover:border-foreground hover:bg-transparent!"
+									className="h-10! min-w-[164px] cursor-pointer rounded-md border-border-strong bg-transparent! px-4 text-sm font-semibold shadow-none hover:border-foreground hover:bg-transparent!"
 								>
 									<SelectValue placeholder="Sort by" />
 								</SelectTrigger>
@@ -345,7 +345,7 @@ function InventoryPage() {
 										key={c.label}
 										type="button"
 										onClick={() => update(c.remove(search))}
-										className="inline-flex min-h-9 flex-none items-center gap-1.5 rounded-full bg-chip pr-2.5 pl-3.5 text-[13px] font-medium transition-colors hover:bg-border-strong"
+										className="inline-flex min-h-9 flex-none items-center gap-1.5 rounded-md bg-chip pr-2.5 pl-3.5 text-[13px] font-medium transition-colors hover:bg-border-strong"
 									>
 										{c.label}
 										<X className="size-3.5 opacity-70" aria-label="Remove" />
@@ -371,7 +371,7 @@ function InventoryPage() {
 									type="button"
 									aria-pressed={s.is(search)}
 									onClick={() => update(s.toggle(search))}
-									className="inline-flex min-h-9 flex-none items-center rounded-full border border-border px-3.5 text-[13px] font-medium text-text-2 transition-colors hover:border-border-strong hover:text-foreground"
+									className="inline-flex min-h-9 flex-none items-center rounded-md border border-border px-3.5 text-[13px] font-medium text-text-2 transition-colors hover:border-border-strong hover:text-foreground"
 								>
 									{s.label}
 								</button>
@@ -392,7 +392,7 @@ function InventoryPage() {
 						>
 							<SelectTrigger
 								aria-label="Sort by"
-								className="h-9! max-w-[200px] cursor-pointer rounded-full border-border-strong bg-card! px-3.5 text-[13px] font-medium shadow-none"
+								className="h-9! max-w-[200px] cursor-pointer rounded-md border-border-strong bg-card! px-3.5 text-[13px] font-medium shadow-none"
 							>
 								<SelectValue placeholder="Sort by" />
 							</SelectTrigger>

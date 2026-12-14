@@ -111,7 +111,7 @@ function BrandTile({ brand }: { brand: Brand }) {
 export function BrandCarousel() {
 	return (
 		<div className="brand-marquee">
-			<p className="mx-auto mb-4 w-fit rounded-full text-center text-[13px] font-semibold uppercase tracking-[0.24em] text-[#d4d4d4] light:bg-black/55 light:px-4 light:py-1.5 light:text-white light:backdrop-blur-md">
+			<p className="mx-auto mb-4 w-fit rounded-md text-center text-[13px] font-semibold uppercase tracking-[0.24em] text-[#d4d4d4] light:bg-black/55 light:px-4 light:py-1.5 light:text-white light:backdrop-blur-md">
 				Trusted brands
 			</p>
 			<div className="brand-marquee-view">
