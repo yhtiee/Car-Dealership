@@ -1,6 +1,7 @@
 import {
 	bigserial,
 	boolean,
+	customType,
 	doublePrecision,
 	integer,
 	jsonb,
@@ -112,6 +113,15 @@ export const vehiclesTable = pgTable("vehicles", {
 	disclosures: jsonb("disclosures").$type<string[]>().notNull().default([]),
 	customDisclosure: text("custom_disclosure").notNull().default(""),
 	historyReportUrl: text("history_report_url").notNull().default(""),
+	/** as_is | implied_only | dealer_limited | manufacturer | service_contract (FTC Buyers Guide). */
+	warrantyType: text("warranty_type").notNull().default("as_is"),
+	warrantyDetails: text("warranty_details").notNull().default(""),
+	/** Link to this vehicle's FTC Buyers Guide (PDF), if published. */
+	buyersGuideUrl: text("buyers_guide_url").notNull().default(""),
+	/** Promotional offer: shown only until promoExpiresAt. */
+	promoLabel: text("promo_label").notNull().default(""),
+	promoConditions: text("promo_conditions").notNull().default(""),
+	promoExpiresAt: timestamp("promo_expires_at", { withTimezone: true }),
 	features: jsonb("features")
 		.$type<Record<string, string[]>>()
 		.notNull()
@@ -403,7 +413,24 @@ export const leadsTable = pgTable("leads", {
 	phone: text("phone").notNull(),
 	contactPreference: text("contact_preference").notNull().default("call"),
 	message: text("message").notNull().default(""),
+	/** Texts about this enquiry (transactional). */
 	smsConsent: boolean("sms_consent").notNull().default(false),
+	/** Optional, unchecked-by-default marketing consents (never a condition of purchase). */
+	marketingEmailConsent: boolean("marketing_email_consent")
+		.notNull()
+		.default(false),
+	marketingSmsConsent: boolean("marketing_sms_consent")
+		.notNull()
+		.default(false),
+	/** Exact checkbox wording the customer saw, keyed by consent (proof of consent). */
+	consentText: jsonb("consent_text")
+		.$type<Record<string, string>>()
+		.notNull()
+		.default({}),
+	consentCapturedAt: timestamp("consent_captured_at", { withTimezone: true }),
+	marketingOptedOutAt: timestamp("marketing_opted_out_at", {
+		withTimezone: true,
+	}),
 	vehicleId: integer("vehicle_id").references(() => vehiclesTable.id, {
 		onDelete: "set null",
 	}),
@@ -955,3 +982,36 @@ export const blogMediaTable = pgTable("blog_media", {
 
 export type BlogPostRow = typeof blogPostsTable.$inferSelect;
 export type BlogMediaRow = typeof blogMediaTable.$inferSelect;
+
+/** Contacts who unsubscribed from marketing (applies to every lead with that address). */
+export const marketingOptOutsTable = pgTable("marketing_opt_outs", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	/** email | sms */
+	channel: text("channel").notNull(),
+	/** Lower-cased email or E.164-ish digits. */
+	address: text("address").notNull(),
+	source: text("source").notNull().default(""),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+	dataType: () => "bytea",
+});
+
+/** Automatic daily backups: gzip-compressed JSON (vehicles, leads, locations, settings). */
+export const backupSnapshotsTable = pgTable("backup_snapshots", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	trigger: text("trigger").notNull().default("cron"),
+	filename: text("filename").notNull(),
+	recordCounts: jsonb("record_counts")
+		.$type<Record<string, number>>()
+		.notNull()
+		.default({}),
+	sizeBytes: integer("size_bytes").notNull().default(0),
+	payloadGzip: bytea("payload_gzip").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});

@@ -4,6 +4,7 @@ import { Reveal } from "#/components/common/reveal";
 import { Breadcrumbs } from "#/components/layout/page-header";
 import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
 import type { PhotoKey } from "#/lib/images";
+import { disclosures } from "#/lib/site";
 import type { Vehicle } from "#/types/vehicle";
 import { SellFlow } from "./sell-flow";
 
@@ -28,14 +29,20 @@ export function SellTradePage({
 	const timeline = sell
 		? [
 				["Today", "Three short steps: your car, photos, your details."],
-				["Within 1 business day", "We send a real, no-obligation offer."],
-				["When it suits you", "A quick look at the car in Everett."],
-				["Same day", "Get paid. We handle any loan payoff."],
+				[
+					"Within 1 business day",
+					"We send a preliminary, no-obligation offer.",
+				],
+				[
+					"When it suits you",
+					"We inspect the car in Everett and verify the title.",
+				],
+				["Once verified", "Get paid. We confirm and handle any loan payoff."],
 			]
 		: [
 				["Today", "Pick your next car (optional) and tell us about yours."],
-				["Within 1 business day", "We send your trade-in value."],
-				["When it suits you", "Test drive, quick look at your trade."],
+				["Within 1 business day", "We send a preliminary trade-in value."],
+				["When it suits you", "Test drive while we inspect your trade."],
 				["Same day", "Drive home in your next car."],
 			];
 
@@ -53,13 +60,14 @@ export function SellTradePage({
 						<h1 className="max-w-[14ch] font-semibold leading-[0.98] tracking-[-0.045em] text-[clamp(44px,6vw,84px)]">
 							{sell ? "Sell your car." : "Trade in."}{" "}
 							<span className="text-brand">
-								{sell ? "Get a real number." : "Trade up."}
+								{sell ? "Get a fair number." : "Trade up."}
 							</span>
 						</h1>
 						<p className="lead max-w-[40ch] lg:pb-2">
 							{sell ? (
 								<>
-									A real offer within one business day. Trading in instead?{" "}
+									A preliminary offer, usually within one business day. Trading
+									in instead?{" "}
 									<Link
 										to="/trade-in"
 										className="font-semibold text-foreground underline decoration-brand underline-offset-4"
@@ -131,6 +139,9 @@ export function SellTradePage({
 						<ShieldCheck className="mt-0.5 size-[18px] flex-none text-brand" />
 						We only ask for what we need to value your car. Never your SSN or
 						bank details.
+					</p>
+					<p className="text-[13px] leading-relaxed text-muted-foreground">
+						{disclosures.preliminaryOffer}
 					</p>
 				</aside>
 			</section>

@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { useEffect, useState } from "react";
+import { useDealer } from "#/lib/dealer";
 import {
 	DAY_NAMES,
 	hoursLabel,
@@ -11,12 +12,16 @@ import {
 
 /** Computed on the client only (time-dependent), so server and client HTML always match. */
 function useNow() {
+	const { timeZone } = useDealer();
 	const [now, setNow] = useState<ReturnType<typeof localNow> | null>(null);
 	useEffect(() => {
-		setNow(localNow());
-		const id = window.setInterval(() => setNow(localNow()), 60_000);
+		setNow(localNow(new Date(), timeZone));
+		const id = window.setInterval(
+			() => setNow(localNow(new Date(), timeZone)),
+			60_000,
+		);
 		return () => window.clearInterval(id);
-	}, []);
+	}, [timeZone]);
 	return now;
 }
 
@@ -27,8 +32,9 @@ export function OpenStatus({
 	className?: string;
 	pill?: boolean;
 }) {
+	const { hours } = useDealer();
 	const now = useNow();
-	const s: Status | null = now ? openStatus(now) : null;
+	const s: Status | null = now ? openStatus(now, hours) : null;
 	return (
 		<p
 			className={cn(
@@ -62,6 +68,7 @@ export function OpenStatus({
 }
 
 export function HoursTable({ className }: { className?: string }) {
+	const { hours } = useDealer();
 	const now = useNow();
 	return (
 		<table className={cn("w-full text-[15px]", className)}>
@@ -85,7 +92,7 @@ export function HoursTable({ className }: { className?: string }) {
 									</span>
 								)}
 							</th>
-							<td className="py-2.5 text-right">{hoursLabel(d)}</td>
+							<td className="py-2.5 text-right">{hoursLabel(d, hours)}</td>
 						</tr>
 					);
 				})}

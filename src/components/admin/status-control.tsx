@@ -31,7 +31,7 @@ const STATUS_STYLE: Record<
 	pending: {
 		dot: "bg-warning",
 		badge: "border-warning/25 bg-warning/10 text-warning",
-		label: "Pending",
+		label: "Sale Pending",
 	},
 	sold: {
 		dot: "bg-muted-foreground",

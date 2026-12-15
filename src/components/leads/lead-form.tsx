@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, Info, Loader2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { MarketingConsents } from "#/components/leads/marketing-consents";
 import {
 	HoneypotField,
 	leadSubmitErrorMessage,
@@ -18,12 +19,18 @@ import {
 	SelectValue,
 } from "#/components/ui/select";
 import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
+import { useDealer } from "#/lib/dealer";
 import { CREDIT_BANDS } from "#/lib/finance";
 import { money } from "#/lib/format";
-import { DAY_NAMES, formatHour } from "#/lib/hours";
+import { DAY_NAMES, formatHour, type Hours } from "#/lib/hours";
 import { getLeadAttribution } from "#/lib/lead-attribution";
-import { type LeadType, leadSchema } from "#/lib/leads";
-import { site } from "#/lib/site";
+import {
+	CONSENT_TEXT,
+	containsSensitiveFinancialInfo,
+	type LeadType,
+	leadSchema,
+	SENSITIVE_MSG,
+} from "#/lib/leads";
 import { submitLead } from "#/server/leads.functions";
 import type { Vehicle } from "#/types/vehicle";
 
@@ -67,7 +74,6 @@ const DOWN = [
 	"$5,000 – $10,000",
 	"$10,000+",
 ];
-const SSN = /\b\d{3}[- ]?\d{2}[- ]?\d{4}\b/;
 
 function copyFor(
 	step: StepId,
@@ -127,6 +133,8 @@ interface Values {
 	message: string;
 	consent: boolean;
 	smsConsent: boolean;
+	marketingEmailConsent: boolean;
+	marketingSmsConsent: boolean;
 	preferredDate: string;
 	preferredTime: string;
 	offerAmount: string;
@@ -138,9 +146,12 @@ interface Values {
 	subject: string;
 }
 
-function timeSlots(date: string): { closed: boolean; slots: string[] } {
+function timeSlots(
+	date: string,
+	hours: Hours,
+): { closed: boolean; slots: string[] } {
 	if (!date) return { closed: false, slots: [] };
-	const h = site.hours[new Date(`${date}T12:00:00`).getDay()];
+	const h = hours[new Date(`${date}T12:00:00`).getDay()];
 	if (!h) return { closed: true, slots: [] };
 	const slots: string[] = [];
 	for (let x = h[0]; x < h[1] - 0.5; x++)
@@ -176,6 +187,7 @@ export function LeadForm({
 	/** "sheet" when rendered inside a side panel (no mobile action bar to clear). */
 	placement?: "page" | "sheet";
 }) {
+	const dealer = useDealer();
 	const uid = useId();
 	const steps: StepId[] =
 		type === "sell" || type === "trade" || type === "quote"
@@ -200,6 +212,8 @@ export function LeadForm({
 		message: "",
 		consent: false,
 		smsConsent: false,
+		marketingEmailConsent: false,
+		marketingSmsConsent: false,
 		preferredDate: "",
 		preferredTime: "",
 		offerAmount: "",
@@ -234,9 +248,7 @@ export function LeadForm({
 		if (s === "reach") {
 			if (type === "contact" && v.message.trim().length < 2)
 				e.message = "Please add a message.";
-			if (SSN.test(v.message))
-				e.message =
-					"Please remove anything that looks like a Social Security number. We never collect it here.";
+			if (containsSensitiveFinancialInfo(v.message)) e.message = SENSITIVE_MSG;
 			if (!v.consent) e.consent = "Please confirm so we can reply.";
 		}
 		setErrors(e);
@@ -307,6 +319,8 @@ export function LeadForm({
 				message: v.message,
 				consent: true,
 				smsConsent: v.smsConsent,
+				marketingEmailConsent: v.marketingEmailConsent,
+				marketingSmsConsent: v.marketingSmsConsent,
 				stock: vehicle?.stock,
 				preferredDate: type === "test_drive" ? v.preferredDate : undefined,
 				preferredTime: type === "test_drive" ? v.preferredTime : undefined,
@@ -408,7 +422,7 @@ export function LeadForm({
 			</div>
 		</fieldset>
 	);
-	const slots = timeSlots(v.preferredDate);
+	const slots = timeSlots(v.preferredDate, dealer.hours);
 
 	return (
 		<form
@@ -768,7 +782,7 @@ export function LeadForm({
 										checked={v.consent}
 										onChange={(e) => set("consent", e.target.checked)}
 									/>
-									I agree to be contacted about my enquiry.
+									{CONSENT_TEXT.contact}
 								</label>
 								{err("consent")}
 							</div>
@@ -779,9 +793,14 @@ export function LeadForm({
 									checked={v.smsConsent}
 									onChange={(e) => set("smsConsent", e.target.checked)}
 								/>
-								Text me about this enquiry. Msg &amp; data rates may apply.
-								Reply STOP to opt out.
+								{CONSENT_TEXT.sms}
 							</label>
+							<MarketingConsents
+								email={v.marketingEmailConsent}
+								sms={v.marketingSmsConsent}
+								onEmail={(c) => set("marketingEmailConsent", c)}
+								onSms={(c) => set("marketingSmsConsent", c)}
+							/>
 							<TurnstileWidget
 								action={`lead_${type}`}
 								onToken={spam.setTurnstileToken}

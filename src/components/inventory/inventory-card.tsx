@@ -3,10 +3,10 @@ import type * as React from "react";
 import { isFresh, StatusBadge } from "#/components/vehicle/status-badge";
 import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
 import { trackContact } from "#/lib/contact-links";
+import { useDealer } from "#/lib/dealer";
 import { estimateMonthly } from "#/lib/finance";
 import { miles, money } from "#/lib/format";
-import { site } from "#/lib/site";
-import type { Vehicle } from "#/types/vehicle";
+import { activePromo, type Vehicle } from "#/types/vehicle";
 
 /**
  * Quiet inventory card: photo first, two lines of text, one small Call button (PRD CM-01).
@@ -22,6 +22,7 @@ export function InventoryCard({
 	onOpen: (v: Vehicle) => void;
 	priority?: boolean;
 }) {
+	const dealer = useDealer();
 	const onClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
 		if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
 			return;
@@ -33,6 +34,7 @@ export function InventoryCard({
 		!v.callForPrice &&
 		typeof v.previousPrice === "number" &&
 		v.previousPrice > v.price;
+	const promo = activePromo(v);
 	return (
 		<div className="relative min-w-0">
 			<a
@@ -55,6 +57,11 @@ export function InventoryCard({
 						hideFresh
 						className="absolute top-3 left-3 z-[2]"
 					/>
+					{promo && (
+						<span className="absolute top-3 right-3 z-[2] max-w-[60%] truncate rounded-sm bg-primary px-2 py-1 text-[11px] font-semibold text-primary-foreground">
+							{promo.label}
+						</span>
+					)}
 					<span
 						aria-hidden
 						className="absolute right-3 bottom-3 z-[2] grid size-9 translate-y-1 place-items-center rounded-full bg-white text-[#0a0a0a] opacity-0 shadow-float transition-[opacity,transform] duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:opacity-100"
@@ -111,12 +118,12 @@ export function InventoryCard({
 				</p>
 			</a>
 			{/* Sibling of the card link (a link can't sit inside a link); sits on the photo. */}
-			{site.tel && v.status !== "sold" && (
+			{dealer.tel && v.status !== "sold" && (
 				<a
-					href={`tel:${site.tel}`}
+					href={`tel:${dealer.tel}`}
 					onClick={() => trackContact("call", v.stock)}
 					aria-label={`Call about the ${v.fullTitle}`}
-					title={site.phone ? `Call ${site.phone}` : "Call"}
+					title={dealer.phone ? `Call ${dealer.phone}` : "Call"}
 					className="absolute top-3 right-3 z-[3] grid size-9 place-items-center rounded-full bg-white/90 text-[#0a0a0a] shadow-float backdrop-blur transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2"
 				>
 					<Phone className="size-4" />

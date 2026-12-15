@@ -18,6 +18,8 @@ const sampleLead: Lead = {
 	message: 'Interested in seeing the car Saturday <script>alert("x")</script>',
 	consent: true,
 	smsConsent: true,
+	marketingEmailConsent: false,
+	marketingSmsConsent: false,
 	preferredDate: "2026-12-14",
 	preferredTime: "11 AM – 12 PM",
 };

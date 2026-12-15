@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { Accordion as AccordionPrimitive } from "radix-ui";
 import { Reveal } from "#/components/common/reveal";
-import { DAY_NAMES, hoursLabel, WEEK_ORDER } from "#/lib/hours";
+import { type DealerInfo, FALLBACK_DEALER, useDealer } from "#/lib/dealer";
+import { hoursSummary } from "#/lib/hours";
 import { site } from "#/lib/site";
 
 /** Shared centred header, same scale as the other home sections. */
@@ -76,7 +77,7 @@ const SERVICES = [
 	{
 		Icon: FileSearch,
 		title: "History reports",
-		text: "Every car comes with its history report, so you know exactly what you're buying.",
+		text: "Listings link to the vehicle history report where one is available, so you can check a car's past.",
 		to: "/inventory",
 	},
 ] as const;
@@ -144,7 +145,7 @@ const REASONS = [
 	},
 	{
 		title: "Prices you can see",
-		text: "Every price is posted online with fees shown. No surprises at the desk.",
+		text: "Every price is posted online and fees are disclosed up front. No surprises at the desk.",
 	},
 	{
 		title: "No pressure, ever",
@@ -152,7 +153,7 @@ const REASONS = [
 	},
 	{
 		title: "Local and accountable",
-		text: `A licensed Everett dealership (DL #${site.dealerLicence}). We're here after the sale, not just before it.`,
+		text: `A licensed Everett dealership (WA Dealer License #${site.dealerLicence}). We're here after the sale, not just before it.`,
 	},
 ];
 
@@ -186,7 +187,7 @@ export function WhyAutoRoyal() {
 								<span className="text-acc-d-text">Drive with Confidence.</span>
 							</p>
 							<p className="mt-5 text-sm text-white/65">
-								{site.name} · {site.address.city}, {site.address.region}
+								{site.name} · Everett, WA
 							</p>
 						</div>
 					</Reveal>
@@ -224,59 +225,50 @@ export function WhyAutoRoyal() {
 /* FAQ                                                                 */
 /* ------------------------------------------------------------------ */
 
-/** "Monday – Saturday: 10 AM – 4 PM, Sunday: Closed" from site.hours. */
-function hoursSummary(): string {
-	const groups: { from: number; to: number; label: string }[] = [];
-	for (const d of WEEK_ORDER) {
-		const label = hoursLabel(d);
-		const last = groups.at(-1);
-		if (last && last.label === label) last.to = d;
-		else groups.push({ from: d, to: d, label });
-	}
-	return groups
-		.map(
-			(g) =>
-				`${DAY_NAMES[g.from]}${g.from === g.to ? "" : ` – ${DAY_NAMES[g.to]}`}: ${g.label}`,
-		)
-		.join(", ");
+/** FAQ answers that mention the address or hours use the dealer details from Admin → Locations. */
+export function buildFaqs(d: DealerInfo): { q: string; a: string }[] {
+	return [
+		{
+			q: "Do you offer financing?",
+			a: "Yes. Send us a short financing inquiry and we'll explain the options available through our lending partners. A financing inquiry is not a credit application: our website forms never ask for your SSN or bank details. You're always welcome to use your own bank or credit union instead. All financing is subject to credit approval.",
+		},
+		{
+			q: "Can I trade in my current car?",
+			a: "Yes. Tell us about your car and we'll come back with a preliminary offer, usually within one business day. You can put it toward any car on our lot. All preliminary offers are subject to physical inspection, ownership and title verification and loan payoff confirmation.",
+		},
+		{
+			q: "Will you buy my car even if I'm not buying one?",
+			a: "Yes. We buy cars outright. Send us the details and a few photos and we'll come back with a preliminary offer, subject to inspection and title verification.",
+		},
+		{
+			q: "Do your cars come with a history report?",
+			a: "Where a vehicle history report is available, the listing links to it so you can review the car's past before you commit. History reports may not reflect every accident or repair, so we always encourage an inspection and a test drive.",
+		},
+		{
+			q: "Can I test drive before I buy?",
+			a: "Of course. Book a test drive online or just ask. We'll have the car ready when you arrive. Please bring a valid driver's license.",
+		},
+		{
+			q: "Are your prices negotiable?",
+			a: "Our prices are posted online and fees are disclosed, so you know where you stand. You're always welcome to make an offer on any vehicle.",
+		},
+		{
+			q: "What if I can't find the car I want?",
+			a: "Use “Get a free car quote” and tell us the make, model, budget and timing. We'll look for the right car and get back to you.",
+		},
+		{
+			q: "Where are you and when are you open?",
+			a: `We're at ${d.fullAddress}. Hours: ${hoursSummary(d.hours)}.`,
+		},
+	];
 }
 
-export const FAQS: { q: string; a: string }[] = [
-	{
-		q: "Do you offer financing?",
-		a: "Yes. Start a short financing enquiry and we'll line up options from our lenders and explain every number. Our website forms never ask for your SSN or bank details, and you're welcome to bring a pre-approval from your own bank or credit union.",
-	},
-	{
-		q: "Can I trade in my current car?",
-		a: "Absolutely. Tell us about your car and we'll give you a real offer, usually within one business day. You can put it toward any car on our lot.",
-	},
-	{
-		q: "Will you buy my car even if I'm not buying one?",
-		a: "Yes. We buy cars outright. Send us the details and a few photos and we'll come back with a number.",
-	},
-	{
-		q: "Do your cars come with a history report?",
-		a: "Every car on our lot comes with its vehicle history report, so you can see its past before you commit.",
-	},
-	{
-		q: "Can I test drive before I buy?",
-		a: "Of course. Book a test drive online or just ask. We'll have the car ready when you arrive. Please bring a valid driver's licence.",
-	},
-	{
-		q: "Are your prices negotiable?",
-		a: "Our prices are posted online with fees shown, so you know where you stand. You're always welcome to make an offer on any vehicle.",
-	},
-	{
-		q: "What if I can't find the car I want?",
-		a: "Use “Get a free car quote” and tell us the make, model, budget and timing. We'll look for the right car and get back to you.",
-	},
-	{
-		q: "Where are you and when are you open?",
-		a: `We're at ${site.address.street}, ${site.address.city}, ${site.address.region} ${site.address.postalCode}. Hours: ${hoursSummary()}.`,
-	},
-];
+/** Static copy for the FAQPage JSON-LD (built from the fallback dealer details). */
+export const FAQS = buildFaqs(FALLBACK_DEALER);
 
 export function Faq() {
+	const dealer = useDealer();
+	const faqs = buildFaqs(dealer);
 	return (
 		<section className="section" aria-labelledby="faq-h">
 			<div className="container-page">
@@ -294,7 +286,7 @@ export function Faq() {
 						defaultValue="0"
 						className="border-t"
 					>
-						{FAQS.map((f, i) => (
+						{faqs.map((f, i) => (
 							<AccordionPrimitive.Item
 								key={f.q}
 								value={String(i)}

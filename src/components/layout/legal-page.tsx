@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Check, Info } from "lucide-react";
 import type * as React from "react";
-import { legalNav } from "#/lib/site";
+import { LEGAL_UPDATED, legalNav } from "#/lib/site";
 import { Breadcrumbs } from "./page-header";
 
 /**
@@ -11,7 +11,7 @@ import { Breadcrumbs } from "./page-header";
 export function LegalPage({
 	title,
 	summary,
-	updated = "[date]",
+	updated = LEGAL_UPDATED,
 	children,
 }: {
 	title: string;
@@ -65,11 +65,11 @@ export function LegalPage({
 					<div className="mt-12 [&_h2]:mt-10 [&_h2]:mb-3 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-[-0.02em] [&_li]:leading-[1.75] [&_li]:text-text-2 [&_p]:leading-[1.75] [&_p]:text-text-2 [&_p+p]:mt-4 [&_ul]:grid [&_ul]:list-disc [&_ul]:gap-1.5 [&_ul]:pl-5">
 						{children}
 					</div>
-					<p className="mt-12 flex items-start gap-3 rounded-2xl border border-dashed border-warning px-4 py-3.5 text-sm text-warning">
+					{/* <p className="mt-12 flex items-start gap-3 rounded-2xl border border-dashed border-warning px-4 py-3.5 text-sm text-warning">
 						<Info className="mt-0.5 size-[18px] flex-none" />
 						Template only. Final wording must be written or approved by the
 						client's legal counsel before launch.
-					</p>
+					</p> */}
 				</article>
 			</div>
 		</>

@@ -12,12 +12,14 @@ import {
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { MotionConfig } from "motion/react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useMemo } from "react";
+import { CookieConsent } from "#/components/common/cookie-consent";
 import { MobileActionBar } from "#/components/layout/mobile-action-bar";
 import { SiteFooter } from "#/components/layout/site-footer";
 import { SiteHeader } from "#/components/layout/site-header";
 import { Button } from "#/components/ui/button";
 import { Toaster } from "#/components/ui/sonner";
+import { DealerProvider, toDealerInfo } from "#/lib/dealer";
 import { captureLandingAttribution } from "#/lib/lead-attribution";
 import { seo } from "#/lib/seo";
 import { isPublicRouteEnabled, site } from "#/lib/site";
@@ -27,6 +29,7 @@ import {
 	ThemeProvider,
 	useThemeState,
 } from "#/lib/theme";
+import { getPublicDealerFn } from "#/server/locations.functions";
 import appCss from "../styles.css?url";
 
 declare module "@tanstack/react-router" {
@@ -45,6 +48,9 @@ export const Route = createRootRoute({
 		}
 		return { theme: getTheme() };
 	},
+	/** Dealer contact details and hours (Admin → Locations), shared by every page. */
+	loader: () => getPublicDealerFn(),
+	staleTime: 5 * 60_000,
 	head: () => {
 		const base = seo({
 			title: `Used Cars, SUVs & Trucks in Everett, WA | ${site.name}`,
@@ -83,6 +89,8 @@ export const Route = createRootRoute({
 function RootDocument({ children }: { children: ReactNode }) {
 	const { theme: initialTheme } = Route.useRouteContext();
 	const theme = useThemeState(initialTheme);
+	const dealerLocation = Route.useLoaderData();
+	const dealer = useMemo(() => toDealerInfo(dealerLocation), [dealerLocation]);
 	const matches = useMatches();
 	const customBar = matches.some((m) => m.staticData?.customMobileBar);
 	const isAdmin = matches.some(
@@ -148,28 +156,31 @@ function RootDocument({ children }: { children: ReactNode }) {
 			</head>
 			<body>
 				<ThemeProvider value={theme}>
-					<MotionConfig reducedMotion="user">
-						{isAdmin ? (
-							<>
-								{children}
-								<Toaster />
-							</>
-						) : (
-							<>
-								<a
-									href="#main"
-									className="absolute -top-16 left-4 z-[100] rounded-[var(--radius)] bg-primary px-4 py-2.5 text-primary-foreground focus:top-3"
-								>
-									Skip to content
-								</a>
-								<SiteHeader />
-								<main id="main">{children}</main>
-								<SiteFooter />
-								{!customBar && <MobileActionBar />}
-								<Toaster />
-							</>
-						)}
-					</MotionConfig>
+					<DealerProvider value={dealer}>
+						<MotionConfig reducedMotion="user">
+							{isAdmin ? (
+								<>
+									{children}
+									<Toaster />
+								</>
+							) : (
+								<>
+									<a
+										href="#main"
+										className="absolute -top-16 left-4 z-[100] rounded-[var(--radius)] bg-primary px-4 py-2.5 text-primary-foreground focus:top-3"
+									>
+										Skip to content
+									</a>
+									<SiteHeader />
+									<main id="main">{children}</main>
+									<SiteFooter />
+									{!customBar && <MobileActionBar />}
+									<CookieConsent />
+									<Toaster />
+								</>
+							)}
+						</MotionConfig>
+					</DealerProvider>
 				</ThemeProvider>
 				{import.meta.env.DEV && (
 					<TanStackDevtools

@@ -11,7 +11,7 @@ export const DAY_NAMES = [
 ] as const;
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-type Hours = readonly (readonly [number, number] | null)[];
+export type Hours = readonly (readonly [number, number] | null)[];
 
 export interface LocalTime {
 	day: number;
@@ -84,3 +84,20 @@ export function openStatus(
 
 /** Monday-first order for hours tables. */
 export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
+
+/** "Monday – Saturday: 10 AM – 4 PM, Sunday: Closed" */
+export function hoursSummary(hours: Hours = site.hours): string {
+	const groups: { from: number; to: number; label: string }[] = [];
+	for (const d of WEEK_ORDER) {
+		const label = hoursLabel(d, hours);
+		const last = groups.at(-1);
+		if (last && last.label === label) last.to = d;
+		else groups.push({ from: d, to: d, label });
+	}
+	return groups
+		.map(
+			(g) =>
+				`${DAY_NAMES[g.from]}${g.from === g.to ? "" : ` – ${DAY_NAMES[g.to]}`}: ${g.label}`,
+		)
+		.join(", ");
+}

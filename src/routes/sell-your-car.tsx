@@ -7,7 +7,7 @@ export const Route = createFileRoute("/sell-your-car")({
 		seo({
 			title: "Sell Your Car in Everett, WA",
 			description:
-				"Get a real offer on your car, usually within one business day. Tell us about it, add photos and get a no-obligation number.",
+				"Sell your car in Everett, WA. Get a preliminary, no-obligation offer, usually within one business day. Tell us about it and add photos.",
 			path: "/sell-your-car",
 		}),
 	component: () => <SellTradePage mode="sell" />,

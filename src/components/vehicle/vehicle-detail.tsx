@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Disclosure } from "#/components/legal/disclosure";
 import { Button } from "#/components/ui/button";
 import {
 	Dialog,
@@ -41,17 +42,21 @@ import {
 	PopoverTrigger,
 } from "#/components/ui/popover";
 import { smsHref, trackContact, vehicleSmsMessage } from "#/lib/contact-links";
-import { estimateMonthly } from "#/lib/finance";
+import { useDealer } from "#/lib/dealer";
+import { ESTIMATE_ASSUMPTIONS, estimateMonthly } from "#/lib/finance";
 import { miles, money } from "#/lib/format";
 import { resolveVehicleHistoryReport } from "#/lib/history-report";
 import { photoUrl } from "#/lib/images";
 import type { LeadType } from "#/lib/leads";
 import { site } from "#/lib/site";
 import {
+	activePromo,
 	CATEGORY_META,
+	TITLE_STATUS_LABELS,
 	type Vehicle,
 	type VehicleGalleryPhoto,
 	type VehicleVideoItem,
+	WARRANTY_LABELS,
 } from "#/types/vehicle";
 import { StatusBadge } from "./status-badge";
 import { VehiclePhoto } from "./vehicle-photo";
@@ -511,6 +516,7 @@ export function PriceBlock({
 		v.previousPrice > v.price;
 	const showEstimate =
 		!v.callForPrice && v.showPaymentEstimate !== false && v.price > 0;
+	const promo = activePromo(v);
 
 	return (
 		<div className="w-full min-w-0">
@@ -540,13 +546,37 @@ export function PriceBlock({
 					</button>
 				)}
 			</div>
-			<p className="mt-1.5 text-xs text-muted-foreground">
+			{promo && (
+				<div className="mt-3 rounded-md border border-brand/30 bg-brand-soft px-3.5 py-2.5 text-sm">
+					<p className="font-semibold text-foreground">
+						{promo.label}
+						<span className="ml-2 font-normal text-muted-foreground">
+							Offer ends{" "}
+							{promo.expiresAt.toLocaleDateString("en-US", {
+								month: "short",
+								day: "numeric",
+								year: "numeric",
+								timeZone: "America/Los_Angeles",
+							})}
+						</span>
+					</p>
+					{promo.conditions && (
+						<p className="mt-1 text-xs leading-relaxed text-text-2">
+							{promo.conditions}
+						</p>
+					)}
+				</div>
+			)}
+			<p className="mt-2 text-xs leading-relaxed text-muted-foreground">
 				{v.callForPrice
-					? "Contact Auto Royal for current pricing, availability, and financing options."
-					: showEstimate
-						? "Plus tax, title, license and doc fee. *10% down, 72 mo at 7.49% APR, for illustration only."
-						: "Plus tax, title, license and documentary service fee."}
+					? "Contact Auto Royal for current pricing, availability and financing options."
+					: "Plus applicable sales tax, title, registration and licensing fees, and a negotiable documentary service fee of up to $200 (not required by the State of Washington)."}
 			</p>
+			{showEstimate && (
+				<p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+					{ESTIMATE_ASSUMPTIONS}
+				</p>
+			)}
 		</div>
 	);
 }
@@ -559,6 +589,7 @@ export function LeadActions({
 	vehicle: Vehicle;
 	onLead: (t: LeadType) => void;
 }) {
+	const dealer = useDealer();
 	const smsBody = vehicleSmsMessage(v, vehicleUrl(v));
 	return (
 		<div className="grid w-full min-w-0 gap-2.5">
@@ -592,7 +623,7 @@ export function LeadActions({
 					<Calculator className="shrink-0" /> Apply for financing
 				</Button>
 			)}
-			{site.tel && site.sms && (
+			{dealer.tel && dealer.sms && (
 				<div className="grid grid-cols-2 gap-2.5">
 					<Button
 						asChild
@@ -601,7 +632,7 @@ export function LeadActions({
 						className="w-full min-w-0"
 					>
 						<a
-							href={`tel:${site.tel}`}
+							href={`tel:${dealer.tel}`}
 							onClick={() => trackContact("call", v.stock)}
 						>
 							<Phone className="size-4 shrink-0" /> Call
@@ -614,7 +645,7 @@ export function LeadActions({
 						className="w-full min-w-0"
 					>
 						<a
-							href={smsHref(smsBody)}
+							href={smsHref(smsBody, dealer.sms)}
 							onClick={() => trackContact("text", v.stock)}
 						>
 							<MessageSquare className="size-4 shrink-0" /> Text
@@ -1049,9 +1080,12 @@ export function VehicleFeatures({ vehicle: v }: { vehicle: Vehicle }) {
 }
 
 export function VehicleDisclosures({ vehicle: v }: { vehicle: Vehicle }) {
+	const dealer = useDealer();
 	const isCleanTitle = v.titleStatus === "Clean";
 	const extraDisclosures = (v.disclosures ?? []).filter(Boolean);
 	const customNote = v.customDisclosure?.trim();
+	const warranty = v.warrantyType ?? "as_is";
+	const warrantyDetails = v.warrantyDetails?.trim();
 
 	return (
 		<div className="grid gap-3 rounded-2xl border bg-surface-inset p-5 text-sm leading-relaxed text-text-2 [&_b]:text-foreground">
@@ -1084,23 +1118,40 @@ export function VehicleDisclosures({ vehicle: v }: { vehicle: Vehicle }) {
 			<p>
 				<b>Title status:</b>{" "}
 				{isCleanTitle
-					? "Clean Washington title. No branded-title history reported."
-					: `${v.titleStatus} title. This vehicle carries a ${v.titleStatus.toLowerCase()} title brand — please review full title and inspection documentation prior to purchase.`}
+					? "Clean (per title documents)."
+					: `${TITLE_STATUS_LABELS[v.titleStatus] ?? v.titleStatus} title. Please review the title and inspection documents before purchase.`}
 			</p>
 			<p>
-				<b>Warranty:</b> Sold as-is unless a written warranty is provided. The
-				FTC Buyers Guide is available for this vehicle and forms part of the
-				sales contract.
+				<b>Warranty:</b> {WARRANTY_LABELS[warranty]}
+				{warrantyDetails ? ` (${warrantyDetails})` : ""}. Coverage, if any, is
+				identified in the FTC Buyers Guide posted on this vehicle and in the
+				written purchase documents.{" "}
+				{v.buyersGuideUrl ? (
+					<a
+						href={v.buyersGuideUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="font-semibold text-brand underline underline-offset-2"
+					>
+						View the Buyers Guide
+					</a>
+				) : (
+					"Ask us for a copy of the Buyers Guide."
+				)}
 			</p>
+			<Disclosure
+				kind="pricing"
+				label="Price:"
+				className="text-sm text-text-2"
+			/>
+			<Disclosure
+				kind="vehicleInfo"
+				label="Vehicle information:"
+				className="text-sm text-text-2"
+			/>
 			<p>
-				<b>Price:</b> Excludes sales tax, title, license and a documentary
-				service fee of up to ${site.docFeeMax}. Payment estimates are for
-				illustration only and are not an offer of credit.
-			</p>
-			<p>
-				<b>Specifications:</b> Equipment and specifications are partially
-				populated from NHTSA VIN decoding and believed accurate; please verify
-				features and mileage with our team before purchase.
+				<b>Dealer:</b> {dealer.name}, Washington Dealer License #
+				{dealer.dealerLicence}.
 			</p>
 		</div>
 	);

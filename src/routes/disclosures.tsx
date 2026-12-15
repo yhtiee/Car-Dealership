@@ -1,48 +1,68 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { LegalPage } from "#/components/layout/legal-page";
+import { useDealer } from "#/lib/dealer";
+import { ESTIMATE_ASSUMPTIONS } from "#/lib/finance";
 import { seo } from "#/lib/seo";
-import { site } from "#/lib/site";
+import { disclosures } from "#/lib/site";
 
 export const Route = createFileRoute("/disclosures")({
 	head: () =>
 		seo({
 			title: "Pricing, Financing & Vehicle Disclosures",
 			description:
-				"Pricing, payment estimate and vehicle information disclosures.",
+				"Pricing, financing, payment estimate, vehicle history and warranty disclosures for Auto Royal Auto Sales in Everett, WA.",
 			path: "/disclosures",
 		}),
-	component: () => (
+	component: DisclosuresPage,
+});
+
+function DisclosuresPage() {
+	const dealer = useDealer();
+	return (
 		<LegalPage
 			title="Disclosures"
 			summary={[
-				"Prices exclude tax, title, licence and the documentary service fee.",
-				"Monthly payments shown are estimates, not offers of credit.",
-				"History reports come from a third party and may not include every event.",
-				"Used cars are sold as-is unless a written warranty is provided.",
+				"Prices exclude sales tax, title, registration and licensing fees, and a negotiable documentary service fee of up to $200.",
+				"Financing is subject to credit approval and is not guaranteed.",
+				"Monthly payments shown are illustrative estimates, not offers of credit.",
+				"Warranty coverage, if any, is stated on each vehicle's FTC Buyers Guide.",
 			]}
 		>
 			<h2>Pricing</h2>
+			<p>{disclosures.pricing}</p>
 			<p>
-				Advertised prices exclude sales tax, title, licence and a documentary
-				service fee of up to ${site.docFeeMax}, as permitted under Washington
-				law.
+				Promotional offers apply only until the expiry date shown with the offer
+				and are subject to the conditions stated with it.
 			</p>
+
+			<h2>Financing</h2>
+			<p>{disclosures.financing}</p>
+			<p>
+				You are always welcome to arrange financing through your own bank or
+				credit union. A financing inquiry on this website is not a credit
+				application, and we never ask for your Social Security number or bank
+				account details through ordinary website forms.
+			</p>
+
 			<h2>Payment estimates</h2>
+			<p>{disclosures.paymentEstimate}</p>
+			<p>{ESTIMATE_ASSUMPTIONS.replace(/^\*/, "")}</p>
 			<p>
-				Monthly payment examples are for illustration only and are not an offer
-				of credit. Actual rates and terms depend on credit approval, lender,
-				vehicle, term, taxes and fees.
+				The <Link to="/financing">payment calculator</Link> lets you change the
+				down payment, APR and loan term to see how each affects the estimate.
 			</p>
-			<h2>Vehicle information</h2>
-			<p>
-				Specifications are partly obtained from VIN decoding services. Vehicle
-				history reports are provided by a third party and may not include every
-				event. Used vehicles are sold as-is unless a written warranty is
-				provided; the FTC Buyers Guide displayed on each vehicle forms part of
-				the sales contract.
-			</p>
+
+			<h2>Vehicle history and warranty</h2>
+			<p>{disclosures.vehicleInfo}</p>
+
+			<h2>Trade-ins and vehicles we buy</h2>
+			<p>{disclosures.preliminaryOffer}</p>
+
 			<h2>Dealer license</h2>
-			<p>Washington Dealer License #{site.dealerLicence}.</p>
+			<p>
+				{dealer.name}, {dealer.fullAddress}. Washington Dealer License #
+				{dealer.dealerLicence}.
+			</p>
 		</LegalPage>
-	),
-});
+	);
+}

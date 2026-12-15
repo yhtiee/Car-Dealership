@@ -35,17 +35,16 @@ import {
 	type Drivetrain,
 	type FuelType,
 	type Gearbox,
+	TITLE_STATUS_LABELS,
+	TITLE_STATUSES,
 	type TitleStatus,
+	WARRANTY_LABELS,
+	WARRANTY_TYPES,
+	type WarrantyType,
 } from "#/types/vehicle";
 
 const FUEL_TYPES: FuelType[] = ["Gasoline", "Hybrid", "Electric", "Diesel"];
 const GEARBOXES: Gearbox[] = ["Automatic", "Manual"];
-const TITLE_STATUSES: TitleStatus[] = [
-	"Clean",
-	"Rebuilt",
-	"Salvage",
-	"Buyback",
-];
 
 function FieldLabel({
 	htmlFor,
@@ -312,7 +311,7 @@ export function DetailsStep({
 							<SelectContent>
 								{TITLE_STATUSES.map((t) => (
 									<SelectItem key={t} value={t}>
-										{t}
+										{TITLE_STATUS_LABELS[t]}
 									</SelectItem>
 								))}
 							</SelectContent>
@@ -665,6 +664,71 @@ export function DetailsStep({
 							onChange={(e) => onChange({ customDisclosure: e.target.value })}
 							placeholder="Optional additional disclosure statement…"
 						/>
+					</div>
+				</CardContent>
+			</Card>
+
+			{/* Warranty & FTC Buyers Guide */}
+			<Card className="gap-0 py-0 shadow-none">
+				<CardHeader className="border-b px-5 py-4">
+					<CardTitle className="text-base">
+						Warranty &amp; FTC Buyers Guide
+					</CardTitle>
+					<CardDescription>
+						Match the Buyers Guide posted on this vehicle. Shown on the vehicle
+						page; the Buyers Guide and purchase documents always govern.
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="grid gap-4 p-5 sm:grid-cols-2">
+					<div className="space-y-1.5">
+						<FieldLabel htmlFor="warranty-type">Warranty</FieldLabel>
+						<Select
+							value={draft.warrantyType}
+							onValueChange={(v) =>
+								onChange({ warrantyType: v as WarrantyType })
+							}
+						>
+							<SelectTrigger id="warranty-type" className="w-full">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{WARRANTY_TYPES.map((w) => (
+									<SelectItem key={w} value={w}>
+										{WARRANTY_LABELS[w]}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+					<div className="space-y-1.5">
+						<FieldLabel htmlFor="warranty-details">
+							Warranty details (optional)
+						</FieldLabel>
+						<Input
+							id="warranty-details"
+							value={draft.warrantyDetails}
+							maxLength={500}
+							onChange={(e) => onChange({ warrantyDetails: e.target.value })}
+							placeholder="e.g. 30 days / 1,000 miles, powertrain, 50% parts & labor"
+						/>
+					</div>
+					<div className="space-y-1.5 sm:col-span-2">
+						<FieldLabel htmlFor="buyers-guide-url">
+							Buyers Guide link (optional)
+						</FieldLabel>
+						<Input
+							id="buyers-guide-url"
+							type="url"
+							inputMode="url"
+							value={draft.buyersGuideUrl}
+							maxLength={600}
+							onChange={(e) => onChange({ buyersGuideUrl: e.target.value })}
+							placeholder="https://… (PDF of the completed Buyers Guide)"
+						/>
+						<p className="text-xs text-muted-foreground">
+							When empty, the vehicle page says the Buyers Guide is available at
+							the dealership.
+						</p>
 					</div>
 				</CardContent>
 			</Card>

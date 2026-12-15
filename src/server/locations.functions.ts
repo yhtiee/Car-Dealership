@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { locationSlug } from "#/lib/locations";
+import { FALLBACK_LOCATION, locationSlug } from "#/lib/locations";
 import {
 	recordAuditLog,
 	requireAdminSession,
@@ -64,6 +64,22 @@ const locationInputSchema = z.object({
 /** Public: all visible dealership locations + whether multi-location UI is active. */
 export const getPublicLocationsFn = createServerFn({ method: "GET" }).handler(
 	async () => getPublicLocations(),
+);
+
+/**
+ * Public: the primary lot's contact details and hours for the site chrome (header,
+ * footer, contact, disclosures). Never throws: falls back to src/lib/site.ts.
+ */
+export const getPublicDealerFn = createServerFn({ method: "GET" }).handler(
+	async () => {
+		try {
+			const { primary } = await getPublicLocations();
+			return primary;
+		} catch (err) {
+			console.error("[dealer] falling back to static site details", err);
+			return FALLBACK_LOCATION;
+		}
+	},
 );
 
 /** Public: single location page data (location + its listed vehicles). */

@@ -20,7 +20,24 @@ const CREDIT_LABELS: Record<string, string> = {
 	fair: "Fair",
 	rebuilding: "Rebuilding",
 };
+const TITLE_LABELS: Record<string, string> = {
+	clean: "Clean",
+	rebuilt: "Rebuilt",
+	salvage: "Salvage",
+	other: "Other / branded",
+	not_sure: "Not sure",
+};
+const TITLE_HOLDER_LABELS: Record<string, string> = {
+	me: "Customer holds the title",
+	lender: "Lender holds the title",
+	other: "Someone else holds the title",
+};
 const FIELD_LABELS: Record<string, string> = {
+	titleStatus: "Title status",
+	titleHolder: "Title held by",
+	hasLoan: "Outstanding loan",
+	payoffAmount: "Approx. loan payoff",
+	lenderName: "Lender",
 	vin: "VIN",
 	year: "Year",
 	make: "Make",
@@ -67,6 +84,10 @@ function plain(key: string, value: unknown): string {
 		return CONDITION_LABELS[String(value)] ?? String(value);
 	if (key === "creditRange")
 		return CREDIT_LABELS[String(value)] ?? String(value);
+	if (key === "titleStatus")
+		return TITLE_LABELS[String(value)] ?? String(value);
+	if (key === "titleHolder")
+		return TITLE_HOLDER_LABELS[String(value)] ?? String(value);
 	return String(value);
 }
 
@@ -110,7 +131,17 @@ export function detailSections(
 			headline: title || undefined,
 			rows: rowsOf(
 				c,
-				["mileage", "condition", "vin", "askingPrice"],
+				[
+					"mileage",
+					"condition",
+					"vin",
+					"titleStatus",
+					"titleHolder",
+					"hasLoan",
+					"payoffAmount",
+					"lenderName",
+					"askingPrice",
+				],
 				["year", "make", "model", "flags", "photoCount", "photos"],
 			),
 			tags: flags,

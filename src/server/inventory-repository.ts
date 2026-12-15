@@ -35,6 +35,7 @@ import {
 	type VehicleGalleryPhoto,
 	type VehicleStatus,
 	type VehicleVideoItem,
+	type WarrantyType,
 } from "#/types/vehicle";
 
 /**
@@ -242,6 +243,12 @@ async function queryLivePublishedVehicles(): Promise<Vehicle[]> {
 			description: v.description || undefined,
 			disclosures: Array.isArray(v.disclosures) ? v.disclosures : [],
 			customDisclosure: v.customDisclosure || undefined,
+			warrantyType: v.warrantyType as WarrantyType,
+			warrantyDetails: v.warrantyDetails || undefined,
+			buyersGuideUrl: v.buyersGuideUrl || undefined,
+			promoLabel: v.promoLabel || undefined,
+			promoConditions: v.promoConditions || undefined,
+			promoExpiresAt: v.promoExpiresAt ? v.promoExpiresAt.toISOString() : null,
 			historyReport: resolveVehicleHistoryReport(
 				{
 					vin: v.vin,

@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { useId, useMemo, useState } from "react";
 import { paymentBreakdown, TERMS } from "#/lib/finance";
 import { money, money2 } from "#/lib/format";
+import { disclosures } from "#/lib/site";
 
 const roundTo = (n: number, step: number) => Math.round(n / step) * step;
 
@@ -166,9 +167,8 @@ export function PaymentCalculator({
 						{money(Math.min(down, price))} down, {term} months at{" "}
 						{apr.toFixed(2)}% APR = {term} payments of {money2(b.monthly)}.
 					</strong>{" "}
-					Estimate for illustration only; not an offer of credit. Actual terms
-					depend on credit approval, lender, taxes and fees. Excludes sales tax,
-					title, licence and documentary service fee.
+					Excludes sales tax, title, registration, licensing and documentary
+					service fees. {disclosures.paymentEstimate} {disclosures.financing}
 				</p>
 			</div>
 		</form>

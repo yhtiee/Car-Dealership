@@ -15,6 +15,7 @@ import {
 	principalForPayment,
 } from "#/lib/finance";
 import { money } from "#/lib/format";
+import { disclosures } from "#/lib/site";
 import type { Vehicle } from "#/types/vehicle";
 
 const TERMS = [48, 60, 72, 84] as const;
@@ -292,12 +293,17 @@ export function BudgetFinder({ vehicles }: { vehicles: Vehicle[] }) {
 				}
 			/>
 
-			{/* <p className="text-[13px] leading-relaxed text-muted-foreground">
-				Example APRs by credit band are for illustration only and are not rate
-				quotes or offers of credit. Your actual rate and terms depend on lender
-				approval. Estimates exclude sales tax, title, licence and documentary
-				service fee.
-			</p> */}
+			<div className="grid gap-2 text-[13px] leading-relaxed text-muted-foreground">
+				<p>
+					Payments on this page assume {money(down)} down and {term} monthly
+					payments at an example {apr.toFixed(2)}% APR for the selected credit
+					band. Example APRs by credit band are illustrations, not rate quotes
+					or offers of credit; your actual APR depends on credit approval and
+					lender requirements. Excludes sales tax, title, registration,
+					licensing and documentary service fees.
+				</p>
+				<p>{disclosures.paymentEstimate}</p>
+			</div>
 		</div>
 	);
 }

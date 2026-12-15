@@ -41,9 +41,9 @@ import {
 	vehicleUrl,
 } from "#/components/vehicle/vehicle-detail";
 import { smsHref, trackContact, vehicleSmsMessage } from "#/lib/contact-links";
+import { useDealer } from "#/lib/dealer";
 import { money } from "#/lib/format";
 import { LEAD_LABELS, type LeadType } from "#/lib/leads";
-import { site } from "#/lib/site";
 import type { Vehicle } from "#/types/vehicle";
 
 /**
@@ -67,6 +67,7 @@ export function VehiclePanel({
 	onPrev?: () => void;
 	onNext?: () => void;
 }) {
+	const dealer = useDealer();
 	const [lead, setLead] = useState<LeadType | null>(null);
 	const [openSections, setOpenSections] = useState<string[]>(["specs"]);
 	const scrollRef = useRef<HTMLDivElement>(null);
@@ -300,14 +301,14 @@ export function VehiclePanel({
 						{!lead && (
 							<div
 								className={`grid shrink-0 gap-2 border-t bg-background p-3 md:hidden ${
-									site.tel && site.phone
-										? site.sms
+									dealer.tel && dealer.phone
+										? dealer.sms
 											? "grid-cols-[auto_auto_1fr]"
 											: "grid-cols-[auto_1fr]"
 										: "grid-cols-1"
 								}`}
 							>
-								{site.tel && site.phone && (
+								{dealer.tel && dealer.phone && (
 									<Button
 										asChild
 										variant="outline"
@@ -315,15 +316,15 @@ export function VehiclePanel({
 										className="size-[52px]"
 									>
 										<a
-											href={`tel:${site.tel}`}
-											aria-label={`Call ${site.phone}`}
+											href={`tel:${dealer.tel}`}
+											aria-label={`Call ${dealer.phone}`}
 											onClick={() => trackContact("call", vehicle.stock)}
 										>
 											<Phone className="size-5" />
 										</a>
 									</Button>
 								)}
-								{site.tel && site.phone && site.sms && (
+								{dealer.tel && dealer.phone && dealer.sms && (
 									<Button
 										asChild
 										variant="outline"
@@ -333,6 +334,7 @@ export function VehiclePanel({
 										<a
 											href={smsHref(
 												vehicleSmsMessage(vehicle, vehicleUrl(vehicle)),
+												dealer.sms,
 											)}
 											aria-label={`Text us about the ${vehicle.fullTitle}`}
 											onClick={() => trackContact("text", vehicle.stock)}

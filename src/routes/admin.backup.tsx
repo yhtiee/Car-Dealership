@@ -10,6 +10,7 @@ import {
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BackupSkeleton } from "#/components/admin/admin-skeletons";
+import { AutoBackupsCard } from "#/components/admin/auto-backups-card";
 import { AdminPagination } from "#/components/admin/pagination-bar";
 import { StepUpMfaDialog } from "#/components/admin/step-up-mfa-dialog";
 import {
@@ -299,6 +300,8 @@ function AdminBackupPage() {
 			</div>
 
 			{/* Restore from Backup */}
+			<AutoBackupsCard />
+
 			<Card className="gap-0 py-0 shadow-none">
 				<CardHeader className="border-b px-5 py-4">
 					<CardTitle className="text-base">Restore from backup</CardTitle>
@@ -361,7 +364,9 @@ function AdminBackupPage() {
 												? "CSV Export"
 												: row.type === "json_backup"
 													? "JSON Backup"
-													: "Restore"}
+													: row.type === "auto_snapshot"
+														? "Auto Backup"
+														: "Restore"}
 										</Badge>
 									</TableCell>
 									<TableCell className="text-sm">

@@ -12,6 +12,7 @@ import {
 	parseMarkdown,
 } from "#/lib/blog/markdown";
 import { formatBlogDate } from "#/lib/blog/posts";
+import { useDealer } from "#/lib/dealer";
 import { jsonLd, seo } from "#/lib/seo";
 import { site } from "#/lib/site";
 import { getPublicBlogPostFn } from "#/server/blog.functions";
@@ -223,6 +224,7 @@ function BlogPostPage() {
 }
 
 function ShopCta() {
+	const dealer = useDealer();
 	return (
 		<div className="not-prose mt-14 overflow-hidden rounded-3xl border bg-[radial-gradient(70%_120%_at_100%_0%,var(--brand-soft),transparent_70%)] p-7 sm:p-9">
 			<p className="kicker">{site.name}</p>
@@ -242,10 +244,10 @@ function ShopCta() {
 				<Button asChild variant="outline">
 					<Link to="/financing">Get pre-approved</Link>
 				</Button>
-				{site.tel && (
+				{dealer.tel && (
 					<Button asChild variant="ghost">
-						<a href={`tel:${site.tel}`}>
-							<Phone className="size-4" /> {site.phone}
+						<a href={`tel:${dealer.tel}`}>
+							<Phone className="size-4" /> {dealer.phone}
 						</a>
 					</Button>
 				)}

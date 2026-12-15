@@ -46,6 +46,7 @@ import type {
 	Gearbox,
 	TitleStatus,
 	VehicleStatus,
+	WarrantyType,
 } from "#/types/vehicle";
 
 async function recordAuditLog(
@@ -102,7 +103,15 @@ const vehicleDraftSchema = z.object({
 	economy: z.string().max(80).default("—"),
 	exteriorColor: z.string().max(80).default("Unspecified"),
 	interiorColor: z.string().max(80).default("Unspecified"),
-	titleStatus: z.enum(["Clean", "Rebuilt", "Salvage", "Buyback"]),
+	titleStatus: z.enum([
+		"Clean",
+		"Rebuilt",
+		"Salvage",
+		"Buyback",
+		"Flood",
+		"Theft Recovery",
+		"Other",
+	]),
 	status: z.enum(["available", "coming_soon", "reserved", "pending", "sold"]),
 	featuredOrder: z.number().int().positive().nullable().default(null),
 	published: z.boolean().default(true),
@@ -110,7 +119,40 @@ const vehicleDraftSchema = z.object({
 	description: z.string().default(""),
 	disclosures: z.array(z.string()).default([]),
 	customDisclosure: z.string().default(""),
-	historyReportUrl: z.string().max(600).optional().default(""),
+	historyReportUrl: z
+		.string()
+		.trim()
+		.max(600)
+		.refine((u) => u === "" || /^https:\/\//i.test(u), {
+			message: "History report link must start with https://",
+		})
+		.optional()
+		.default(""),
+	warrantyType: z
+		.enum([
+			"as_is",
+			"implied_only",
+			"dealer_limited",
+			"manufacturer",
+			"service_contract",
+		])
+		.default("as_is"),
+	warrantyDetails: z.string().trim().max(500).default(""),
+	buyersGuideUrl: z
+		.string()
+		.trim()
+		.max(600)
+		.refine((u) => u === "" || /^https:\/\//i.test(u), {
+			message: "Buyers Guide link must start with https://",
+		})
+		.default(""),
+	promoLabel: z.string().trim().max(80).default(""),
+	promoConditions: z.string().trim().max(600).default(""),
+	promoExpiresAt: z
+		.string()
+		.datetime({ offset: true })
+		.nullable()
+		.default(null),
 	features: z.record(z.string(), z.array(z.string())).default({}),
 	media: z.array(mediaItemSchema).default([]),
 	acquisitionCost: z.number().int().min(0).nullable().default(null),
@@ -254,6 +296,12 @@ function hydrateVehicles(
 			disclosures: Array.isArray(v.disclosures) ? v.disclosures : [],
 			customDisclosure: v.customDisclosure,
 			historyReportUrl: v.historyReportUrl || "",
+			warrantyType: v.warrantyType as WarrantyType,
+			warrantyDetails: v.warrantyDetails,
+			buyersGuideUrl: v.buyersGuideUrl,
+			promoLabel: v.promoLabel,
+			promoConditions: v.promoConditions,
+			promoExpiresAt: v.promoExpiresAt ? v.promoExpiresAt.toISOString() : null,
 			priceHistory: historyByVehicle.get(v.id) ?? [],
 			published: v.published,
 			archived: v.archived,
@@ -517,6 +565,14 @@ export const createAdminVehicleFn = createServerFn({ method: "POST" })
 					disclosures: data.disclosures,
 					customDisclosure: data.customDisclosure,
 					historyReportUrl: data.historyReportUrl?.trim() ?? "",
+					warrantyType: data.warrantyType,
+					warrantyDetails: data.warrantyDetails,
+					buyersGuideUrl: data.buyersGuideUrl,
+					promoLabel: data.promoLabel,
+					promoConditions: data.promoConditions,
+					promoExpiresAt: data.promoExpiresAt
+						? new Date(data.promoExpiresAt)
+						: null,
 					features: data.features,
 					decodedFields: data.decodedFields ?? [],
 					decoderRaw: data.decoderRaw ?? null,
@@ -674,6 +730,17 @@ export const updateAdminVehicleFn = createServerFn({ method: "POST" })
 						inp.historyReportUrl !== undefined
 							? inp.historyReportUrl.trim()
 							: existing.historyReportUrl,
+					warrantyType: inp.warrantyType ?? existing.warrantyType,
+					warrantyDetails: inp.warrantyDetails ?? existing.warrantyDetails,
+					buyersGuideUrl: inp.buyersGuideUrl ?? existing.buyersGuideUrl,
+					promoLabel: inp.promoLabel ?? existing.promoLabel,
+					promoConditions: inp.promoConditions ?? existing.promoConditions,
+					promoExpiresAt:
+						inp.promoExpiresAt !== undefined
+							? inp.promoExpiresAt
+								? new Date(inp.promoExpiresAt)
+								: null
+							: existing.promoExpiresAt,
 					features: inp.features ?? existing.features,
 					decodedFields: inp.decodedFields ?? existing.decodedFields,
 					decoderRaw:
@@ -1194,6 +1261,8 @@ export const duplicateVehicleFn = createServerFn({ method: "POST" })
 					disclosures: source.disclosures,
 					customDisclosure: source.customDisclosure,
 					historyReportUrl: source.historyReportUrl,
+					warrantyType: source.warrantyType,
+					warrantyDetails: source.warrantyDetails,
 					features: source.features,
 					acquisitionCost: source.acquisitionCost,
 					acquisitionSource: source.acquisitionSource,
@@ -1491,6 +1560,12 @@ export const restoreBackupJsonFn = createServerFn({ method: "POST" })
 					disclosures: v.disclosures,
 					customDisclosure: v.customDisclosure,
 					historyReportUrl: v.historyReportUrl ?? "",
+					warrantyType: v.warrantyType,
+					warrantyDetails: v.warrantyDetails,
+					buyersGuideUrl: v.buyersGuideUrl,
+					promoLabel: v.promoLabel,
+					promoConditions: v.promoConditions,
+					promoExpiresAt: v.promoExpiresAt ? new Date(v.promoExpiresAt) : null,
 					features: v.features,
 					decodedFields: v.decodedFields ?? [],
 					acquisitionCost: v.acquisitionCost,

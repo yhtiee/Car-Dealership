@@ -21,7 +21,7 @@ export const LEAD_LABELS: Record<LeadType, string> = {
 	availability: "Check availability",
 	test_drive: "Schedule a test drive",
 	offer: "Make an offer",
-	finance: "Financing enquiry",
+	finance: "Financing inquiry",
 	contact: "Send a message",
 	sell: "Sell your car",
 	trade: "Trade in",
@@ -33,10 +33,48 @@ export const LEAD_PHOTO_PATH =
 	/^leads\/[0-9a-f-]{36}\/[0-9a-z-]{8,40}\.(jpg|png|webp)$/;
 export const MAX_LEAD_PHOTOS = 15;
 
+/**
+ * FS-01 guard: free-text fields must not carry SSNs, bank account / routing numbers or card
+ * numbers. Checked on the client for instant feedback and again on the server.
+ */
 const SSN = /\b\d{3}[- ]?\d{2}[- ]?\d{4}\b/;
-const noSensitive = (v: string) => !SSN.test(v);
-const SENSITIVE_MSG =
-	"Please remove anything that looks like a Social Security number. We never collect it here.";
+const BANK_WORDS =
+	/\b(?:routing|aba|account|acct|iban|swift|card)\b(?:\s*(?:number|no\.?|num|#))?\D{0,12}\d{4,}/i;
+/** Card-style groups (4-4-4-…) or 12–19 digits in a row look like card / account numbers. */
+const LONG_NUMBER = /\b(?:\d{4}[ -]?){3}\d{1,7}\b|\b\d{12,19}\b/;
+
+export function containsSensitiveFinancialInfo(v: string): boolean {
+	return SSN.test(v) || BANK_WORDS.test(v) || LONG_NUMBER.test(v);
+}
+
+const noSensitive = (v: string) => !containsSensitiveFinancialInfo(v);
+export const SENSITIVE_MSG =
+	"Please remove anything that looks like a Social Security, bank account, routing or card number. We never collect those on this website.";
+const safeText = (max: number) =>
+	z.string().trim().max(max).refine(noSensitive, SENSITIVE_MSG);
+
+/**
+ * Exact checkbox wording (stored with each lead as proof of consent). Marketing consents are
+ * optional, unchecked by default and never a condition of purchase.
+ */
+export const CONSENT_TEXT = {
+	contact:
+		"I agree to be contacted by phone, text or email about this inquiry.",
+	sms: "Text me about this inquiry. Msg & data rates may apply. Reply STOP to opt out.",
+	marketingEmail:
+		"Optional: email me offers, new inventory and updates. Not required to buy a vehicle. Unsubscribe anytime.",
+	marketingSms:
+		"Optional: send me marketing text messages about offers and new inventory. Not required to buy a vehicle. Msg frequency varies; msg & data rates may apply. Reply STOP to opt out.",
+} as const;
+
+export const TITLE_STATUS_OPTIONS = [
+	"clean",
+	"rebuilt",
+	"salvage",
+	"other",
+	"not_sure",
+] as const;
+export const TITLE_HOLDER_OPTIONS = ["me", "lender", "other"] as const;
 
 export const leadSchema = z.object({
 	type: z.enum(LEAD_TYPES),
@@ -58,6 +96,8 @@ export const leadSchema = z.object({
 		.default(""),
 	consent: z.literal(true, { error: "Please confirm so we can reply." }),
 	smsConsent: z.boolean().default(false),
+	marketingEmailConsent: z.boolean().default(false),
+	marketingSmsConsent: z.boolean().default(false),
 	/** Vehicle context is attached automatically on vehicle pages (PRD LD-01). */
 	stock: z.string().max(20).optional(),
 	/** Type-specific extras. */
@@ -67,8 +107,8 @@ export const leadSchema = z.object({
 	creditRange: z
 		.enum(["not_sure", "excellent", "good", "fair", "rebuilding"])
 		.optional(),
-	downPayment: z.string().max(40).optional(),
-	subject: z.string().max(60).optional(),
+	downPayment: safeText(40).optional(),
+	subject: safeText(60).optional(),
 	/** Finance / offer context (helps the dealership prepare; never sensitive). */
 	monthlyBudget: z.coerce.number().int().positive().max(100_000).optional(),
 	hasTrade: z.boolean().optional(),
@@ -84,6 +124,12 @@ export const leadSchema = z.object({
 			condition: z.enum(["excellent", "good", "fair", "rough"]),
 			flags: z.array(z.string().max(40)).max(10).default([]),
 			askingPrice: z.coerce.number().int().positive().max(5_000_000).optional(),
+			/** Title and loan details (no account numbers: FS-01). */
+			titleStatus: z.enum(TITLE_STATUS_OPTIONS).optional(),
+			titleHolder: z.enum(TITLE_HOLDER_OPTIONS).optional(),
+			hasLoan: z.boolean().optional(),
+			payoffAmount: z.coerce.number().int().min(0).max(5_000_000).optional(),
+			lenderName: safeText(80).optional(),
 			photoCount: z.number().int().min(0).max(MAX_LEAD_PHOTOS).default(0),
 			/** Uploaded photos (private storage paths from createLeadPhotoUploadFn). */
 			photos: z
@@ -95,8 +141,8 @@ export const leadSchema = z.object({
 	/** "Get a free car quote": the car the customer is looking for. */
 	wantedVehicle: z
 		.object({
-			make: z.string().trim().max(40).default(""),
-			model: z.string().trim().max(60).default(""),
+			make: safeText(40).default(""),
+			model: safeText(60).default(""),
 			yearMin: z.coerce.number().int().min(1900).max(2100).optional(),
 			bodyStyle: z.string().max(40).optional(),
 			maxBudget: z.string().max(40).optional(),

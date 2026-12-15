@@ -19,6 +19,7 @@ import { HoursTable, OpenStatus } from "#/components/common/open-status";
 import { Breadcrumbs } from "#/components/layout/page-header";
 import { LeadForm } from "#/components/leads/lead-form";
 import { Button } from "#/components/ui/button";
+import { useDealer } from "#/lib/dealer";
 import { hoursLabel, localNow } from "#/lib/hours";
 import { directionsUrl } from "#/lib/maps";
 import { dealerJsonLd, seo } from "#/lib/seo";
@@ -28,7 +29,7 @@ export const Route = createFileRoute("/contact")({
 	head: () => ({
 		...seo({
 			title: "Contact, Hours & Directions",
-			description: `Contact or visit ${site.name} in ${site.address.city}, WA. Opening hours, directions and a quick contact form.`,
+			description: `Contact or visit ${site.name} in Everett, WA (Snohomish County). Opening hours, directions to our entrance on SE Everett Mall Way and a quick contact form.`,
 			path: "/contact",
 		}),
 		scripts: [dealerJsonLd()],
@@ -78,9 +79,16 @@ const INTENTS: {
 
 /** Contact (approved idea: "How can we help?"). Five intents, each with the right short path. */
 function ContactPage() {
+	const dealer = useDealer();
 	const [intent, setIntent] = useState<Intent>("car");
 	const [today, setToday] = useState<string | null>(null);
-	useEffect(() => setToday(hoursLabel(localNow().day)), []);
+	useEffect(
+		() =>
+			setToday(
+				hoursLabel(localNow(new Date(), dealer.timeZone).day, dealer.hours),
+			),
+		[dealer.timeZone, dealer.hours],
+	);
 
 	return (
 		<>
@@ -97,12 +105,12 @@ function ContactPage() {
 							<OpenStatus pill />
 							<p className="text-sm text-muted-foreground">
 								Today {today ?? "…"} ·{" "}
-								{site.tel && site.phone ? (
+								{dealer.tel && dealer.phone ? (
 									<a
-										href={`tel:${site.tel}`}
+										href={`tel:${dealer.tel}`}
 										className="font-semibold text-foreground hover:text-brand"
 									>
-										{site.phone}
+										{dealer.phone}
 									</a>
 								) : (
 									<span className="font-semibold text-foreground">
@@ -229,15 +237,15 @@ function ContactPage() {
 									</h2>
 									<p className="text-text-2">
 										No appointment needed. If you're coming for a specific car,{" "}
-										{site.tel ? "call ahead" : "message us ahead"} and we'll
+										{dealer.tel ? "call ahead" : "message us ahead"} and we'll
 										have it out front and warmed up.
 									</p>
 									<HoursTable />
 									<div className="flex flex-wrap gap-3">
 										<DirectionsButton page="contact" />
-										{site.tel && (
+										{dealer.tel && (
 											<Button asChild variant="outline">
-												<a href={`tel:${site.tel}`}>
+												<a href={`tel:${dealer.tel}`}>
 													<Phone /> Call ahead
 												</a>
 											</Button>
@@ -253,37 +261,34 @@ function ContactPage() {
 					<DealerMap className="aspect-[4/3]" />
 					<div className="rounded-2xl border bg-card p-7 shadow-card">
 						<address className="text-[22px] font-semibold not-italic leading-snug tracking-[-0.02em]">
-							{site.address.street}
+							{dealer.streetLine}
 							<br />
-							{site.address.city}, {site.address.region}{" "}
-							{site.address.postalCode}
+							{dealer.city}, {dealer.region} {dealer.postalCode}
 						</address>
-						{!site.tel && (
-							<p className="mt-2.5 text-sm text-muted-foreground">
-								Telephone: Pending
-							</p>
-						)}
+						<p className="mt-2.5 text-sm text-muted-foreground">
+							Washington Dealer License #{dealer.dealerLicence}
+						</p>
 						<div
 							className={cn(
 								"mt-6 grid gap-2",
-								site.tel && site.sms ? "grid-cols-3" : "grid-cols-2",
+								dealer.tel && dealer.sms ? "grid-cols-3" : "grid-cols-2",
 							)}
 						>
 							{[
-								...(site.tel
-									? [{ href: `tel:${site.tel}`, Icon: Phone, l: "Call" }]
+								...(dealer.tel
+									? [{ href: `tel:${dealer.tel}`, Icon: Phone, l: "Call" }]
 									: []),
-								...(site.sms
+								...(dealer.sms
 									? [
 											{
-												href: `sms:${site.sms}`,
+												href: `sms:${dealer.sms}`,
 												Icon: MessageSquare,
 												l: "Text",
 											},
 										]
 									: []),
-								{ href: `mailto:${site.email}`, Icon: Mail, l: "Email" },
-								...(!site.tel
+								{ href: `mailto:${dealer.email}`, Icon: Mail, l: "Email" },
+								...(!dealer.tel
 									? [
 											{
 												href: directionsUrl("google"),

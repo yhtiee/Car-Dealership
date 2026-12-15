@@ -27,7 +27,43 @@ export type BodyStyle =
 export type Drivetrain = "AWD" | "4WD" | "RWD" | "FWD";
 export type FuelType = "Gasoline" | "Electric" | "Hybrid" | "Diesel";
 export type Gearbox = "Automatic" | "Manual";
-export type TitleStatus = "Clean" | "Rebuilt" | "Salvage" | "Buyback";
+export type TitleStatus =
+	| "Clean"
+	| "Rebuilt"
+	| "Salvage"
+	| "Buyback"
+	| "Flood"
+	| "Theft Recovery"
+	| "Other";
+
+/** Title statuses in the order the admin offers them, with customer-facing labels. */
+export const TITLE_STATUS_LABELS: Record<TitleStatus, string> = {
+	Clean: "Clean",
+	Rebuilt: "Rebuilt",
+	Salvage: "Salvage",
+	Buyback: "Lemon / Manufacturer Buyback",
+	Flood: "Flood",
+	"Theft Recovery": "Theft Recovery",
+	Other: "Other branded title",
+};
+export const TITLE_STATUSES = Object.keys(TITLE_STATUS_LABELS) as TitleStatus[];
+
+/** FTC Buyers Guide warranty box (16 CFR 455) plus the optional service-contract note. */
+export type WarrantyType =
+	| "as_is"
+	| "implied_only"
+	| "dealer_limited"
+	| "manufacturer"
+	| "service_contract";
+
+export const WARRANTY_LABELS: Record<WarrantyType, string> = {
+	as_is: "As is – no dealer warranty",
+	implied_only: "Implied warranties only",
+	dealer_limited: "Dealer warranty (full or limited)",
+	manufacturer: "Remaining manufacturer warranty",
+	service_contract: "Service contract available",
+};
+export const WARRANTY_TYPES = Object.keys(WARRANTY_LABELS) as WarrantyType[];
 
 export interface VehicleGalleryPhoto {
 	id: string;
@@ -104,6 +140,28 @@ export interface Vehicle {
 	locationId?: string;
 	location?: VehicleLocation;
 	features: Record<string, string[]>;
+	/** Warranty as stated on this vehicle's FTC Buyers Guide. */
+	warrantyType?: WarrantyType;
+	/** e.g. "30 days / 1,000 miles, powertrain" */
+	warrantyDetails?: string;
+	/** Link to the vehicle's FTC Buyers Guide (PDF). */
+	buyersGuideUrl?: string;
+	/** Promotional offer, shown only until promoExpiresAt. */
+	promoLabel?: string;
+	promoConditions?: string;
+	promoExpiresAt?: string | null;
+}
+
+/** A promotion is live only with a label and an expiry date still in the future. */
+export function activePromo(
+	v: Pick<Vehicle, "promoLabel" | "promoConditions" | "promoExpiresAt">,
+	now: Date = new Date(),
+): { label: string; conditions: string; expiresAt: Date } | null {
+	const label = v.promoLabel?.trim();
+	if (!label || !v.promoExpiresAt) return null;
+	const expiresAt = new Date(v.promoExpiresAt);
+	if (Number.isNaN(expiresAt.getTime()) || expiresAt <= now) return null;
+	return { label, conditions: v.promoConditions?.trim() ?? "", expiresAt };
 }
 
 export const BODY_STYLES: BodyStyle[] = [
@@ -121,16 +179,20 @@ export const CATEGORY_META: Record<
 	Category,
 	{ label: string; blurb: string; photo: PhotoKey }
 > = {
-	luxury: { label: "Luxury", blurb: "Porsche, Range Rover, AMG", photo: "g63" },
+	luxury: { label: "Luxury", blurb: "Range Rover, Lexus, Audi", photo: "rrs" },
 	classic: { label: "Classic", blurb: "Mustang, 911, 190 SL", photo: "belair" },
-	premium: { label: "Premium", blurb: "BMW M, Audi S, Tesla", photo: "m2" },
+	premium: {
+		label: "Premium",
+		blurb: "Lexus, Acura, Tesla",
+		photo: "modely",
+	},
 	economy: {
 		label: "Economy",
 		blurb: "Civic, Corolla, Camry",
 		photo: "corolla",
 	},
 	suv: { label: "SUVs", blurb: "RAV4, CR-V, Expedition", photo: "rav4" },
-	truck: { label: "Trucks", blurb: "F-150, Tacoma, Ram", photo: "raptor" },
+	truck: { label: "Trucks", blurb: "F-150, Silverado, Tacoma", photo: "f150" },
 };
 export const CATEGORIES = Object.keys(CATEGORY_META) as Category[];
 

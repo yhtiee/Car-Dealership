@@ -17,6 +17,7 @@ import type * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { inputCls } from "#/components/leads/lead-form";
+import { MarketingConsents } from "#/components/leads/marketing-consents";
 import {
 	HoneypotField,
 	leadSubmitErrorMessage,
@@ -25,11 +26,19 @@ import {
 } from "#/components/leads/turnstile-widget";
 import { Button } from "#/components/ui/button";
 import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
+import { useDealer } from "#/lib/dealer";
 import { digitsOnly, groupThousands, money } from "#/lib/format";
 import { getLeadAttribution } from "#/lib/lead-attribution";
-import { leadSchema, MAX_LEAD_PHOTOS } from "#/lib/leads";
+import {
+	containsSensitiveFinancialInfo,
+	leadSchema,
+	MAX_LEAD_PHOTOS,
+	SENSITIVE_MSG,
+	type TITLE_HOLDER_OPTIONS,
+	type TITLE_STATUS_OPTIONS,
+} from "#/lib/leads";
 import { shrinkPhoto, UnreadablePhotoError } from "#/lib/photo-resize";
-import { site } from "#/lib/site";
+import { disclosures } from "#/lib/site";
 import { uploadFileWithProgress } from "#/lib/upload";
 import {
 	decodeVinNhtsa,
@@ -61,10 +70,24 @@ const FLAGS = [
 	"Been in an accident",
 	"Warning lights on",
 	"Mechanical problems",
-	"Still paying it off",
 	"Only one key",
 	"Modified",
 ];
+type TitleStatusOption = (typeof TITLE_STATUS_OPTIONS)[number];
+type TitleHolderOption = (typeof TITLE_HOLDER_OPTIONS)[number];
+const TITLE_CHOICES: { id: TitleStatusOption; label: string }[] = [
+	{ id: "clean", label: "Clean" },
+	{ id: "rebuilt", label: "Rebuilt" },
+	{ id: "salvage", label: "Salvage" },
+	{ id: "other", label: "Other brand" },
+	{ id: "not_sure", label: "Not sure" },
+];
+const TITLE_HOLDER_CHOICES: { id: TitleHolderOption; label: string }[] = [
+	{ id: "me", label: "Title is in my name" },
+	{ id: "other", label: "Title is in someone else's name" },
+];
+const CHIP =
+	"inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border-strong px-4 text-[15px] font-medium text-text-2 transition-colors hover:border-foreground has-[:checked]:border-foreground has-[:checked]:bg-foreground has-[:checked]:text-background has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-brand-soft";
 const CONTACT_PREFS: { id: ContactPref; label: string }[] = [
 	{ id: "call", label: "Call" },
 	{ id: "text", label: "Text" },
@@ -145,6 +168,11 @@ interface Draft {
 	mileage: string;
 	condition: Condition | null;
 	flags: string[];
+	titleStatus: TitleStatusOption | null;
+	titleHolder: TitleHolderOption | null;
+	hasLoan: boolean | null;
+	payoff: string;
+	lender: string;
 	name: string;
 	phone: string;
 	email: string;
@@ -152,6 +180,8 @@ interface Draft {
 	asking: string;
 	comments: string;
 	sms: boolean;
+	mEmail: boolean;
+	mSms: boolean;
 }
 
 const newId = () =>
@@ -200,6 +230,17 @@ export function SellFlow({
 	const [mileage, setMileage] = useState("");
 	const [condition, setCondition] = useState<Condition | null>(null);
 	const [flags, setFlags] = useState<string[]>([]);
+	const [titleStatus, setTitleStatus] = useState<TitleStatusOption | null>(
+		null,
+	);
+	const [titleHolder, setTitleHolder] = useState<TitleHolderOption | null>(
+		null,
+	);
+	const [hasLoan, setHasLoan] = useState<boolean | null>(null);
+	const [payoff, setPayoff] = useState("");
+	const [lender, setLender] = useState("");
+	const [mEmail, setMEmail] = useState(false);
+	const [mSms, setMSms] = useState(false);
 	const [photos, setPhotos] = useState<UploadPhoto[]>([]);
 	const [name, setName] = useState("");
 	const [phone, setPhone] = useState("");
@@ -237,6 +278,11 @@ export function SellFlow({
 			setMileage(saved.mileage ?? "");
 			setCondition(saved.condition ?? null);
 			setFlags(saved.flags ?? []);
+			setTitleStatus(saved.titleStatus ?? null);
+			setTitleHolder(saved.titleHolder ?? null);
+			setHasLoan(saved.hasLoan ?? null);
+			setPayoff(saved.payoff ?? "");
+			setLender(saved.lender ?? "");
 			setName(saved.name ?? "");
 			setPhone(saved.phone ?? "");
 			setEmail(saved.email ?? "");
@@ -244,6 +290,8 @@ export function SellFlow({
 			setAsking(saved.asking ?? "");
 			setComments(saved.comments ?? "");
 			setSms(saved.sms ?? false);
+			setMEmail(saved.mEmail ?? false);
+			setMSms(saved.mSms ?? false);
 		}
 		restored.current = true;
 	}, [storageKey, initialStock, vehicles]);
@@ -261,6 +309,11 @@ export function SellFlow({
 			mileage,
 			condition,
 			flags,
+			titleStatus,
+			titleHolder,
+			hasLoan,
+			payoff,
+			lender,
 			name,
 			phone,
 			email,
@@ -268,6 +321,8 @@ export function SellFlow({
 			asking,
 			comments,
 			sms,
+			mEmail,
+			mSms,
 		};
 		try {
 			window.sessionStorage.setItem(storageKey, JSON.stringify(draft));
@@ -286,6 +341,11 @@ export function SellFlow({
 		mileage,
 		condition,
 		flags,
+		titleStatus,
+		titleHolder,
+		hasLoan,
+		payoff,
+		lender,
 		name,
 		phone,
 		email,
@@ -293,6 +353,8 @@ export function SellFlow({
 		asking,
 		comments,
 		sms,
+		mEmail,
+		mSms,
 	]);
 
 	// Free photo previews when leaving the page.
@@ -448,8 +510,13 @@ export function SellFlow({
 			if (!digitsOnly(mileage) || Number(digitsOnly(mileage)) <= 0)
 				e.mileage = "Enter the mileage.";
 			if (!condition) e.condition = "Choose the closest match.";
+			if (!titleStatus) e.titleStatus = "Choose the title status, or Not sure.";
+			if (hasLoan === null) e.hasLoan = "Let us know if there's a loan on it.";
+			if (hasLoan && containsSensitiveFinancialInfo(lender))
+				e.lender = "Just the lender's name, please. No account numbers.";
 		}
 		if (id === "you") {
+			if (containsSensitiveFinancialInfo(comments)) e.comments = SENSITIVE_MSG;
 			if (name.trim().length < 2) e.name = "Enter your name.";
 			if (digitsOnly(phone).length < 10)
 				e.phone = "Enter a 10-digit phone number.";
@@ -514,6 +581,8 @@ export function SellFlow({
 				message: comments,
 				consent: true,
 				smsConsent: sms,
+				marketingEmailConsent: mEmail,
+				marketingSmsConsent: mSms,
 				stock: target?.stock,
 				customerVehicle: {
 					vin: vin || undefined,
@@ -523,6 +592,11 @@ export function SellFlow({
 					mileage: digitsOnly(mileage),
 					condition: condition ?? "good",
 					flags,
+					titleStatus: titleStatus ?? undefined,
+					titleHolder: hasLoan ? "lender" : (titleHolder ?? undefined),
+					hasLoan: hasLoan ?? undefined,
+					payoffAmount: hasLoan ? digitsOnly(payoff) || undefined : undefined,
+					lenderName: hasLoan ? lender.trim() || undefined : undefined,
 					askingPrice: digitsOnly(asking) || undefined,
 					photoCount: uploaded.length,
 					photos: uploaded.flatMap((p) => (p.path ? [p.path] : [])),
@@ -802,6 +876,114 @@ export function SellFlow({
 									<FieldError id="condition" error={errors.condition} />
 								</fieldset>
 
+								<fieldset className="grid gap-2.5">
+									<legend className={cn(label, "mb-2.5")}>
+										What does the title say?
+									</legend>
+									<div className="flex flex-wrap gap-2">
+										{TITLE_CHOICES.map((t, i) => (
+											<label key={t.id} className={CHIP}>
+												<input
+													type="radio"
+													name="titleStatus"
+													id={i === 0 ? "sf-titleStatus" : undefined}
+													className="sr-only"
+													checked={titleStatus === t.id}
+													onChange={() => setTitleStatus(t.id)}
+												/>
+												{titleStatus === t.id && <Check className="size-4" />}
+												{t.label}
+											</label>
+										))}
+									</div>
+									<FieldError id="titleStatus" error={errors.titleStatus} />
+								</fieldset>
+
+								<fieldset className="grid gap-2.5">
+									<legend className={cn(label, "mb-2.5")}>
+										Is there a loan on the car?
+									</legend>
+									<div className="flex flex-wrap gap-2">
+										{(
+											[
+												[true, "Yes, I still owe on it"],
+												[false, "No, it's paid off"],
+											] as const
+										).map(([val, text], i) => (
+											<label key={text} className={CHIP}>
+												<input
+													type="radio"
+													name="hasLoan"
+													id={i === 0 ? "sf-hasLoan" : undefined}
+													className="sr-only"
+													checked={hasLoan === val}
+													onChange={() => setHasLoan(val)}
+												/>
+												{hasLoan === val && <Check className="size-4" />}
+												{text}
+											</label>
+										))}
+									</div>
+									<FieldError id="hasLoan" error={errors.hasLoan} />
+									{hasLoan === true && (
+										<div className="mt-2 grid gap-4 sm:grid-cols-2">
+											<div className="grid gap-1.5">
+												<label htmlFor="sf-payoff" className={label}>
+													Approximate payoff{optional}
+												</label>
+												<input
+													{...fieldProps("payoff")}
+													inputMode="numeric"
+													autoComplete="off"
+													className={cn(inputCls, "tabular-nums")}
+													value={payoff}
+													onChange={(e) =>
+														setPayoff(groupThousands(e.target.value))
+													}
+													placeholder="e.g. 8,500"
+												/>
+											</div>
+											<div className="grid gap-1.5">
+												<label htmlFor="sf-lender" className={label}>
+													Lender name{optional}
+												</label>
+												<input
+													{...fieldProps("lender")}
+													autoComplete="off"
+													maxLength={80}
+													className={inputCls}
+													value={lender}
+													onChange={(e) => setLender(e.target.value)}
+													placeholder="e.g. Boeing Employees' Credit Union"
+												/>
+												<FieldError id="lender" error={errors.lender} />
+											</div>
+											<p className="text-sm text-muted-foreground sm:col-span-2">
+												Just the name and a rough amount. Please don&apos;t
+												enter account numbers: we confirm the exact payoff with
+												your lender later, with your permission.
+											</p>
+										</div>
+									)}
+									{hasLoan === false && (
+										<div className="mt-2 flex flex-wrap gap-2">
+											{TITLE_HOLDER_CHOICES.map((t) => (
+												<label key={t.id} className={CHIP}>
+													<input
+														type="radio"
+														name="titleHolder"
+														className="sr-only"
+														checked={titleHolder === t.id}
+														onChange={() => setTitleHolder(t.id)}
+													/>
+													{titleHolder === t.id && <Check className="size-4" />}
+													{t.label}
+												</label>
+											))}
+										</div>
+									)}
+								</fieldset>
+
 								<fieldset>
 									<legend className={cn(label, "mb-1")}>
 										Anything we should know?{optional}
@@ -954,8 +1136,8 @@ export function SellFlow({
 								<StepTitle
 									title={
 										mode === "trade"
-											? "Where should we send your trade-in value?"
-											: "Where should we send your offer?"
+											? "Where should we send your preliminary trade-in value?"
+											: "Where should we send your preliminary offer?"
 									}
 									sub="We usually reply within one business day. No obligation."
 								/>
@@ -1053,7 +1235,12 @@ export function SellFlow({
 									</div>
 								</Field>
 
-								<Field id="comments" label="Anything else?" optional>
+								<Field
+									id="comments"
+									label="Anything else?"
+									optional
+									error={errors.comments}
+								>
 									<textarea
 										{...fieldProps("comments")}
 										rows={3}
@@ -1076,16 +1263,25 @@ export function SellFlow({
 										onChange={(e) => setSms(e.target.checked)}
 									/>
 									<span>
-										Also text me my {mode === "trade" ? "value" : "offer"}
+										Also text me my preliminary{" "}
+										{mode === "trade" ? "trade-in value" : "offer"}
 										<span className="block text-sm text-muted-foreground">
 											Message and data rates may apply. Reply STOP to opt out.
 										</span>
 									</span>
 								</label>
 
+								<MarketingConsents
+									email={mEmail}
+									sms={mSms}
+									onEmail={setMEmail}
+									onSms={setMSms}
+								/>
+
 								<p className="text-sm text-muted-foreground">
-									By sending, you agree we can contact you about your car. We
-									never ask for your Social Security number or bank details.
+									By sending, you agree we can contact you by phone, text or
+									email about your car. We never ask for your Social Security
+									number or bank details. {disclosures.preliminaryOffer}
 								</p>
 
 								<TurnstileWidget
@@ -1315,18 +1511,19 @@ function Done({
 	photo?: string;
 	target: Vehicle | null;
 }) {
+	const dealer = useDealer();
 	const first = name.trim().split(/\s+/)[0] ?? "";
 	const next =
 		mode === "trade"
 			? [
 					"We look over your car's details and photos.",
-					"We send your trade-in value, usually within one business day.",
-					"Come in for a test drive and a quick look at your car.",
+					"We send a preliminary trade-in value, usually within one business day.",
+					"Come in for a test drive while we inspect your car and verify the title and any loan payoff.",
 				]
 			: [
 					"We look over your car's details and photos.",
-					"We send you a real offer, usually within one business day.",
-					"If you accept, a quick look at the car in Everett and you get paid.",
+					"We send a preliminary offer, usually within one business day.",
+					"If you accept, we inspect the car in Everett, verify ownership, title and any loan payoff, then finalize the price.",
 				];
 	return (
 		<div className="overflow-hidden rounded-2xl border bg-card shadow-card">
@@ -1353,6 +1550,9 @@ function Done({
 					</ol>
 					<p className="mt-5 text-sm text-muted-foreground">
 						Your reference: {reference}
+					</p>
+					<p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+						{disclosures.preliminaryOffer}
 					</p>
 				</div>
 				<div className="grid gap-4">
@@ -1389,10 +1589,10 @@ function Done({
 				</div>
 			</div>
 			<div className="flex flex-wrap gap-3 border-t px-6 py-5 sm:px-10">
-				{site.tel && site.phone && (
+				{dealer.tel && dealer.phone && (
 					<Button asChild>
-						<a href={`tel:${site.tel}`}>
-							<Phone /> Call us: {site.phone}
+						<a href={`tel:${dealer.tel}`}>
+							<Phone /> Call us: {dealer.phone}
 						</a>
 					</Button>
 				)}

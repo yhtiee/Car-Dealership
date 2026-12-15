@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { CheckCircle2, Clock, ShieldCheck } from "lucide-react";
 import { z } from "zod";
 import { Button } from "#/components/ui/button";
+import { useDealer } from "#/lib/dealer";
 import { money } from "#/lib/format";
 import { seo } from "#/lib/seo";
 import { site } from "#/lib/site";
@@ -28,6 +29,7 @@ export const Route = createFileRoute("/reservation/$reference")({
 });
 
 function ReservationReceiptPage() {
+	const dealer = useDealer();
 	const data = Route.useLoaderData();
 
 	if (!data) {
@@ -36,7 +38,7 @@ function ReservationReceiptPage() {
 				<h1 className="h-section">Reservation not found</h1>
 				<p className="lead max-w-[44ch]">
 					This confirmation link is invalid or incomplete. Check your email
-					receipt or call {site.phone ?? "us"} for assistance.
+					receipt or call {dealer.phone ?? "us"} for assistance.
 				</p>
 				<Button asChild>
 					<Link to="/inventory">Browse inventory</Link>

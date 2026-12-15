@@ -294,8 +294,16 @@ function LeadDetail({ lead }: { lead: AdminLead }) {
 				</div>
 				<p className="text-xs text-muted-foreground">
 					Prefers {lead.contactPreference} ·{" "}
-					{lead.smsConsent ? "OK to text" : "No texting consent"} · Sent from a{" "}
-					{lead.deviceType}
+					{lead.smsConsent ? "OK to text" : "No texting consent"} · Marketing:{" "}
+					{lead.marketingOptedOutAt
+						? "unsubscribed"
+						: [
+								lead.marketingEmailConsent ? "email" : "",
+								lead.marketingSmsConsent ? "text" : "",
+							]
+								.filter(Boolean)
+								.join(" + ") || "no consent"}{" "}
+					· Sent from a {lead.deviceType}
 				</p>
 			</div>
 

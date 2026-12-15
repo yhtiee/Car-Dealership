@@ -9,6 +9,7 @@ import type {
 	TitleStatus,
 	Vehicle,
 	VehicleStatus,
+	WarrantyType,
 } from "#/types/vehicle";
 
 export type MediaKind = "photo" | "video";
@@ -156,7 +157,7 @@ export interface AuditLogEntry {
 export interface BackupRecord {
 	id: string;
 	timestamp: string;
-	type: "csv_export" | "json_backup" | "json_restore";
+	type: "csv_export" | "json_backup" | "json_restore" | "auto_snapshot";
 	scope: string;
 	recordCount: number;
 	actor: string;
@@ -224,6 +225,13 @@ export interface VehicleDraftInput {
 	disclosures: string[];
 	customDisclosure: string;
 	historyReportUrl?: string;
+	warrantyType: WarrantyType;
+	warrantyDetails: string;
+	buyersGuideUrl: string;
+	promoLabel: string;
+	promoConditions: string;
+	/** ISO timestamp; null = no promotion. */
+	promoExpiresAt: string | null;
 	features: Record<string, string[]>;
 	media: AdminMediaItem[];
 	acquisitionCost: number | null;
@@ -234,7 +242,6 @@ export interface VehicleDraftInput {
 }
 
 export const DISCLOSURE_PRESETS = [
-	"As-Is — No Dealer Warranty",
 	"Rebuilt / Salvage History",
 	"Prior Accident Reported",
 	"Mileage Not Actual (TMU)",
@@ -303,8 +310,8 @@ export const STATUS_OPTIONS: {
 	},
 	{
 		value: "pending",
-		label: "Pending",
-		shortLabel: "Pending",
+		label: "Sale Pending",
+		shortLabel: "Sale Pending",
 		publicRule: "Visible with a 'Sale pending' badge during paperwork/funding.",
 	},
 	{

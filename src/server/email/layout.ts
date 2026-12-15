@@ -1,3 +1,4 @@
+import { hoursSummary } from "#/lib/hours";
 import { fullAddress, site } from "#/lib/site";
 
 /**
@@ -146,7 +147,7 @@ export function renderEmailShell(opts: EmailShellOptions): string {
 		? `<p style="margin:0 0 6px;font-family:${FONT_STACK};font-size:13px;font-weight:600;color:#18181B;">${esc(site.name)}</p>
 <p style="margin:0 0 8px;font-family:${FONT_STACK};font-size:12px;line-height:1.55;color:#71717A;">
 	${esc(fullAddress)}<br />
-	Mon – Sat, 10:00 AM – 4:00 PM PT${site.phone ? ` &nbsp;·&nbsp; <a href="tel:${esc(site.tel ?? site.phone)}" style="color:#52525B;text-decoration:none;">${esc(site.phone)}</a>` : ""}
+	${esc(hoursSummary(site.hours))} (Pacific)${site.phone ? ` &nbsp;·&nbsp; <a href="tel:${esc(site.tel ?? site.phone)}" style="color:#52525B;text-decoration:none;">${esc(site.phone)}</a>` : ""}
 </p>
 <p style="margin:0;font-family:${FONT_STACK};font-size:12px;line-height:1.5;color:#71717A;">
 	<a href="${esc(site.url)}" style="color:#8A6510;text-decoration:none;">Website</a>

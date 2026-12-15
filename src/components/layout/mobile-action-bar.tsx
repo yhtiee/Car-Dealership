@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { LayoutGrid, MessageSquare, Phone } from "lucide-react";
 import type * as React from "react";
 import { smsHref, trackContact } from "#/lib/contact-links";
-import { site } from "#/lib/site";
+import { useDealer } from "#/lib/dealer";
 
 const item =
 	"flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-md text-[15px] font-semibold";
@@ -22,7 +22,8 @@ export function MobileActionBar({
 	/** Vehicle the Call / Text taps are about (analytics). */
 	stock?: string;
 }) {
-	const hasPhone = Boolean(site.tel && site.sms);
+	const dealer = useDealer();
+	const hasPhone = Boolean(dealer.tel && dealer.sms);
 	return (
 		<nav
 			aria-label="Quick actions"
@@ -33,14 +34,14 @@ export function MobileActionBar({
 			{hasPhone ? (
 				<>
 					<a
-						href={`tel:${site.tel}`}
+						href={`tel:${dealer.tel}`}
 						className={item}
 						onClick={() => trackContact("call", stock)}
 					>
 						<Phone className="size-[18px]" /> Call
 					</a>
 					<a
-						href={smsHref(smsBody)}
+						href={smsHref(smsBody, dealer.sms)}
 						className={item}
 						onClick={() => trackContact("text", stock)}
 					>

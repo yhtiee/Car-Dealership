@@ -12,6 +12,7 @@ import {
 	SheetTitle,
 	SheetTrigger,
 } from "#/components/ui/sheet";
+import { useDealer } from "#/lib/dealer";
 import { primaryNav, site } from "#/lib/site";
 import { type Theme, useTheme } from "#/lib/theme";
 
@@ -75,6 +76,7 @@ export function ThemeToggle({ className }: { className?: string }) {
 }
 
 export function SiteHeader() {
+	const dealer = useDealer();
 	const scrolled = useScrolled();
 	return (
 		<header
@@ -106,23 +108,23 @@ export function SiteHeader() {
 					))}
 				</nav>
 				<div className="flex items-center gap-1">
-					{site.tel && site.phone && (
+					{dealer.tel && dealer.phone && (
 						<a
-							href={`tel:${site.tel}`}
+							href={`tel:${dealer.tel}`}
 							className="hidden min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-text-2 hover:text-foreground lg:inline-flex"
-							aria-label={`Call ${site.phone}`}
+							aria-label={`Call ${dealer.phone}`}
 						>
 							<Phone className="size-4" />
-							<span className="hidden xl:inline">{site.phone}</span>
+							<span className="hidden xl:inline">{dealer.phone}</span>
 						</a>
 					)}
 					<ThemeToggle />
 					<Button asChild size="sm" className="ml-1.5 hidden lg:inline-flex">
 						<Link to="/inventory">View inventory</Link>
 					</Button>
-					{site.tel && site.phone && (
+					{dealer.tel && dealer.phone && (
 						<Button asChild variant="ghost" size="icon" className="lg:hidden">
-							<a href={`tel:${site.tel}`} aria-label={`Call ${site.phone}`}>
+							<a href={`tel:${dealer.tel}`} aria-label={`Call ${dealer.phone}`}>
 								<Phone className="size-5" />
 							</a>
 						</Button>
@@ -135,6 +137,7 @@ export function SiteHeader() {
 }
 
 function MobileMenu() {
+	const dealer = useDealer();
 	const { theme, setTheme } = useTheme();
 	return (
 		<Sheet>
@@ -206,16 +209,16 @@ function MobileMenu() {
 						</fieldset>
 					</div>
 					<OpenStatus className="my-1" />
-					{site.tel && site.phone ? (
+					{dealer.tel && dealer.phone ? (
 						<>
 							<Button asChild>
-								<a href={`tel:${site.tel}`}>
-									<Phone /> Call {site.phone}
+								<a href={`tel:${dealer.tel}`}>
+									<Phone /> Call {dealer.phone}
 								</a>
 							</Button>
-							{site.sms && (
+							{dealer.sms && (
 								<Button asChild variant="outline">
-									<a href={`sms:${site.sms}`}>Text us</a>
+									<a href={`sms:${dealer.sms}`}>Text us</a>
 								</Button>
 							)}
 						</>
