@@ -90,16 +90,16 @@ export function SiteHeader() {
 				<Brand />
 				<nav
 					aria-label="Primary"
-					className="hidden gap-0.5 text-sm font-medium lg:flex"
+					className="hidden gap-0.5 text-sm font-medium xl:flex"
 				>
 					{primaryNav.map((n) => (
 						<Link
 							key={n.to}
 							to={n.to}
-							className="relative rounded-md px-3 py-2.5 text-text-2 transition-colors hover:bg-hover hover:text-foreground xl:px-3.5"
+							className="relative rounded-md px-3 py-2.5 text-text-2 transition-colors hover:bg-hover hover:text-foreground 2xl:px-3.5"
 							activeProps={{
 								className:
-									"!text-foreground after:absolute after:inset-x-3 after:bottom-1 after:h-0.5 after:rounded-full after:bg-brand xl:after:inset-x-3.5",
+									"!text-foreground after:absolute after:inset-x-3 after:bottom-1 after:h-0.5 after:rounded-full after:bg-brand 2xl:after:inset-x-3.5",
 								"aria-current": "page",
 							}}
 						>
@@ -111,19 +111,19 @@ export function SiteHeader() {
 					{dealer.tel && dealer.phone && (
 						<a
 							href={`tel:${dealer.tel}`}
-							className="hidden min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-text-2 hover:text-foreground lg:inline-flex"
+							className="hidden min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-text-2 hover:text-foreground xl:inline-flex"
 							aria-label={`Call ${dealer.phone}`}
 						>
 							<Phone className="size-4" />
-							<span className="hidden xl:inline">{dealer.phone}</span>
+							<span className="hidden 2xl:inline">{dealer.phone}</span>
 						</a>
 					)}
 					<ThemeToggle />
-					<Button asChild size="sm" className="ml-1.5 hidden lg:inline-flex">
+					<Button asChild size="sm" className="ml-1.5 hidden xl:inline-flex">
 						<Link to="/inventory">View inventory</Link>
 					</Button>
 					{dealer.tel && dealer.phone && (
-						<Button asChild variant="ghost" size="icon" className="lg:hidden">
+						<Button asChild variant="ghost" size="icon" className="xl:hidden">
 							<a href={`tel:${dealer.tel}`} aria-label={`Call ${dealer.phone}`}>
 								<Phone className="size-5" />
 							</a>
@@ -145,7 +145,7 @@ function MobileMenu() {
 				<Button
 					variant="ghost"
 					size="icon"
-					className="lg:hidden"
+					className="xl:hidden"
 					aria-label="Open menu"
 				>
 					<Menu className="size-5" />

@@ -10,6 +10,8 @@ import {
 	ListOrdered,
 	Minus,
 	Quote,
+	Redo2,
+	Undo2,
 } from "lucide-react";
 import type { RefObject } from "react";
 import { Button } from "#/components/ui/button";
@@ -44,6 +46,10 @@ export function MarkdownToolbar({
 	onChange,
 	onPickImage,
 	onOpenLibrary,
+	onUndo,
+	onRedo,
+	canUndo = false,
+	canRedo = false,
 	disabled,
 }: {
 	textareaRef: RefObject<HTMLTextAreaElement | null>;
@@ -52,6 +58,11 @@ export function MarkdownToolbar({
 	onPickImage: () => void;
 	/** Opens the post's image library (settings drawer). */
 	onOpenLibrary?: () => void;
+	/** Step back / forward one change in the editor's history. */
+	onUndo?: () => void;
+	onRedo?: () => void;
+	canUndo?: boolean;
+	canRedo?: boolean;
 	disabled?: boolean;
 }) {
 	const run = (fn: (v: string, s: number, e: number) => TextEdit) => {
@@ -123,6 +134,39 @@ export function MarkdownToolbar({
 			aria-label="Formatting"
 			className="flex flex-wrap items-center gap-0.5 border-b bg-muted/40 px-1.5 py-1"
 		>
+			{onUndo && onRedo && (
+				<>
+					{(
+						[
+							["Undo", "Ctrl+Z", Undo2, onUndo, canUndo],
+							["Redo", "Ctrl+Shift+Z", Redo2, onRedo, canRedo],
+						] as const
+					).map(([label, keys, Icon, action, enabled]) => (
+						<Tooltip key={label}>
+							<TooltipTrigger asChild>
+								<Button
+									type="button"
+									variant="ghost"
+									size="admin-icon"
+									aria-label={label}
+									aria-keyshortcuts={
+										keys === "Ctrl+Z" ? "Control+Z" : "Control+Shift+Z"
+									}
+									disabled={disabled || !enabled}
+									onMouseDown={(e) => e.preventDefault()}
+									onClick={action}
+								>
+									<Icon className="size-4" />
+								</Button>
+							</TooltipTrigger>
+							<TooltipContent>
+								{label} ({keys})
+							</TooltipContent>
+						</Tooltip>
+					))}
+					<span className="mx-1 h-5 w-px bg-border" aria-hidden />
+				</>
+			)}
 			{tools.map((t) => (
 				<Tooltip key={t.label}>
 					<TooltipTrigger asChild>

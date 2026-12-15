@@ -14,6 +14,7 @@ import {
 import {
 	type ClipboardEvent,
 	type DragEvent,
+	type KeyboardEvent as ReactKeyboardEvent,
 	useEffect,
 	useLayoutEffect,
 	useMemo,
@@ -55,6 +56,7 @@ import {
 	SEO_DESCRIPTION_MAX,
 	SEO_TITLE_MAX,
 } from "#/lib/blog/posts";
+import { useFormHistory } from "#/lib/blog/use-form-history";
 import { site } from "#/lib/site";
 import { adminSaveBlogPostFn } from "#/server/blog.functions";
 import type { AdminBlogMedia, AdminBlogPost } from "#/types/blog";
@@ -162,7 +164,11 @@ export function PostEditor({
 }) {
 	const navigate = useNavigate();
 	const [post, setPost] = useState<AdminBlogPost | null>(initialPost);
-	const [form, setForm] = useState<FormState>(() => toForm(initialPost));
+	/* Every change is an undo step (typing in one field merges into one step
+	   per burst); Ctrl+Z / Ctrl+Shift+Z and the toolbar buttons walk it. */
+	const history = useFormHistory<FormState>(() => toForm(initialPost));
+	const form = history.value;
+	const setForm = history.set;
 	const [saved, setSaved] = useState<string>(() =>
 		JSON.stringify(toForm(initialPost)),
 	);
@@ -236,8 +242,57 @@ export function PostEditor({
 
 	const postId = post?.id ?? null;
 	const dirty = JSON.stringify(form) !== saved;
+	/** Typing into a field: quick keystrokes merge into one undo step. */
 	const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
-		setForm((f) => ({ ...f, [key]: value }));
+		setForm((f) => (f[key] === value ? f : { ...f, [key]: value }), {
+			coalesce: key,
+		});
+	/** Toolbar and insert actions: always their own undo step. */
+	const setBody = (contentMd: string) =>
+		setForm((f) => (f.contentMd === contentMd ? f : { ...f, contentMd }));
+
+	/* After undo/redo, put the caret where the article changed. */
+	const caretFromRef = useRef<string | null>(null);
+	const undo = () => {
+		caretFromRef.current = form.contentMd;
+		history.undo();
+	};
+	const redo = () => {
+		caretFromRef.current = form.contentMd;
+		history.redo();
+	};
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs after each history change
+	useLayoutEffect(() => {
+		const prev = caretFromRef.current;
+		caretFromRef.current = null;
+		const ta = textareaRef.current;
+		if (prev === null || prev === form.contentMd || settingsOpen || !ta) return;
+		const next = form.contentMd;
+		let p = 0;
+		while (p < prev.length && p < next.length && prev[p] === next[p]) p++;
+		let q = 0;
+		while (
+			q < prev.length - p &&
+			q < next.length - p &&
+			prev[prev.length - 1 - q] === next[next.length - 1 - q]
+		)
+			q++;
+		ta.focus();
+		ta.setSelectionRange(p, next.length - q);
+	}, [form]);
+
+	const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+		if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+		const key = e.key.toLowerCase();
+		if (key === "z") {
+			e.preventDefault();
+			if (e.shiftKey) redo();
+			else undo();
+		} else if (key === "y" && e.ctrlKey) {
+			e.preventDefault();
+			redo();
+		}
+	};
 
 	useBlocker({
 		shouldBlockFn: () => {
@@ -335,25 +390,31 @@ export function PostEditor({
 			try {
 				const m = await uploadBlogImage(file, { postId });
 				setMedia((list) => [m, ...list.filter((x) => x.id !== m.id)]);
-				setForm((f) => ({
-					...f,
-					contentMd: f.contentMd.replace(
-						placeholder,
-						imageMarkdown(m.altText, m.publicUrl),
-					),
-				}));
+				setForm(
+					(f) => ({
+						...f,
+						contentMd: f.contentMd.replace(
+							placeholder,
+							imageMarkdown(m.altText, m.publicUrl),
+						),
+					}),
+					{ silent: true },
+				);
 				if (!m.altText) {
 					toast.info(
 						"Image added. Describe it between the [ ] brackets (alt text).",
 					);
 				}
 			} catch (err) {
-				setForm((f) => ({
-					...f,
-					contentMd: f.contentMd
-						.replace(`${placeholder}\n`, "")
-						.replace(placeholder, ""),
-				}));
+				setForm(
+					(f) => ({
+						...f,
+						contentMd: f.contentMd
+							.replace(`${placeholder}\n`, "")
+							.replace(placeholder, ""),
+					}),
+					{ silent: true },
+				);
 				toast.error(err instanceof Error ? err.message : "Upload failed");
 			} finally {
 				setUploading((n) => n - 1);
@@ -392,7 +453,7 @@ export function PostEditor({
 		);
 		if (settingsOpen) {
 			// The drawer traps focus; restore the caret once it has closed.
-			set("contentMd", edit.value);
+			setBody(edit.value);
 			pendingCaretRef.current = {
 				start: edit.selectionStart,
 				end: edit.selectionEnd,
@@ -401,7 +462,7 @@ export function PostEditor({
 			if (view === "preview") setView("write");
 			return;
 		}
-		applyEdit(ta, edit, (v) => set("contentMd", v));
+		applyEdit(ta, edit, setBody);
 	};
 
 	const setCover = (m: AdminBlogMedia) => {
@@ -468,7 +529,8 @@ export function PostEditor({
 			});
 			const next = toForm(res.post);
 			setPost(res.post);
-			setForm(next);
+			// Not an undo step: earlier edits stay undoable after saving.
+			setForm(next, { silent: true });
 			setSaved(JSON.stringify(next));
 			setSlugTouched(true);
 			setMedia((list) =>
@@ -572,7 +634,8 @@ export function PostEditor({
 	);
 
 	return (
-		<div ref={rootRef} className="space-y-4">
+		// biome-ignore lint/a11y/noStaticElementInteractions: catches Ctrl+Z from every field in the editor, drawer included
+		<div ref={rootRef} className="space-y-4" onKeyDown={onKeyDown}>
 			{/* Header: sticks under the admin top bar while scrolling */}
 			<div
 				ref={headerRef}
@@ -650,11 +713,14 @@ export function PostEditor({
 							className="h-11 text-base font-medium"
 							onChange={(e) => {
 								const title = e.target.value;
-								setForm((f) => ({
-									...f,
-									title,
-									slug: slugTouched ? f.slug : blogSlug(title),
-								}));
+								setForm(
+									(f) => ({
+										...f,
+										title,
+										slug: slugTouched ? f.slug : blogSlug(title),
+									}),
+									{ coalesce: "title" },
+								);
 							}}
 						/>
 					</div>
@@ -725,7 +791,11 @@ export function PostEditor({
 							<MarkdownToolbar
 								textareaRef={textareaRef}
 								value={form.contentMd}
-								onChange={(v) => set("contentMd", v)}
+								onChange={setBody}
+								onUndo={undo}
+								onRedo={redo}
+								canUndo={history.canUndo}
+								canRedo={history.canRedo}
 								onPickImage={() => bodyFileRef.current?.click()}
 								onOpenLibrary={() => openSettings("images")}
 							/>

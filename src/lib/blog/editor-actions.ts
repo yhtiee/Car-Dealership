@@ -6,7 +6,35 @@ export interface TextEdit {
 	selectionEnd: number;
 }
 
-/** Wrap the selection (or a placeholder) in markers: **bold**, *italic*, [text](url). */
+/** Length of the run of `ch` ending at `to` (exclusive), counted backwards. */
+function runBefore(value: string, to: number, ch: string): number {
+	let n = 0;
+	while (to - n - 1 >= 0 && value[to - n - 1] === ch) n++;
+	return n;
+}
+
+/** Length of the run of `ch` starting at `from`. */
+function runAfter(value: string, from: number, ch: string): number {
+	let n = 0;
+	while (from + n < value.length && value[from + n] === ch) n++;
+	return n;
+}
+
+/**
+ * Does a run of `run` marker characters contain a marker of width `width`?
+ * Italic (1) needs an odd run (`*` or `***`), so `**bold**` is not italic;
+ * bold (2) needs at least two (`**` or `***`).
+ */
+function runHasMarker(run: number, width: number): boolean {
+	return width === 1 ? run % 2 === 1 : run >= width;
+}
+
+/**
+ * Wrap the selection (or a placeholder) in markers: **bold**, *italic*, [text](url).
+ * For symmetric emphasis markers (`**`, `*`), applying them to text that is
+ * already wrapped removes them instead (toggle), whether the markers sit just
+ * outside the selection or are part of it.
+ */
 export function wrapSelection(
 	value: string,
 	start: number,
@@ -15,6 +43,39 @@ export function wrapSelection(
 	after: string,
 	placeholder: string,
 ): TextEdit {
+	if (before === after && /^(\*+|_+)$/.test(before) && end > start) {
+		const ch = before[0];
+		const w = before.length;
+		// Markers just outside the selection: **[text]**
+		if (
+			runHasMarker(runBefore(value, start, ch), w) &&
+			runHasMarker(runAfter(value, end, ch), w)
+		) {
+			const next =
+				value.slice(0, start - w) +
+				value.slice(start, end) +
+				value.slice(end + w);
+			return {
+				value: next,
+				selectionStart: start - w,
+				selectionEnd: end - w,
+			};
+		}
+		// Markers inside the selection: [**text**]
+		const sel = value.slice(start, end);
+		if (
+			sel.length > 2 * w &&
+			runHasMarker(runAfter(sel, 0, ch), w) &&
+			runHasMarker(runBefore(sel, sel.length, ch), w)
+		) {
+			const inner = sel.slice(w, sel.length - w);
+			return {
+				value: value.slice(0, start) + inner + value.slice(end),
+				selectionStart: start,
+				selectionEnd: start + inner.length,
+			};
+		}
+	}
 	const selected = value.slice(start, end) || placeholder;
 	const next =
 		value.slice(0, start) + before + selected + after + value.slice(end);

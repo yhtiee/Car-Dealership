@@ -208,6 +208,38 @@ describe("editor actions", () => {
 		expect(wrapSelection("", 0, 0, "*", "*", "italic").value).toBe("*italic*");
 	});
 
+	it("removes bold/italic when applied to already-wrapped text", () => {
+		// Markers just outside the selection (the state right after clicking Bold).
+		expect(wrapSelection("buy **now**", 6, 9, "**", "**", "x")).toEqual({
+			value: "buy now",
+			selectionStart: 4,
+			selectionEnd: 7,
+		});
+		// Markers selected along with the text.
+		expect(wrapSelection("buy **now**", 4, 11, "**", "**", "x")).toEqual({
+			value: "buy now",
+			selectionStart: 4,
+			selectionEnd: 7,
+		});
+		expect(wrapSelection("a *b* c", 3, 4, "*", "*", "x").value).toBe("a b c");
+		expect(wrapSelection("a *b* c", 2, 5, "*", "*", "x").value).toBe("a b c");
+	});
+
+	it("does not treat bold markers as italic, and vice versa", () => {
+		// Italic on bold text adds italic, it doesn't strip a star off the bold.
+		expect(wrapSelection("**b**", 2, 3, "*", "*", "x").value).toBe("***b***");
+		expect(wrapSelection("**b**", 0, 5, "*", "*", "x").value).toBe("***b***");
+		// Bold on italic text adds bold.
+		expect(wrapSelection("*b*", 1, 2, "**", "**", "x").value).toBe("***b***");
+		// Bold+italic: each toggle removes only its own markers.
+		expect(wrapSelection("***b***", 3, 4, "**", "**", "x").value).toBe("*b*");
+		expect(wrapSelection("***b***", 3, 4, "*", "*", "x").value).toBe("**b**");
+		// Links are never toggled.
+		expect(wrapSelection("[a](/x)", 1, 2, "[", "](/x)", "x").value).toBe(
+			"[[a](/x)](/x)",
+		);
+	});
+
 	it("toggles line prefixes", () => {
 		const on = prefixLines("a\nb", 0, 3, "- ");
 		expect(on.value).toBe("- a\n- b");
