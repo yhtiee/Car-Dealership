@@ -6,6 +6,7 @@ import { FilterDialog } from "#/components/inventory/filter-dialog";
 import { InventoryCard } from "#/components/inventory/inventory-card";
 import { VehiclePanel } from "#/components/inventory/vehicle-panel";
 import { Breadcrumbs } from "#/components/layout/page-header";
+import { ListingDisclosures } from "#/components/legal/disclosure";
 import { Button } from "#/components/ui/button";
 import {
 	Select,
@@ -48,7 +49,7 @@ export const Route = createFileRoute("/inventory")({
 		const label = c ? `Used ${CATEGORY_META[c].label}` : "Used Car Inventory";
 		return seo({
 			title: `${label} in Everett, WA`,
-			description: `Browse ${c ? CATEGORY_META[c].label.toLowerCase() : "used cars, SUVs and trucks"} inventory in Everett, WA. Posted prices and a history report on every vehicle.`,
+			description: `Browse ${c ? CATEGORY_META[c].label.toLowerCase() : "used cars, SUVs and trucks"} inventory at our Everett, WA dealership, serving Snohomish County, Lynnwood, Marysville and Mill Creek. Posted prices with fees disclosed.`,
 			path: c ? `/inventory?category=${c}` : "/inventory",
 		});
 	},
@@ -458,9 +459,7 @@ function InventoryPage() {
 						</p>
 					</div>
 				)}
-				{/* <p className="mt-14 max-w-[90ch] text-[13px] leading-relaxed text-muted-foreground">
-					{ESTIMATE_FOOTNOTE} Sold vehicles are removed automatically.
-				</p> */}
+				<ListingDisclosures className="mt-14 border-t pt-6" />
 			</div>
 
 			<FilterDialog

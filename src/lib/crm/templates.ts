@@ -28,12 +28,17 @@ export const DEFAULT_TEMPLATES: ReplyTemplate[] = [
 	{
 		id: "follow-up",
 		name: "Following up",
-		body: "Hello {first_name}, following up on your enquiry about the {vehicle}. Let me know if you have any questions or would like to set up a time to see it. — {dealer}",
+		body: "Hello {first_name}, following up on your inquiry about the {vehicle}. Let me know if you have any questions or would like to set up a time to see it. — {dealer}",
 	},
 	{
 		id: "offer",
 		name: "About your offer",
 		body: "Hello {first_name}, thank you for your offer on the {vehicle}. Do you have a few minutes for a quick call to talk it through? — {dealer}, {phone}",
+	},
+	{
+		id: "preliminary-offer",
+		name: "Preliminary offer on their car",
+		body: "Hello {first_name}, thank you for sending us your car's details. Based on what you shared, our preliminary offer is $____. It's subject to a physical inspection, ownership and title verification and confirmation of any loan payoff. When would suit you to bring it by? — {dealer}, {phone}",
 	},
 	{
 		id: "sold",

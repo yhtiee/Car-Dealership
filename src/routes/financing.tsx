@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowUpRight, Lock } from "lucide-react";
+import { ArrowUpRight, Landmark, Lock } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Reveal } from "#/components/common/reveal";
 import { BudgetFinder } from "#/components/finance/budget-finder";
 import { Breadcrumbs } from "#/components/layout/page-header";
 import { LeadForm } from "#/components/leads/lead-form";
+import { Disclosure } from "#/components/legal/disclosure";
 import {
 	Accordion,
 	AccordionContent,
@@ -33,7 +34,7 @@ export const Route = createFileRoute("/financing")({
 		seo({
 			title: "Car Financing in Everett, WA",
 			description:
-				"Set a monthly budget and see the cars it buys. No-pressure financing enquiry; we never ask for your SSN on this website.",
+				"Used car financing in Everett, WA and Snohomish County. Set a monthly budget, see the cars it buys and send a no-pressure financing inquiry. We never ask for your SSN on this website.",
 			path: "/financing",
 		}),
 	component: FinancingPage,
@@ -45,35 +46,39 @@ const STEPS = [
 		"Pick a monthly payment that feels right. We show the cars that fit.",
 	],
 	[
-		"Send a short enquiry",
-		"Two minutes. No SSN, no hard credit check from this website.",
+		"Send a financing inquiry",
+		"Two minutes. It's not a credit application: no SSN, no bank details, no credit check.",
 	],
 	[
 		"Drive it home",
-		"We line up options with our lenders and walk you through every number.",
+		"We explain the options available and walk you through every number. Or bring your own bank or credit union's pre-approval.",
 	],
 ];
 
 const FAQ = [
+	[
+		"Is a financing inquiry the same as a credit application?",
+		"No. A financing inquiry just tells us what you're looking for so we can talk through options. A credit application is a separate, secure step with a lender, and only happens with your permission.",
+	],
 	[
 		"Will this affect my credit score?",
 		"No. Nothing on this website runs a credit check. A lender only checks credit later, with your permission, as part of a formal application.",
 	],
 	[
 		"Can I finance with rebuilding credit?",
-		"Often, yes. Our lending partners work across the credit range. A larger down payment or a trade-in can help.",
+		"It may be possible. Approval depends on the lender's requirements, and a larger down payment or a trade-in can help. Financing approval is not guaranteed.",
 	],
 	[
 		"Can I use my own bank or credit union?",
-		"Absolutely. Bring your pre-approval and we'll work with it.",
+		"Absolutely. You're welcome to arrange financing through your own bank or credit union. Bring your pre-approval and we'll work with it.",
 	],
 	[
 		"What should I bring?",
-		"A valid driver's licence, proof of insurance, and recent proof of income and address. We'll confirm anything else before you visit.",
+		"A valid driver's license, proof of insurance, and recent proof of income and address. We'll confirm anything else before you visit.",
 	],
 	[
 		"Can I trade in a car that isn't paid off?",
-		"Yes. We'll handle the payoff with your lender and apply any equity to your next car.",
+		"Usually, yes. We confirm the payoff amount with your lender and apply any equity to your next car. Trade-in offers are subject to inspection, ownership and title verification and loan payoff confirmation.",
 	],
 ];
 
@@ -175,14 +180,30 @@ function FinancingPage() {
 						delay={60}
 						className="rounded-2xl border bg-card p-6 shadow-card sm:p-9 lg:p-12"
 					>
-						<p className="kicker">Financing enquiry</p>
+						<p className="kicker">Financing inquiry</p>
 						<h2
 							id="enq-h"
 							className="mt-3 mb-7 font-semibold leading-tight tracking-[-0.03em] text-[clamp(28px,3vw,40px)]"
 						>
 							Tell us a little. We'll do the legwork.
 						</h2>
+						<p className="-mt-3 mb-6 text-sm leading-relaxed text-muted-foreground">
+							This is a financing inquiry, not a credit application. Don't
+							include your Social Security number, bank account or other
+							sensitive financial details.
+						</p>
 						<LeadForm type="finance" />
+						<div className="mt-8 flex items-start gap-3.5 rounded-lg border bg-surface-inset p-4 text-sm">
+							<Landmark className="mt-0.5 size-4 flex-none text-brand" />
+							<p className="text-text-2">
+								<b className="font-semibold text-foreground">
+									Prefer your own bank or credit union?
+								</b>{" "}
+								You're always welcome to. Bring your pre-approval and we'll work
+								with it.
+							</p>
+						</div>
+						<Disclosure kind="financing" className="mt-6" />
 						{/* PRD FIN-05/FS-04: secure application stays off until a provider passes compliance checks. */}
 						{providers.length > 0 ? (
 							<div className="mt-8 space-y-3 border-t pt-6">
@@ -258,11 +279,10 @@ function FinancingPage() {
 							</AccordionItem>
 						))}
 					</Accordion>
-					{/* <p className="mt-8 text-[13px] leading-relaxed text-muted-foreground">
-						Financing is subject to credit approval by participating lenders.
-						Rates and terms vary by creditworthiness, vehicle and term. Payment
-						examples are illustrations only and not an offer of credit.
-					</p> */}
+					<div className="mt-8 grid gap-3">
+						<Disclosure kind="paymentEstimate" />
+						<Disclosure kind="pricing" />
+					</div>
 				</div>
 			</section>
 		</>

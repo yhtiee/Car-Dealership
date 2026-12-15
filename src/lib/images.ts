@@ -67,16 +67,16 @@ export const isThreeByTwo = (key: PhotoKey | null | undefined): boolean =>
 /** Home hero art direction per theme. */
 export const HERO = {
 	dark: {
-		photo: "cls",
-		alt: "Black Mercedes-Benz CLS 550 in a dark studio, its roofline traced by a single strip of light",
-		caption: "In the studio",
-		stock: "STK1046",
+		photo: "camry",
+		alt: "Grey Toyota Camry sedan parked on an open lot at dusk",
+		caption: "On the lot",
+		stock: "",
 	},
 	light: {
-		photo: "gt3",
-		alt: "White Porsche 911 GT3 parked in front of snow-covered mountains",
-		caption: "On the cover",
-		stock: "STK1042",
+		photo: "rav4",
+		alt: "Silver Toyota RAV4 SUV parked outdoors on a bright day",
+		caption: "On the lot",
+		stock: "",
 	},
 } as const satisfies Record<
 	string,

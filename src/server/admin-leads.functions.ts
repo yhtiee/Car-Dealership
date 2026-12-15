@@ -93,6 +93,11 @@ function toAdminLead(r: LeadRow, staffNames?: Map<string, string>): AdminLead {
 		contactPreference: r.contactPreference,
 		message: r.message,
 		smsConsent: r.smsConsent,
+		marketingEmailConsent: r.marketingEmailConsent,
+		marketingSmsConsent: r.marketingSmsConsent,
+		marketingOptedOutAt: r.marketingOptedOutAt
+			? r.marketingOptedOutAt.toISOString()
+			: null,
 		vehicleId: r.vehicleId,
 		locationId: r.locationId,
 		assignedToUserId: r.assignedToUserId,
@@ -608,6 +613,8 @@ export const releaseSpamLeadFn = createServerFn({ method: "POST" })
 				message: row.message,
 				consent: true as const,
 				smsConsent: row.smsConsent,
+				marketingEmailConsent: row.marketingEmailConsent,
+				marketingSmsConsent: row.marketingSmsConsent,
 			} as Lead;
 			const crm = await deliverLeadToCrm({
 				lead: leadPayload,

@@ -23,6 +23,7 @@ import { Route as SellYourCarRouteImport } from './routes/sell-your-car'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TradeInRouteImport } from './routes/trade-in'
+import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAcceptInviteRouteImport } from './routes/admin.accept-invite'
 import { Route as AdminAnalyticsRouteImport } from './routes/admin.analytics'
@@ -57,6 +58,7 @@ import { Route as AdminIntegrationsFinancingRouteImport } from './routes/admin.i
 import { Route as AdminInventoryIndexRouteImport } from './routes/admin.inventory.index'
 import { Route as AdminInventoryIdRouteImport } from './routes/admin.inventory.$id'
 import { Route as AdminInventoryNewRouteImport } from './routes/admin.inventory.new'
+import { Route as ApiCronBackupRouteImport } from './routes/api/cron/backup'
 import { Route as ApiCronDmsSyncRouteImport } from './routes/api/cron/dms-sync'
 import { Route as ApiCronReservationsExpireRouteImport } from './routes/api/cron/reservations-expire'
 import { Route as ApiFeedsSlugRouteImport } from './routes/api/feeds/$slug'
@@ -131,6 +133,11 @@ const TermsRoute = TermsRouteImport.update({
 const TradeInRoute = TradeInRouteImport.update({
   id: '/trade-in',
   path: '/trade-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UnsubscribeRoute = UnsubscribeRouteImport.update({
+  id: '/unsubscribe',
+  path: '/unsubscribe',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -304,6 +311,11 @@ const AdminInventoryNewRoute = AdminInventoryNewRouteImport.update({
   path: '/inventory/new',
   getParentRoute: () => AdminRoute,
 } as any)
+const ApiCronBackupRoute = ApiCronBackupRouteImport.update({
+  id: '/api/cron/backup',
+  path: '/api/cron/backup',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCronDmsSyncRoute = ApiCronDmsSyncRouteImport.update({
   id: '/api/cron/dms-sync',
   path: '/api/cron/dms-sync',
@@ -347,6 +359,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/trade-in': typeof TradeInRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/admin/accept-invite': typeof AdminAcceptInviteRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/backup': typeof AdminBackupRoute
@@ -377,6 +390,7 @@ export interface FileRoutesByFullPath {
   '/admin/integrations/financing': typeof AdminIntegrationsFinancingRoute
   '/admin/inventory/$id': typeof AdminInventoryIdRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/api/cron/backup': typeof ApiCronBackupRoute
   '/api/cron/dms-sync': typeof ApiCronDmsSyncRoute
   '/api/cron/reservations-expire': typeof ApiCronReservationsExpireRoute
   '/api/feeds/$slug': typeof ApiFeedsSlugRoute
@@ -401,6 +415,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/trade-in': typeof TradeInRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/admin/accept-invite': typeof AdminAcceptInviteRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/backup': typeof AdminBackupRoute
@@ -430,6 +445,7 @@ export interface FileRoutesByTo {
   '/admin/integrations/financing': typeof AdminIntegrationsFinancingRoute
   '/admin/inventory/$id': typeof AdminInventoryIdRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/api/cron/backup': typeof ApiCronBackupRoute
   '/api/cron/dms-sync': typeof ApiCronDmsSyncRoute
   '/api/cron/reservations-expire': typeof ApiCronReservationsExpireRoute
   '/api/feeds/$slug': typeof ApiFeedsSlugRoute
@@ -456,6 +472,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/trade-in': typeof TradeInRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/admin/accept-invite': typeof AdminAcceptInviteRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/backup': typeof AdminBackupRoute
@@ -486,6 +503,7 @@ export interface FileRoutesById {
   '/admin/integrations/financing': typeof AdminIntegrationsFinancingRoute
   '/admin/inventory/$id': typeof AdminInventoryIdRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/api/cron/backup': typeof ApiCronBackupRoute
   '/api/cron/dms-sync': typeof ApiCronDmsSyncRoute
   '/api/cron/reservations-expire': typeof ApiCronReservationsExpireRoute
   '/api/feeds/$slug': typeof ApiFeedsSlugRoute
@@ -513,6 +531,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/terms'
     | '/trade-in'
+    | '/unsubscribe'
     | '/admin/accept-invite'
     | '/admin/analytics'
     | '/admin/backup'
@@ -543,6 +562,7 @@ export interface FileRouteTypes {
     | '/admin/integrations/financing'
     | '/admin/inventory/$id'
     | '/admin/inventory/new'
+    | '/api/cron/backup'
     | '/api/cron/dms-sync'
     | '/api/cron/reservations-expire'
     | '/api/feeds/$slug'
@@ -567,6 +587,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/terms'
     | '/trade-in'
+    | '/unsubscribe'
     | '/admin/accept-invite'
     | '/admin/analytics'
     | '/admin/backup'
@@ -596,6 +617,7 @@ export interface FileRouteTypes {
     | '/admin/integrations/financing'
     | '/admin/inventory/$id'
     | '/admin/inventory/new'
+    | '/api/cron/backup'
     | '/api/cron/dms-sync'
     | '/api/cron/reservations-expire'
     | '/api/feeds/$slug'
@@ -621,6 +643,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/terms'
     | '/trade-in'
+    | '/unsubscribe'
     | '/admin/accept-invite'
     | '/admin/analytics'
     | '/admin/backup'
@@ -651,6 +674,7 @@ export interface FileRouteTypes {
     | '/admin/integrations/financing'
     | '/admin/inventory/$id'
     | '/admin/inventory/new'
+    | '/api/cron/backup'
     | '/api/cron/dms-sync'
     | '/api/cron/reservations-expire'
     | '/api/feeds/$slug'
@@ -677,12 +701,14 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermsRoute: typeof TermsRoute
   TradeInRoute: typeof TradeInRoute
+  UnsubscribeRoute: typeof UnsubscribeRoute
   BlogSlugRoute: typeof BlogSlugRoute
   LocationsSlugRoute: typeof LocationsSlugRoute
   ReservationReferenceRoute: typeof ReservationReferenceRoute
   VehicleSlugRoute: typeof VehicleSlugRoute
   BlogIndexRoute: typeof BlogIndexRoute
   LocationsIndexRoute: typeof LocationsIndexRoute
+  ApiCronBackupRoute: typeof ApiCronBackupRoute
   ApiCronDmsSyncRoute: typeof ApiCronDmsSyncRoute
   ApiCronReservationsExpireRoute: typeof ApiCronReservationsExpireRoute
   ApiFeedsSlugRoute: typeof ApiFeedsSlugRoute
@@ -788,6 +814,13 @@ declare module '@tanstack/react-router' {
       path: '/trade-in'
       fullPath: '/trade-in'
       preLoaderRoute: typeof TradeInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/unsubscribe': {
+      id: '/unsubscribe'
+      path: '/unsubscribe'
+      fullPath: '/unsubscribe'
+      preLoaderRoute: typeof UnsubscribeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -1028,6 +1061,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminInventoryNewRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/api/cron/backup': {
+      id: '/api/cron/backup'
+      path: '/api/cron/backup'
+      fullPath: '/api/cron/backup'
+      preLoaderRoute: typeof ApiCronBackupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cron/dms-sync': {
       id: '/api/cron/dms-sync'
       path: '/api/cron/dms-sync'
@@ -1155,12 +1195,14 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermsRoute: TermsRoute,
   TradeInRoute: TradeInRoute,
+  UnsubscribeRoute: UnsubscribeRoute,
   BlogSlugRoute: BlogSlugRoute,
   LocationsSlugRoute: LocationsSlugRoute,
   ReservationReferenceRoute: ReservationReferenceRoute,
   VehicleSlugRoute: VehicleSlugRoute,
   BlogIndexRoute: BlogIndexRoute,
   LocationsIndexRoute: LocationsIndexRoute,
+  ApiCronBackupRoute: ApiCronBackupRoute,
   ApiCronDmsSyncRoute: ApiCronDmsSyncRoute,
   ApiCronReservationsExpireRoute: ApiCronReservationsExpireRoute,
   ApiFeedsSlugRoute: ApiFeedsSlugRoute,

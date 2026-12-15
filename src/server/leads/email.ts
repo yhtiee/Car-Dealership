@@ -96,10 +96,10 @@ const CUSTOMER_HEADLINE: Record<
 			"We will review your numbers and follow up directly with a response or a quick call, usually the same business day.",
 	},
 	finance: {
-		eyebrow: "Financing enquiry",
-		title: "We received your financing enquiry",
+		eyebrow: "Financing inquiry",
+		title: "We received your financing inquiry",
 		nextStep:
-			"A member of our team will review your options and reach out within one business day. Nothing you shared affects your credit.",
+			"A member of our team will reach out within one business day to talk through your options. This inquiry is not a credit application and does not affect your credit. All financing is subject to credit approval and lender requirements; approval is not guaranteed. You are always welcome to use your own bank or credit union.",
 	},
 	contact: {
 		eyebrow: "Message received",
@@ -111,13 +111,13 @@ const CUSTOMER_HEADLINE: Record<
 		eyebrow: "Sell your car",
 		title: "We received your vehicle details",
 		nextStep:
-			"We are reviewing your car and will get back to you within one business day with our valuation. No obligation.",
+			"We are reviewing your car and will get back to you within one business day with a preliminary, no-obligation offer. All preliminary offers are subject to physical inspection, ownership verification, title verification and applicable loan payoff confirmation.",
 	},
 	trade: {
 		eyebrow: "Trade-in valuation",
 		title: "We received your trade-in details",
 		nextStep:
-			"We are reviewing your current vehicle and will follow up within one business day with an estimate.",
+			"We are reviewing your current vehicle and will follow up within one business day with a preliminary trade-in value. All preliminary offers are subject to physical inspection, ownership verification, title verification and applicable loan payoff confirmation.",
 	},
 	quote: {
 		eyebrow: "Vehicle search",
@@ -167,7 +167,16 @@ export function renderDealerLeadNotificationEmail(args: DealerLeadEmailArgs): {
 		["Phone", lead.phone],
 		["Email", lead.email],
 		["Preferred contact", lead.contactPreference],
-		["SMS consent", lead.smsConsent ? "Opted in" : "No"],
+		["Texts about this inquiry", lead.smsConsent ? "Opted in" : "No"],
+		[
+			"Marketing consent",
+			[
+				lead.marketingEmailConsent ? "Email" : "",
+				lead.marketingSmsConsent ? "Text" : "",
+			]
+				.filter(Boolean)
+				.join(" + ") || "None",
+		],
 	];
 	const vehicleRows: [string, string][] = vehicle
 		? [

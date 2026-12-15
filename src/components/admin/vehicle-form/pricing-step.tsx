@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { Camera, ExternalLink, FileCheck2, Star } from "lucide-react";
+import { Camera, ExternalLink, FileCheck2, Star, Tag } from "lucide-react";
 import { AdminStatusPill } from "#/components/admin/status-control";
 import { useResolvedMediaUrl } from "#/components/admin/vehicle-thumb";
 import {
@@ -12,10 +12,27 @@ import {
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { Switch } from "#/components/ui/switch";
+import { Textarea } from "#/components/ui/textarea";
 import { estimateMonthly } from "#/lib/finance";
 import { miles, money } from "#/lib/format";
 import { STATUS_OPTIONS, type VehicleDraftInput } from "#/types/admin";
 import { CATEGORY_META } from "#/types/vehicle";
+
+/** ISO timestamp → "YYYY-MM-DD" in the admin's local time (for <input type="date">). */
+function isoToDateInput(iso: string | null): string {
+	if (!iso) return "";
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return "";
+	const pad = (n: number) => String(n).padStart(2, "0");
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** "YYYY-MM-DD" → ISO for the end of that day (local time); "" clears the expiry. */
+function dateInputToIso(value: string): string | null {
+	if (!value) return null;
+	const d = new Date(`${value}T23:59:59`);
+	return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
 
 export function PricingStep({
 	draft,
@@ -218,7 +235,7 @@ export function PricingStep({
 									className="inline-flex items-center gap-1.5 text-xs font-medium"
 								>
 									<FileCheck2 className="size-3.5 text-muted-foreground" />
-									Direct vehicle history report URL (optional)
+									CARFAX / vehicle history report link (optional)
 								</Label>
 								{draft.historyReportUrl?.trim() && (
 									<a
@@ -245,6 +262,71 @@ export function PricingStep({
 								provider connected in Settings. Paste a vehicle-specific
 								authorized report link here to override it for this car.
 							</p>
+						</div>
+					</CardContent>
+				</Card>
+
+				{/* Promotion */}
+				<Card className="gap-0 py-0 shadow-none">
+					<CardHeader className="border-b px-5 py-4">
+						<CardTitle className="inline-flex items-center gap-2 text-base">
+							<Tag className="size-4 text-muted-foreground" />
+							Promotion (optional)
+						</CardTitle>
+						<CardDescription>
+							Shown on the listing until the end of the expiry date, then hidden
+							automatically.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="grid gap-4 p-5 sm:grid-cols-2">
+						<div className="space-y-1.5">
+							<Label htmlFor="p-promo-label" className="text-xs font-medium">
+								Offer headline
+							</Label>
+							<Input
+								id="p-promo-label"
+								value={draft.promoLabel}
+								maxLength={80}
+								onChange={(e) => onChange({ promoLabel: e.target.value })}
+								placeholder="e.g. $500 off this week"
+							/>
+						</div>
+						<div className="space-y-1.5">
+							<Label htmlFor="p-promo-expires" className="text-xs font-medium">
+								Offer expires (end of day)
+							</Label>
+							<Input
+								id="p-promo-expires"
+								type="date"
+								value={isoToDateInput(draft.promoExpiresAt)}
+								onChange={(e) =>
+									onChange({
+										promoExpiresAt: dateInputToIso(e.target.value),
+									})
+								}
+							/>
+						</div>
+						<div className="space-y-1.5 sm:col-span-2">
+							<Label
+								htmlFor="p-promo-conditions"
+								className="text-xs font-medium"
+							>
+								Offer conditions
+							</Label>
+							<Textarea
+								id="p-promo-conditions"
+								value={draft.promoConditions}
+								maxLength={600}
+								rows={3}
+								onChange={(e) => onChange({ promoConditions: e.target.value })}
+								placeholder="e.g. Applies to the advertised price only. Cannot be combined with other offers. Subject to credit approval where financing is involved."
+							/>
+							{draft.promoLabel.trim() && !draft.promoExpiresAt && (
+								<p className="text-xs text-warning">
+									Add an expiry date: offers without one are not shown on the
+									website.
+								</p>
+							)}
 						</div>
 					</CardContent>
 				</Card>

@@ -1,13 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, User } from "lucide-react";
-import { Carousel } from "#/components/carousel/carousel";
+import { ArrowRight } from "lucide-react";
 import { DirectionsButton } from "#/components/common/directions-button";
 import { OpenStatus } from "#/components/common/open-status";
 import { Reveal } from "#/components/common/reveal";
 import { Breadcrumbs } from "#/components/layout/page-header";
 import { Button } from "#/components/ui/button";
 import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
-import type { PhotoKey } from "#/lib/images";
+import { useDealer } from "#/lib/dealer";
 import { seo } from "#/lib/seo";
 import { site } from "#/lib/site";
 import { getSearchOptions } from "#/server/inventory.functions";
@@ -23,21 +22,6 @@ export const Route = createFileRoute("/about")({
 	component: AboutPage,
 });
 
-const INSIDE: { photo: PhotoKey; caption: string }[] = [
-	{ photo: "camry", caption: "Every car gets a proper once-over" },
-	{ photo: "gauge", caption: "Gauges, lights, every switch" },
-	{ photo: "ramInterior", caption: "Detailed before it's photographed" },
-	{ photo: "rav4", caption: "Family SUVs inspected and ready" },
-	{ photo: "f150", caption: "Dependable trucks built to work" },
-	{ photo: "corolla", caption: "Clean everyday commuters we stand behind" },
-];
-
-const NUMBERS = [
-	["[X]", "Years in Everett"],
-	["[X]+", "Cars sold"],
-	["4.9", "Google rating (sample)"],
-];
-
 const PROMISES = [
 	[
 		"The price is the price",
@@ -45,7 +29,7 @@ const PROMISES = [
 	],
 	[
 		"Nothing hidden",
-		"A history report with every car, and any known issues written on the listing.",
+		"History report links on our listings, and any known issues written on the listing.",
 	],
 	[
 		"Take your time",
@@ -54,8 +38,13 @@ const PROMISES = [
 ];
 
 function AboutPage() {
+	const dealer = useDealer();
 	const { total } = Route.useLoaderData();
-	const numbers = [...NUMBERS, [String(total), "Cars in stock today"]];
+	const numbers = [
+		[`#${site.dealerLicence}`, "Washington dealer license"],
+		["Everett", "Locally owned and operated"],
+		[String(total), "Cars in stock today"],
+	];
 	return (
 		<>
 			{/* 1 · One statement */}
@@ -86,45 +75,50 @@ function AboutPage() {
 				/>
 			</Reveal>
 
-			{/* 2 · Owner's note */}
+			{/* 2 · Meet the owner */}
 			<section
 				className="container-page grid gap-10 py-24 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-center lg:gap-20 lg:py-32"
-				aria-label="A note from the owner"
+				aria-label="Meet the owner"
 			>
-				<Reveal className="grid aspect-[4/5] place-content-center justify-items-center gap-2.5 rounded-2xl border-[1.5px] border-dashed border-border-strong bg-surface-inset text-center text-sm text-muted-foreground">
-					<User className="size-8" />
-					Owner portrait
-					<br />
-					(client photo)
+				<Reveal className="overflow-hidden rounded-2xl border bg-surface-inset">
+					<img
+						src="/profile.jpeg"
+						alt={`${site.ownerName}, ${site.ownerTitle} of ${site.name}`}
+						width={1280}
+						height={1600}
+						loading="lazy"
+						decoding="async"
+						className="aspect-[4/5] size-full object-cover"
+					/>
 				</Reveal>
 				<Reveal delay={60}>
-					<p className="kicker">A note from the owner</p>
-					<blockquote className="mt-6">
-						<p className="font-medium leading-[1.15] tracking-[-0.03em] text-[clamp(28px,3.4vw,46px)]">
-							"Buying a used car shouldn't feel like a gamble. If I wouldn't
-							park it in my own driveway, it doesn't go on our lot."
-						</p>
-						<footer className="mt-8 flex items-center gap-4">
-							<span className="h-px w-10 bg-brand" />
-							<span>
-								<b className="block font-semibold">{site.ownerName}</b>
-								<span className="text-sm text-muted-foreground">
-									Owner, {site.name}
-								</span>
-							</span>
-						</footer>
-					</blockquote>
-					<p className="mt-8 max-w-[56ch] text-lg leading-relaxed text-text-2">
-						[Placeholder story, to be written with the owner.] From a reliable
-						daily commuter to a family SUV or truck, we post the real price,
-						include the history report and give you the time you need to decide.
+					<p className="kicker">Meet the owner</p>
+					<h2 className="mt-5 font-semibold leading-[1.05] tracking-[-0.035em] text-[clamp(32px,3.6vw,52px)]">
+						{site.ownerName}
+					</h2>
+					<p className="mt-2 text-lg text-muted-foreground">
+						{site.ownerTitle} of {site.name}
 					</p>
+					<div className="mt-8 grid max-w-[60ch] gap-5 text-lg leading-relaxed text-text-2">
+						<p>
+							{site.ownerName} is the founder and owner of {site.name}, an
+							independent, licensed motor vehicle dealership based in Everett,
+							Washington. As a local entrepreneur with experience in business
+							ownership and customer service, Ismail established Auto Royal with
+							a commitment to providing quality pre-owned vehicles, transparent
+							pricing and a straightforward car-buying experience.
+						</p>
+						<p>
+							Our goal is to build lasting relationships with our customers by
+							prioritizing integrity, value and customer satisfaction.
+						</p>
+					</div>
 				</Reveal>
 			</section>
 
 			{/* 3 · By the numbers */}
 			<section className="border-y" aria-label="By the numbers">
-				<dl className="container-page grid grid-cols-2 md:grid-cols-4">
+				<dl className="container-page grid grid-cols-2 md:grid-cols-3">
 					{numbers.map(([n, l], i) => (
 						<Reveal
 							key={l}
@@ -138,37 +132,6 @@ function AboutPage() {
 						</Reveal>
 					))}
 				</dl>
-			</section>
-
-			{/* 4 · Inside the dealership */}
-			<section className="py-24 lg:py-32" aria-labelledby="inside-h">
-				<div className="container-page mb-8 flex items-end justify-between gap-6">
-					<div>
-						<p className="kicker mb-3.5">Inside the dealership</p>
-						<h2 id="inside-h" className="h-section">
-							Where the work happens.
-						</h2>
-					</div>
-					<p className="hidden text-[13px] text-muted-foreground md:block">
-						Placeholder photography
-					</p>
-				</div>
-				<Carousel label="Inside the dealership" variant="cards">
-					{INSIDE.map((x) => (
-						<figure key={x.photo}>
-							<div className="overflow-hidden rounded-lg ring-1 ring-border">
-								<VehiclePhoto
-									photo={x.photo}
-									alt={x.caption}
-									sizes="(min-width: 1024px) 410px, 76vw"
-								/>
-							</div>
-							<figcaption className="mt-3 text-[15px] text-text-2">
-								{x.caption}
-							</figcaption>
-						</figure>
-					))}
-				</Carousel>
 			</section>
 
 			{/* 5 · Promises */}
@@ -204,9 +167,8 @@ function AboutPage() {
 						<div>
 							<h2 className="h-section">Come and see us.</h2>
 							<p className="mt-4 text-lg text-text-2">
-								{site.address.street}, {site.address.city},{" "}
-								{site.address.region} {site.address.postalCode}. Twenty-five
-								minutes north of Seattle.
+								{dealer.streetLine}, {dealer.city}, {dealer.region}{" "}
+								{dealer.postalCode}. Twenty-five minutes north of Seattle.
 							</p>
 							<OpenStatus pill className="mt-6" />
 						</div>
@@ -220,10 +182,6 @@ function AboutPage() {
 						</div>
 					</div>
 				</div>
-				{/* <p className="mt-4 text-[13px] text-muted-foreground">
-					Figures in brackets are placeholders for the client to confirm. WA
-					Dealer License #{site.dealerLicence}.
-				</p> */}
 			</section>
 		</>
 	);

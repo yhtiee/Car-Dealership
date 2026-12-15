@@ -287,7 +287,7 @@ export function computeAnalytics(
 		{ status: "available", label: "Available" },
 		{ status: "coming_soon", label: "Coming Soon" },
 		{ status: "reserved", label: "Reserved" },
-		{ status: "pending", label: "Pending" },
+		{ status: "pending", label: "Sale Pending" },
 		{ status: "sold", label: "Sold" },
 	];
 	const statusBreakdown: StatusBreakdownItem[] = statusMeta.map(

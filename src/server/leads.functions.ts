@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { and, count, eq, gte, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { leadSchema, MAX_LEAD_PHOTOS } from "#/lib/leads";
+import { CONSENT_TEXT, leadSchema, MAX_LEAD_PHOTOS } from "#/lib/leads";
 import { toVehicleLocation } from "#/lib/locations";
 import { site } from "#/lib/site";
 import { spamReasonLabel } from "#/lib/spam";
@@ -323,6 +323,8 @@ export const submitLead = createServerFn({ method: "POST" })
 			contactPreference,
 			message,
 			smsConsent,
+			marketingEmailConsent,
+			marketingSmsConsent,
 			attribution,
 			consent: _consent,
 			website: _website,
@@ -353,6 +355,19 @@ export const submitLead = createServerFn({ method: "POST" })
 				contactPreference,
 				message,
 				smsConsent,
+				marketingEmailConsent,
+				marketingSmsConsent,
+				consentText: {
+					contact: CONSENT_TEXT.contact,
+					...(smsConsent ? { sms: CONSENT_TEXT.sms } : {}),
+					...(marketingEmailConsent
+						? { marketingEmail: CONSENT_TEXT.marketingEmail }
+						: {}),
+					...(marketingSmsConsent
+						? { marketingSms: CONSENT_TEXT.marketingSms }
+						: {}),
+				},
+				consentCapturedAt: new Date(),
 				vehicleId: vehicle?.id ?? null,
 				vehicleSnapshot: snapshot ? { ...snapshot } : null,
 				details: JSON.parse(JSON.stringify(details)) as Record<string, unknown>,

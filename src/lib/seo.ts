@@ -64,6 +64,20 @@ export function jsonLd(data: Record<string, unknown>) {
 	return { type: "application/ld+json", children: JSON.stringify(data) };
 }
 
+/** Local SEO: Everett, Snohomish County and nearby cities we serve. */
+export const SERVICE_AREAS = [
+	"Everett",
+	"Mill Creek",
+	"Mukilteo",
+	"Lynnwood",
+	"Marysville",
+	"Lake Stevens",
+	"Snohomish",
+	"Bothell",
+	"Edmonds",
+	"Snohomish County",
+] as const;
+
 /** schema.org AutoDealer (PRD SEO-02), included on the home and contact pages. */
 export function dealerJsonLd() {
 	return jsonLd({
@@ -108,6 +122,25 @@ export function dealerJsonLd() {
 					]
 				: [],
 		),
-		sameAs: Object.values(site.social).filter((u) => u !== "#"),
+		areaServed: SERVICE_AREAS.map((name) => ({
+			"@type": name.endsWith("County") ? "AdministrativeArea" : "City",
+			name: `${name}, WA`,
+		})),
+		identifier: {
+			"@type": "PropertyValue",
+			propertyID: "Washington Dealer License",
+			value: site.dealerLicence,
+		},
+		founder: {
+			"@type": "Person",
+			name: site.ownerName,
+			jobTitle: site.ownerTitle,
+			image: `${site.url}/profile.jpeg`,
+		},
+		image: `${site.url}/og/home.jpg`,
+		priceRange: "$$",
+		sameAs: [...Object.values(site.social), site.googleBusinessUrl].filter(
+			(u) => /^https?:\/\//.test(u),
+		),
 	});
 }

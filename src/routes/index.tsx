@@ -12,6 +12,7 @@ import { FinanceSection } from "#/components/home/finance-section";
 import { Hero, VehicleSearch } from "#/components/home/hero";
 import { Reviews, VisitUs } from "#/components/home/sections";
 import { SellTradeSection } from "#/components/home/sell-trade-section";
+import { ListingDisclosures } from "#/components/legal/disclosure";
 import { VehicleSlide } from "#/components/vehicle/vehicle-slide";
 import { dealerJsonLd, jsonLd, seo } from "#/lib/seo";
 import { site } from "#/lib/site";
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/")({
 		const s = seo({
 			title: "Trusted Auto Dealer in Everett, WA",
 			description:
-				"Discover quality pre-owned cars, SUVs and trucks at competitive prices. Exceptional service. Exceptional value.",
+				"Used car dealer in Everett, WA serving Snohomish County. Quality pre-owned cars, SUVs and trucks with transparent pricing, financing options and trade-ins.",
 			path: "/",
 			image: `${site.url}/og/home.jpg`,
 			imageAlt:
@@ -71,7 +72,7 @@ function Home() {
 
 	return (
 		<>
-			<Hero options={{ makes, modelsByMake, total }} />
+			<Hero />
 			<VehicleSearch options={{ makes, modelsByMake, total }} />
 
 			<section className="section" aria-labelledby="deals-h">
@@ -97,6 +98,9 @@ function Home() {
 						<VehicleSlide key={v.id} vehicle={v} />
 					))}
 				</Carousel>
+				<div className="container-page">
+					<ListingDisclosures className="mt-8" />
+				</div>
 			</section>
 
 			<CategoryIndex stats={categoryStats} />
@@ -106,7 +110,7 @@ function Home() {
 			<SellTradeSection />
 			<WhatWeDo />
 			<WhyAutoRoyal />
-			<Reviews />
+			{site.features.googleReviews && <Reviews />}
 			<Faq />
 			<VisitUs />
 		</>

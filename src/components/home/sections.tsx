@@ -7,6 +7,7 @@ import { Reveal } from "#/components/common/reveal";
 import { SectionHeading } from "#/components/layout/page-header";
 import { Button } from "#/components/ui/button";
 import { VehiclePhoto } from "#/components/vehicle/vehicle-photo";
+import { useDealer } from "#/lib/dealer";
 import { photoUrl } from "#/lib/images";
 import { site } from "#/lib/site";
 import {
@@ -17,12 +18,15 @@ import {
 
 export function TrustStrip() {
 	const items = [
-		{ Icon: Star, title: "4.9 Google rating", sub: "Sample until connected" },
-		{ Icon: FileText, title: "History report", sub: "Included with every car" },
+		{
+			Icon: FileText,
+			title: "History reports",
+			sub: "Linked on listed vehicles",
+		},
 		{
 			Icon: Tag,
 			title: "Transparent pricing",
-			sub: "Posted online, fees shown",
+			sub: "Posted online, fees disclosed",
 		},
 	];
 	return (
@@ -167,43 +171,24 @@ function Stars({ size = 18 }: { size?: number }) {
 	);
 }
 
-const REVIEWS = [
-	{
-		text: "Drove up from Seattle for the Tacoma. It was better than the photos, and the price was the price. Easiest car purchase I've made.",
-		name: "Priya S.",
-	},
-	{
-		text: "No pressure at all. They let me take the Camry out for a proper drive and answered every question without rushing me.",
-		name: "Tom W.",
-	},
-	{
-		text: "Fair number on my trade in twenty minutes. Home in a RAV4 the same day. Paperwork was quick and clearly explained.",
-		name: "Megan R.",
-	},
-	{
-		text: "Bought a used F-150 sight unseen from out of state. The walkaround video and history report were spot on. It arrived exactly as described.",
-		name: "Daniel K.",
-	},
-	{
-		text: "Honest people. They pointed out a small scratch before I even noticed it and adjusted the price. That's rare.",
-		name: "Alicia M.",
-	},
-	{
-		text: "Financing was simple. They found a payment that worked for us and never once asked for anything we weren't comfortable sharing online.",
-		name: "Jordan & Lee P.",
-	},
-	{
-		text: "Sold my truck to them in a day. Real offer, paid on the spot, and they handled the loan payoff. Couldn't have been easier.",
-		name: "Marcus T.",
-	},
-];
+export interface Review {
+	text: string;
+	name: string;
+}
+
+/**
+ * Genuine Google reviews only (copied from the Business Profile, or loaded from the Places API
+ * later). Leave empty until real reviews exist: the section hides itself.
+ */
+const REVIEWS: Review[] = [];
 
 /**
  * Reviews (mirrors the reference): centred heading, gold rule, subtitle, and an infinite,
  * smooth marquee of review cards. Pauses on hover/focus; static and swipeable with reduced motion.
- * Sample reviews until the Google Business Profile is connected (PRD HM-09).
+ * Shown only when `site.features.googleReviews` is on and genuine reviews exist (PRD HM-09).
  */
 export function Reviews() {
+	if (REVIEWS.length === 0) return null;
 	const row = (hidden: boolean) =>
 		REVIEWS.map((r) => (
 			<li
@@ -232,10 +217,18 @@ export function Reviews() {
 				<p className="lead mx-auto mt-5 max-w-[46ch]">
 					Real experiences from people who bought, sold and traded with us.
 				</p>
-				<p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
-					<Stars size={13} /> 4.9 · Sample reviews until Google reviews are
-					connected
-				</p>
+				{site.googleBusinessUrl && (
+					<p className="mt-3 text-[13px] text-muted-foreground">
+						<a
+							href={site.googleBusinessUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+							className="underline underline-offset-4 hover:text-brand"
+						>
+							Read all our reviews on Google
+						</a>
+					</p>
+				)}
 			</Reveal>
 
 			<div className="marquee group relative mt-10 overflow-hidden lg:mt-14 [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]">
@@ -249,6 +242,7 @@ export function Reviews() {
 }
 
 export function VisitUs() {
+	const dealer = useDealer();
 	return (
 		<section className="section" aria-labelledby="visit-h">
 			<div className="container-page grid gap-4 lg:grid-cols-[7fr_5fr] lg:gap-5">
@@ -264,9 +258,9 @@ export function VisitUs() {
 						Visit us
 					</h2>
 					<address className="mt-3.5 text-[22px] font-semibold not-italic leading-snug tracking-[-0.02em]">
-						{site.address.street}
+						{dealer.streetLine}
 						<br />
-						{site.address.city}, {site.address.region} {site.address.postalCode}
+						{dealer.city}, {dealer.region} {dealer.postalCode}
 					</address>
 					<OpenStatus pill className="mt-4.5 mb-2" />
 					<HoursTable className="mt-2" />

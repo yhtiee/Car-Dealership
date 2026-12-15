@@ -9,6 +9,7 @@ import {
 	EstimateIllustration,
 	PrivacyIllustration,
 } from "#/components/finance/finance-illustrations";
+import { Disclosure } from "#/components/legal/disclosure";
 import { Button } from "#/components/ui/button";
 import { site } from "#/lib/site";
 
@@ -26,8 +27,8 @@ const STEPS: {
 		Art: EstimateIllustration,
 	},
 	{
-		title: "Enquire",
-		text: "A two-minute form. No SSN, no credit check.",
+		title: "Inquire",
+		text: "A two-minute financing inquiry, not a credit application. No SSN.",
 		Art: EnquireIllustration,
 	},
 	{
@@ -38,7 +39,7 @@ const STEPS: {
 	},
 	{
 		title: "Drive home",
-		text: "We line up the options and explain every number.",
+		text: "We explain the options and every number. Your own bank works too.",
 		Art: DriveIllustration,
 	},
 ];
@@ -132,10 +133,14 @@ export function FinanceSection() {
 					</div>
 					<Button asChild size="lg" className="w-full lg:w-auto">
 						<Link to="/financing" hash="enquiry">
-							Check if you qualify <ArrowRight />
+							Send a financing inquiry <ArrowRight />
 						</Link>
 					</Button>
 				</Reveal>
+				<Disclosure
+					kind="financing"
+					className="mx-auto mt-8 max-w-[90ch] text-center"
+				/>
 			</div>
 		</section>
 	);

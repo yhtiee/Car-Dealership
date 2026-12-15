@@ -1,3 +1,5 @@
+import { disclosures } from "#/lib/site";
+
 /**
  * Payment estimates (PRD FIN-02). Standard amortisation:
  *   M = P · r / (1 − (1 + r)^−n),  r = APR / 12
@@ -45,8 +47,14 @@ export function estimateMonthly(price: number): number {
 	return monthlyPayment(price * (1 - downPct), apr, months);
 }
 
-export const ESTIMATE_FOOTNOTE =
-	"*Estimates assume 10% down and 72 months at 7.49% APR, for illustration only. Not an offer of credit; excludes tax, title, licence and documentary service fee.";
+/**
+ * Calculation assumptions behind every advertised "Est. $X/mo*" (TILA / Reg Z trigger terms:
+ * down payment, number and period of payments, APR). Built from ESTIMATE_DEFAULTS so the
+ * copy can never drift from the maths.
+ */
+export const ESTIMATE_ASSUMPTIONS = `*Estimated monthly payment assumes ${Math.round(ESTIMATE_DEFAULTS.downPct * 100)}% down payment and ${ESTIMATE_DEFAULTS.months} monthly payments at ${ESTIMATE_DEFAULTS.apr.toFixed(2)}% APR on the advertised price. Excludes sales tax, title, registration, licensing and documentary service fees. Subject to credit approval.`;
+
+export const ESTIMATE_FOOTNOTE = `${ESTIMATE_ASSUMPTIONS} ${disclosures.paymentEstimate}`;
 
 export const TERMS = [36, 48, 60, 72, 84] as const;
 

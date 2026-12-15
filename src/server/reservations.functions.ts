@@ -33,9 +33,7 @@ function newReservationReference(): string {
 	return `RES-${Date.now().toString(36).slice(-5)}${rand}`.toUpperCase();
 }
 
-async function getEffectiveReservationPolicy(
-	locationId?: string | null,
-) {
+async function getEffectiveReservationPolicy(locationId?: string | null) {
 	if (!hasDatabaseUrl()) return null;
 	const db = getDb();
 	if (locationId) {

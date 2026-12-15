@@ -42,6 +42,10 @@ export interface AdminLead {
 	contactPreference: string;
 	message: string;
 	smsConsent: boolean;
+	marketingEmailConsent?: boolean;
+	marketingSmsConsent?: boolean;
+	/** Set when the contact unsubscribed from marketing. */
+	marketingOptedOutAt?: string | null;
 	vehicleId: number | null;
 	locationId?: string | null;
 	assignedToUserId?: string | null;

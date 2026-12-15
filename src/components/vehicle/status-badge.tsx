@@ -3,7 +3,7 @@ import type { Vehicle } from "#/types/vehicle";
 
 const FRESH_DAYS = 3;
 
-export function isFresh(v: Vehicle, now = Date.UTC(2026, 10, 28)): boolean {
+export function isFresh(v: Vehicle, now = Date.now()): boolean {
 	return now - Date.parse(v.listedAt) <= FRESH_DAYS * 86_400_000;
 }
 
