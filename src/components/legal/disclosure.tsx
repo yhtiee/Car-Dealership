@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import { ESTIMATE_ASSUMPTIONS } from "#/lib/finance";
 import { type DisclosureKind, disclosures } from "#/lib/site";
 
 /** One of the dealership's approved disclosures, word for word (see `disclosures` in lib/site.ts). */
@@ -38,7 +37,7 @@ export function PaymentAssumptions({ className }: { className?: string }) {
 				className,
 			)}
 		>
-			{ESTIMATE_ASSUMPTIONS} {disclosures.paymentEstimate}
+			{disclosures.paymentEstimate}
 		</p>
 	);
 }

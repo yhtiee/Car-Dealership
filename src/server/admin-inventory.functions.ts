@@ -38,15 +38,17 @@ import type {
 	BackupRecord,
 	PriceHistoryEntry,
 } from "#/types/admin";
-import type {
-	BodyStyle,
-	Category,
-	Drivetrain,
-	FuelType,
-	Gearbox,
-	TitleStatus,
-	VehicleStatus,
-	WarrantyType,
+import {
+	type BodyStyle,
+	type Category,
+	type Drivetrain,
+	type FuelType,
+	type Gearbox,
+	PROMO_TYPES,
+	type PromoType,
+	type TitleStatus,
+	type VehicleStatus,
+	type WarrantyType,
 } from "#/types/vehicle";
 
 async function recordAuditLog(
@@ -153,6 +155,10 @@ const vehicleDraftSchema = z.object({
 		.datetime({ offset: true })
 		.nullable()
 		.default(null),
+	promoType: z.enum(["amount", "percent", "other"]).default("other"),
+	promoAmount: z.number().int().min(0).max(1_000_000).nullable().default(null),
+	promoStartsAt: z.string().datetime({ offset: true }).nullable().default(null),
+	promoFeatured: z.boolean().default(false),
 	features: z.record(z.string(), z.array(z.string())).default({}),
 	media: z.array(mediaItemSchema).default([]),
 	acquisitionCost: z.number().int().min(0).nullable().default(null),
@@ -302,6 +308,12 @@ function hydrateVehicles(
 			promoLabel: v.promoLabel,
 			promoConditions: v.promoConditions,
 			promoExpiresAt: v.promoExpiresAt ? v.promoExpiresAt.toISOString() : null,
+			promoType: (PROMO_TYPES as string[]).includes(v.promoType)
+				? (v.promoType as PromoType)
+				: "other",
+			promoAmount: v.promoAmount,
+			promoStartsAt: v.promoStartsAt ? v.promoStartsAt.toISOString() : null,
+			promoFeatured: v.promoFeatured,
 			priceHistory: historyByVehicle.get(v.id) ?? [],
 			published: v.published,
 			archived: v.archived,
@@ -573,6 +585,12 @@ export const createAdminVehicleFn = createServerFn({ method: "POST" })
 					promoExpiresAt: data.promoExpiresAt
 						? new Date(data.promoExpiresAt)
 						: null,
+					promoType: data.promoType,
+					promoAmount: data.promoType === "other" ? null : data.promoAmount,
+					promoStartsAt: data.promoStartsAt
+						? new Date(data.promoStartsAt)
+						: null,
+					promoFeatured: data.promoFeatured,
 					features: data.features,
 					decodedFields: data.decodedFields ?? [],
 					decoderRaw: data.decoderRaw ?? null,
@@ -741,6 +759,20 @@ export const updateAdminVehicleFn = createServerFn({ method: "POST" })
 								? new Date(inp.promoExpiresAt)
 								: null
 							: existing.promoExpiresAt,
+					promoType: inp.promoType ?? existing.promoType,
+					promoAmount:
+						(inp.promoType ?? existing.promoType) === "other"
+							? null
+							: inp.promoAmount !== undefined
+								? inp.promoAmount
+								: existing.promoAmount,
+					promoStartsAt:
+						inp.promoStartsAt !== undefined
+							? inp.promoStartsAt
+								? new Date(inp.promoStartsAt)
+								: null
+							: existing.promoStartsAt,
+					promoFeatured: inp.promoFeatured ?? existing.promoFeatured,
 					features: inp.features ?? existing.features,
 					decodedFields: inp.decodedFields ?? existing.decodedFields,
 					decoderRaw:
@@ -1566,6 +1598,10 @@ export const restoreBackupJsonFn = createServerFn({ method: "POST" })
 					promoLabel: v.promoLabel,
 					promoConditions: v.promoConditions,
 					promoExpiresAt: v.promoExpiresAt ? new Date(v.promoExpiresAt) : null,
+					promoType: v.promoType,
+					promoAmount: v.promoType === "other" ? null : v.promoAmount,
+					promoStartsAt: v.promoStartsAt ? new Date(v.promoStartsAt) : null,
+					promoFeatured: v.promoFeatured,
 					features: v.features,
 					decodedFields: v.decodedFields ?? [],
 					acquisitionCost: v.acquisitionCost,

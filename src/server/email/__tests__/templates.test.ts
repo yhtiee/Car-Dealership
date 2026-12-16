@@ -3,6 +3,7 @@ import { DEFAULT_TEMPLATES } from "#/lib/crm/templates";
 import type { Lead } from "#/lib/leads";
 import { renderAdminOtpEmail } from "#/server/auth/email";
 import { helloGreeting } from "#/server/email/layout";
+import { renderPromotionsEndedEmail } from "#/server/email/promotions";
 import {
 	renderAppointmentConfirmationEmail,
 	renderCustomerLeadAutoReplyEmail,
@@ -99,5 +100,38 @@ describe("editorial email templates", () => {
 		expect(email.html).toContain("Hello,");
 		expect(email.html).toContain("482 910");
 		expect(email.html).toContain("/brand/logo-on-dark.png");
+	});
+});
+
+describe("promotions ended email", () => {
+	const cars = [
+		{
+			vehicleId: 12,
+			title: "2019 Toyota Camry XSE",
+			stock: "STK1067",
+			offer: "Save $500 <b>now</b>",
+			endedAt: new Date("2026-12-20T07:59:59Z"),
+		},
+		{
+			vehicleId: 14,
+			title: "2018 Ford F-150 XLT",
+			stock: "STK1079",
+			offer: "5% off",
+			endedAt: new Date("2026-12-20T07:59:59Z"),
+		},
+	];
+	it("summarises every car with an edit link, escaped", () => {
+		const email = renderPromotionsEndedEmail(cars);
+		expect(email.subject).toBe("2 promotions ended");
+		expect(email.html).toContain("STK1067");
+		expect(email.html).toContain("/admin/inventory/14");
+		expect(email.html).toContain("Save $500 &lt;b&gt;now&lt;/b&gt;");
+		expect(email.html).not.toContain("<b>now</b>");
+		expect(email.text).toContain("Ended: Dec 19, 2026");
+	});
+	it("names the car when only one promotion ended", () => {
+		expect(renderPromotionsEndedEmail([cars[0]]).subject).toBe(
+			"Promotion ended: 2019 Toyota Camry XSE",
+		);
 	});
 });

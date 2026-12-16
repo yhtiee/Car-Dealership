@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArrowUpRight, Landmark, Lock } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { z } from "zod";
 import { Reveal } from "#/components/common/reveal";
 import { BudgetFinder } from "#/components/finance/budget-finder";
 import { Breadcrumbs } from "#/components/layout/page-header";
@@ -20,15 +21,26 @@ import {
 	getEligibleFinancingProvidersFn,
 	startFinancingHandoffFn,
 } from "#/server/financing.functions";
-import { getFinanceShowcase } from "#/server/inventory.functions";
+import {
+	getFinanceShowcase,
+	getTradeTargets,
+} from "#/server/inventory.functions";
 
 export const Route = createFileRoute("/financing")({
+	// ?vehicle=STK1042 opens the calculator in "By car" mode with that car picked
+	// (linked from vehicle pages).
+	validateSearch: z.object({
+		vehicle: z.string().max(20).optional().catch(undefined),
+	}),
 	loader: async () => {
-		const [vehicles, providers] = await Promise.all([
+		const [vehicles, listed, providers] = await Promise.all([
 			getFinanceShowcase(),
+			getTradeTargets(),
 			getEligibleFinancingProvidersFn(),
 		]);
-		return { vehicles, providers };
+		// Any listed car with a real price can be picked in "By car" mode.
+		const pickable = listed.filter((v) => !v.callForPrice && v.price > 0);
+		return { vehicles, pickable, providers };
 	},
 	head: () =>
 		seo({
@@ -83,7 +95,8 @@ const FAQ = [
 ];
 
 function FinancingPage() {
-	const { vehicles, providers } = Route.useLoaderData();
+	const { vehicles, pickable, providers } = Route.useLoaderData();
+	const { vehicle: initialStock } = Route.useSearch();
 	const [launchingId, setLaunchingId] = useState<string | null>(null);
 
 	const handleLaunchProvider = async (providerId: string) => {
@@ -125,7 +138,12 @@ function FinancingPage() {
 							cars that fit, today.
 						</p>
 					</div>
-					<BudgetFinder vehicles={vehicles} />
+					<BudgetFinder
+						key={initialStock ?? ""}
+						vehicles={vehicles}
+						pickable={pickable}
+						initialStock={initialStock}
+					/>
 				</div>
 			</section>
 

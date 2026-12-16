@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SEED_VEHICLES } from "#/data/inventory.seed";
 import { FALLBACK_DEALER, toDealerInfo } from "#/lib/dealer";
 import { ESTIMATE_ASSUMPTIONS, ESTIMATE_DEFAULTS } from "#/lib/finance";
 import { hoursSummary } from "#/lib/hours";
@@ -9,7 +10,12 @@ import {
 } from "#/lib/leads";
 import { FALLBACK_LOCATION } from "#/lib/locations";
 import { disclosures } from "#/lib/site";
-import { activePromo } from "#/types/vehicle";
+import {
+	activePromo,
+	promoDiscount,
+	promoStatus,
+	withActivePromo,
+} from "#/types/vehicle";
 
 const baseLead = {
 	type: "contact" as const,
@@ -124,6 +130,87 @@ describe("promotions", () => {
 		expect(
 			activePromo({ promoLabel: " ", promoExpiresAt: "2027-01-01" }, now),
 		).toBeNull();
+	});
+	it("waits for the start date", () => {
+		const p = {
+			promoLabel: "Weekend sale",
+			promoStartsAt: "2026-12-18T08:00:00Z",
+			promoExpiresAt: "2026-12-21T07:59:59Z",
+		};
+		expect(activePromo(p, now)).toBeNull();
+		expect(promoStatus(p, now)).toBe("scheduled");
+		expect(promoStatus(p, new Date("2026-12-19T00:00:00Z"))).toBe("live");
+		expect(promoStatus(p, new Date("2026-12-22T00:00:00Z"))).toBe("ended");
+		expect(promoStatus({}, now)).toBe("none");
+	});
+	it("works out $ and % discounts, never below zero", () => {
+		const ends = "2026-12-20T07:59:59Z";
+		expect(
+			activePromo(
+				{
+					promoType: "amount",
+					promoAmount: 500,
+					promoExpiresAt: ends,
+					price: 20000,
+				},
+				now,
+			),
+		).toMatchObject({ label: "Save $500", discount: 500 });
+		expect(
+			activePromo(
+				{
+					promoType: "percent",
+					promoAmount: 5,
+					promoExpiresAt: ends,
+					price: 18990,
+				},
+				now,
+			),
+		).toMatchObject({ label: "5% off", discount: 950 });
+		expect(promoDiscount("amount", 50000, 20000)).toBe(20000);
+		expect(promoDiscount("percent", 150, 10000)).toBe(9000);
+		expect(promoDiscount("other", 500, 10000)).toBe(0);
+		expect(
+			activePromo(
+				{
+					promoType: "amount",
+					promoAmount: 500,
+					promoExpiresAt: ends,
+					price: 20000,
+					callForPrice: true,
+				},
+				now,
+			)?.discount,
+		).toBe(0);
+	});
+	it("applies a live discount to the public price only while it runs", () => {
+		const car = {
+			...SEED_VEHICLES[0],
+			price: 30000,
+			previousPrice: null,
+			promoType: "amount" as const,
+			promoAmount: 1000,
+			promoLabel: "",
+			promoExpiresAt: "2026-12-20T07:59:59Z",
+		};
+		const live = withActivePromo(car, now);
+		expect(live).toMatchObject({
+			price: 29000,
+			previousPrice: 30000,
+			regularPrice: 30000,
+		});
+		// Applying twice doesn't discount twice, and the badge still reads the regular price.
+		expect(withActivePromo(live, now).price).toBe(29000);
+		expect(activePromo(live, now)?.discount).toBe(1000);
+		expect(withActivePromo(car, new Date("2026-12-21T00:00:00Z")).price).toBe(
+			30000,
+		);
+		const textOnly = {
+			...car,
+			promoType: "other" as const,
+			promoLabel: "Free oil change",
+		};
+		expect(withActivePromo(textOnly, now).price).toBe(30000);
 	});
 });
 

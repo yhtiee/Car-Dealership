@@ -4,7 +4,13 @@ import { Button } from "#/components/ui/button";
 import { estimateMonthly } from "#/lib/finance";
 import { miles, money } from "#/lib/format";
 import { photoSrcSet, photoUrl } from "#/lib/images";
-import { bodyLabel, CATEGORY_META, type Vehicle } from "#/types/vehicle";
+import {
+	activePromo,
+	bodyLabel,
+	CATEGORY_META,
+	promoEnds,
+	type Vehicle,
+} from "#/types/vehicle";
 import { StatusBadge } from "./status-badge";
 
 /**
@@ -30,6 +36,7 @@ export function VehicleSlide({
 			: `${CATEGORY_META[v.category].label} · ${bodyLabel(v.body)}`;
 	const photo = v.photos[0];
 	const customCover = v.coverImageUrl;
+	const promo = activePromo(v);
 
 	const actions = (className: string) => (
 		<div className={cn("relative z-[3] gap-2.5", className)}>
@@ -104,6 +111,20 @@ export function VehicleSlide({
 					{label}
 					<StatusBadge vehicle={v} onPhoto className="[text-shadow:none]" />
 				</p>
+				{promo && (
+					<span
+						className={cn(
+							"absolute top-3 right-4 z-[2] max-w-[55%] truncate rounded-sm bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground",
+							hero && "md:top-5.5 md:right-8 md:text-[13px]",
+						)}
+					>
+						{promo.label}
+						<span className="font-medium opacity-85">
+							{" "}
+							· ends {promoEnds(promo.expiresAt)}
+						</span>
+					</span>
+				)}
 				<div
 					className={cn(
 						"absolute inset-x-4 bottom-3.5 z-[2]",
@@ -133,8 +154,13 @@ export function VehicleSlide({
 						)}
 					>
 						<span>
-							{v.callForPrice ? "Call for Price" : money(v.price)} ·{" "}
-							{miles(v.mileage)}
+							{v.callForPrice ? "Call for Price" : money(v.price)}
+							{promo && promo.discount > 0 && v.regularPrice && (
+								<span className="ml-1.5 text-white/65 line-through">
+									{money(v.regularPrice)}
+								</span>
+							)}{" "}
+							· {miles(v.mileage)}
 						</span>
 						{!v.callForPrice && v.price > 0 && (
 							<Link

@@ -56,7 +56,11 @@ export const ESTIMATE_ASSUMPTIONS = `*Estimated monthly payment assumes ${Math.r
 
 export const ESTIMATE_FOOTNOTE = `${ESTIMATE_ASSUMPTIONS} ${disclosures.paymentEstimate}`;
 
-export const TERMS = [36, 48, 60, 72, 84] as const;
+/** Loan-term slider (months) shared by the payment calculator and budget finder. */
+export const TERM_RANGE = { min: 12, max: 84, step: 6 } as const;
+
+/** APR slider (%) shared by the payment calculator and budget finder. */
+export const APR_RANGE = { min: 0, max: 29.99, step: 0.01 } as const;
 
 /** Inverse of monthlyPayment: how much can be borrowed for a given monthly payment. */
 export function principalForPayment(

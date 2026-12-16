@@ -30,6 +30,24 @@ describe("inventory search", () => {
 		const r = sortVehicles(SEED_VEHICLES, "price_asc");
 		expect(r[0].price).toBeLessThanOrEqual(r[1].price);
 	});
+	it("filters to cars on a live promotion", () => {
+		const future = new Date(Date.now() + 86_400_000).toISOString();
+		const past = new Date(Date.now() - 86_400_000).toISOString();
+		const [a, b, c] = SEED_VEHICLES;
+		const list = [
+			{ ...a, promoLabel: "Free oil change", promoExpiresAt: future },
+			{ ...b, promoLabel: "Ended", promoExpiresAt: past },
+			c,
+		];
+		expect(filterVehicles(list, { promo: true }).map((v) => v.id)).toEqual([
+			a.id,
+		]);
+		expect(filterVehicles(list, {})).toHaveLength(3);
+		expect(inventorySearchSchema.parse({ promo: "true" }).promo).toBe(true);
+		expect(
+			inventorySearchSchema.parse({ promo: "nope" }).promo,
+		).toBeUndefined();
+	});
 	it("never lists sold vehicles", () => {
 		const sold = { ...SEED_VEHICLES[0], status: "sold" as const };
 		expect(filterVehicles([sold], {})).toHaveLength(0);

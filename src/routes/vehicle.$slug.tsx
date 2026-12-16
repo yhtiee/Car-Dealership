@@ -253,6 +253,14 @@ function VehiclePage() {
 									<h2 className={h2}>Estimate your payment</h2>
 									<div className="rounded-3xl border bg-card p-6 shadow-card lg:p-9">
 										<PaymentCalculator initialPrice={v.price} />
+										<Link
+											to="/financing"
+											search={{ vehicle: v.stock }}
+											className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-brand underline decoration-brand/45 underline-offset-[3px]"
+										>
+											Compare payments in our financing planner
+											<ArrowRight className="size-4" />
+										</Link>
 										{site.features.financingApplication && (
 											<div className="mt-6 flex flex-wrap gap-3">
 												<Button onClick={() => setLead("finance")}>

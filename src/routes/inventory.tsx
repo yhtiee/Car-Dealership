@@ -72,6 +72,11 @@ const SHORTCUTS: {
 	toggle: (s: InventorySearch) => Partial<InventorySearch>;
 }[] = [
 	{
+		label: "On promotion",
+		is: (s) => Boolean(s.promo),
+		toggle: (s) => ({ promo: s.promo ? undefined : true }),
+	},
+	{
 		label: "Under $25k",
 		is: (s) => s.price_max === 25000 && !s.price_min,
 		toggle: (s) =>
@@ -495,6 +500,8 @@ type Chip = {
 
 function activeChips(s: InventorySearch): Chip[] {
 	const out: Chip[] = [];
+	if (s.promo)
+		out.push({ label: "On promotion", remove: () => ({ promo: undefined }) });
 	if (s.make)
 		out.push({
 			label: s.make,

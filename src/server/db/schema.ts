@@ -122,6 +122,14 @@ export const vehiclesTable = pgTable("vehicles", {
 	promoLabel: text("promo_label").notNull().default(""),
 	promoConditions: text("promo_conditions").notNull().default(""),
 	promoExpiresAt: timestamp("promo_expires_at", { withTimezone: true }),
+	/** amount ($ off) | percent (% off) | other (text-only offer). */
+	promoType: text("promo_type").notNull().default("other"),
+	/** Dollars (amount) or whole percent (percent); null for "other". */
+	promoAmount: integer("promo_amount"),
+	/** Promotion goes live at this time; null = as soon as it is saved. */
+	promoStartsAt: timestamp("promo_starts_at", { withTimezone: true }),
+	/** Show in the homepage Featured row while the promotion is live. */
+	promoFeatured: boolean("promo_featured").notNull().default(false),
 	features: jsonb("features")
 		.$type<Record<string, string[]>>()
 		.notNull()
@@ -338,6 +346,25 @@ export const backupRecordsTable = pgTable("backup_records", {
 	createdAt: timestamp("created_at", { withTimezone: true })
 		.notNull()
 		.defaultNow(),
+});
+
+/** In-app notices for admins (e.g. a promotion ended), shown on the dashboard until dismissed. */
+export const adminNotificationsTable = pgTable("admin_notifications", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	kind: text("kind").notNull(),
+	title: text("title").notNull(),
+	body: text("body").notNull().default(""),
+	vehicleId: integer("vehicle_id").references(() => vehiclesTable.id, {
+		onDelete: "set null",
+	}),
+	metadata: jsonb("metadata")
+		.$type<Record<string, unknown>>()
+		.notNull()
+		.default({}),
+	createdAt: timestamp("created_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+	dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
 });
 
 export const vehicleEventsTable = pgTable("vehicle_events", {

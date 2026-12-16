@@ -43,7 +43,7 @@ import {
 } from "#/components/ui/popover";
 import { smsHref, trackContact, vehicleSmsMessage } from "#/lib/contact-links";
 import { useDealer } from "#/lib/dealer";
-import { ESTIMATE_ASSUMPTIONS, estimateMonthly } from "#/lib/finance";
+import { estimateMonthly } from "#/lib/finance";
 import { miles, money } from "#/lib/format";
 import { resolveVehicleHistoryReport } from "#/lib/history-report";
 import { photoUrl } from "#/lib/images";
@@ -528,7 +528,8 @@ export function PriceBlock({
 					{hasDrop && v.previousPrice && (
 						<div className="mt-1.5 flex items-center gap-2 text-xs tabular-nums">
 							<span className="text-muted-foreground line-through">
-								Was {money(v.previousPrice)}
+								{promo && promo.discount > 0 ? "Regular price" : "Was"}{" "}
+								{money(v.previousPrice)}
 							</span>
 							<span className="rounded-sm bg-success/15 px-2 py-0.5 font-semibold text-success">
 								Save {money(v.previousPrice - v.price)}
@@ -549,6 +550,7 @@ export function PriceBlock({
 			{promo && (
 				<div className="mt-3 rounded-md border border-brand/30 bg-brand-soft px-3.5 py-2.5 text-sm">
 					<p className="font-semibold text-foreground">
+						{promo.discount > 0 ? "Promotional price: " : ""}
 						{promo.label}
 						<span className="ml-2 font-normal text-muted-foreground">
 							Offer ends{" "}
@@ -567,16 +569,17 @@ export function PriceBlock({
 					)}
 				</div>
 			)}
-			<p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-				{v.callForPrice
-					? "Contact Auto Royal for current pricing, availability and financing options."
-					: "Plus applicable sales tax, title, registration and licensing fees, and a negotiable documentary service fee of up to $200 (not required by the State of Washington)."}
-			</p>
-			{showEstimate && (
+			{!v.callForPrice && (
+				<Disclosure
+					kind="pricing"
+					className="mt-2 text-xs text-muted-foreground"
+				/>
+			)}
+			{/* {showEstimate && (
 				<p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
 					{ESTIMATE_ASSUMPTIONS}
 				</p>
-			)}
+			)} */}
 		</div>
 	);
 }

@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { useId, useMemo, useState } from "react";
-import { paymentBreakdown, TERMS } from "#/lib/finance";
+import { APR_RANGE, paymentBreakdown, TERM_RANGE } from "#/lib/finance";
 import { money, money2 } from "#/lib/format";
 import { disclosures } from "#/lib/site";
 
@@ -86,52 +86,49 @@ export function PaymentCalculator({
 						onChange={(e) => setDown(Number(e.target.value))}
 					/>
 				</div>
-				<fieldset className="lg:col-span-2">
-					<legend className="mb-1 text-sm text-text-2">Term (months)</legend>
-					<div className="grid grid-cols-5 gap-1 rounded-lg border bg-surface-inset p-1">
-						{TERMS.map((t) => (
-							<label
-								key={t}
-								className="relative grid min-h-[42px] cursor-pointer place-items-center rounded-md text-[15px] font-semibold text-muted-foreground transition-colors has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring"
-							>
-								<input
-									type="radio"
-									name={`${id}-term`}
-									value={t}
-									checked={term === t}
-									onChange={() => setTerm(t)}
-									className="absolute inset-0 cursor-pointer opacity-0"
-								/>
-								{t}
-							</label>
-						))}
+				<div>
+					<div className="mb-1 flex items-baseline justify-between text-sm text-text-2">
+						<label htmlFor={`${id}-term`}>Term</label>
+						<output
+							htmlFor={`${id}-term`}
+							className="text-lg font-semibold text-foreground tabular-nums"
+						>
+							{term} mo
+						</output>
 					</div>
-				</fieldset>
-				<div className="lg:col-span-2">
-					<label
-						htmlFor={`${id}-apr`}
-						className="mb-1 block text-sm text-text-2"
-					>
-						Estimated APR
-					</label>
-					<div className="flex min-h-12 items-center gap-2 rounded-xl border border-input bg-surface-inset px-4">
-						<input
-							id={`${id}-apr`}
-							type="number"
-							inputMode="decimal"
-							min={0}
-							max={29.99}
-							step={0.01}
-							value={apr}
-							onChange={(e) =>
-								setApr(
-									Math.min(29.99, Math.max(0, Number(e.target.value) || 0)),
-								)
-							}
-							className="min-w-0 flex-1 bg-transparent text-base font-semibold outline-none"
-						/>
-						<span aria-hidden>%</span>
+					<input
+						id={`${id}-term`}
+						type="range"
+						className="range"
+						min={TERM_RANGE.min}
+						max={TERM_RANGE.max}
+						step={TERM_RANGE.step}
+						value={term}
+						style={fill(term, TERM_RANGE.min, TERM_RANGE.max)}
+						onChange={(e) => setTerm(Number(e.target.value))}
+					/>
+				</div>
+				<div>
+					<div className="mb-1 flex items-baseline justify-between text-sm text-text-2">
+						<label htmlFor={`${id}-apr`}>Estimated APR</label>
+						<output
+							htmlFor={`${id}-apr`}
+							className="text-lg font-semibold text-foreground tabular-nums"
+						>
+							{apr.toFixed(2)}%
+						</output>
 					</div>
+					<input
+						id={`${id}-apr`}
+						type="range"
+						className="range"
+						min={APR_RANGE.min}
+						max={APR_RANGE.max}
+						step={APR_RANGE.step}
+						value={apr}
+						style={fill(apr, APR_RANGE.min, APR_RANGE.max)}
+						onChange={(e) => setApr(Number(e.target.value))}
+					/>
 				</div>
 			</div>
 			<div

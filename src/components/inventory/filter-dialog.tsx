@@ -118,6 +118,17 @@ export function FilterDialog({
 				</div>
 
 				<div className="grid flex-1 gap-x-10 gap-y-8 overflow-y-auto px-6 py-7 md:grid-cols-2">
+					<Group title="Deals" wide>
+						<Chips>
+							<Chip
+								on={Boolean(draft.promo)}
+								onClick={() => set({ promo: draft.promo ? undefined : true })}
+							>
+								On promotion
+							</Chip>
+						</Chips>
+					</Group>
+
 					<Group
 						title="Price"
 						value={`${money(priceLo)} – ${money(priceHi)}${priceHi >= bounds.priceMax ? "+" : ""}`}

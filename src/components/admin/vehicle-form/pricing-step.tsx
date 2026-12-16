@@ -16,7 +16,14 @@ import { Textarea } from "#/components/ui/textarea";
 import { estimateMonthly } from "#/lib/finance";
 import { miles, money } from "#/lib/format";
 import { STATUS_OPTIONS, type VehicleDraftInput } from "#/types/admin";
-import { CATEGORY_META } from "#/types/vehicle";
+import {
+	activePromo,
+	CATEGORY_META,
+	PROMO_MAX_PERCENT,
+	type PromoType,
+	promoHeadline,
+	promoStatus,
+} from "#/types/vehicle";
 
 /** ISO timestamp → "YYYY-MM-DD" in the admin's local time (for <input type="date">). */
 function isoToDateInput(iso: string | null): string {
@@ -27,11 +34,98 @@ function isoToDateInput(iso: string | null): string {
 	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** "YYYY-MM-DD" → ISO for the end of that day (local time); "" clears the expiry. */
-function dateInputToIso(value: string): string | null {
+/** "YYYY-MM-DD" → ISO for the start or end of that day (local time); "" clears it. */
+function dateInputToIso(
+	value: string,
+	edge: "start" | "end" = "end",
+): string | null {
 	if (!value) return null;
-	const d = new Date(`${value}T23:59:59`);
+	const d = new Date(`${value}T${edge === "start" ? "00:00:00" : "23:59:59"}`);
 	return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+const PROMO_TYPE_OPTIONS: { value: PromoType; label: string; hint: string }[] =
+	[
+		{
+			value: "amount",
+			label: "$ off",
+			hint: "Takes a dollar amount off the price while the promotion runs. The regular price is shown crossed out.",
+		},
+		{
+			value: "percent",
+			label: "% off",
+			hint: "Takes a percentage off the price while the promotion runs. The regular price is shown crossed out.",
+		},
+		{
+			value: "other",
+			label: "Other",
+			hint: "A text-only offer (e.g. free oil change, extended warranty). The price doesn't change.",
+		},
+	];
+
+const shortDate = (iso: string) =>
+	new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+function PromoStatusPill({ draft }: { draft: VehicleDraftInput }) {
+	const status = promoStatus(draft);
+	if (status === "none") return null;
+	const text =
+		status === "live"
+			? `Live · ends ${shortDate(draft.promoExpiresAt as string)}`
+			: status === "scheduled"
+				? `Scheduled · starts ${shortDate(draft.promoStartsAt as string)}`
+				: "Ended";
+	return (
+		<span
+			className={cn(
+				"rounded-md px-2 py-0.5 text-[11px] font-semibold",
+				status === "live" && "bg-success/15 text-success",
+				status === "scheduled" && "bg-brand/15 text-brand",
+				status === "ended" && "bg-muted text-muted-foreground",
+			)}
+		>
+			{text}
+		</span>
+	);
+}
+
+/** Problems that would stop the promotion from showing (or showing as intended). */
+function promoWarnings(d: VehicleDraftInput): string[] {
+	const out: string[] = [];
+	const offered =
+		d.promoLabel.trim() !== "" ||
+		(d.promoType !== "other" && (d.promoAmount ?? 0) > 0);
+	if (!offered && !d.promoExpiresAt) return out;
+	if (d.promoType === "other" && !d.promoLabel.trim())
+		out.push("Add an offer headline: text-only offers need one to show.");
+	if (d.promoType !== "other" && !(d.promoAmount ?? 0))
+		out.push(
+			`Enter the ${d.promoType === "amount" ? "dollar amount" : "percentage"} off.`,
+		);
+	if (d.promoType === "percent" && (d.promoAmount ?? 0) > PROMO_MAX_PERCENT)
+		out.push(`Percent off can't be more than ${PROMO_MAX_PERCENT}%.`);
+	if (
+		d.promoType === "amount" &&
+		d.price > 0 &&
+		(d.promoAmount ?? 0) >= d.price
+	)
+		out.push("The dollar discount is as large as the price.");
+	if (d.promoType !== "other" && d.callForPrice)
+		out.push(
+			"This car is set to Call for Price, so no discounted price is shown: only the headline.",
+		);
+	if (!d.promoExpiresAt)
+		out.push(
+			"Add an expiry date: offers without one are not shown on the website.",
+		);
+	else if (
+		d.promoStartsAt &&
+		new Date(d.promoStartsAt) >= new Date(d.promoExpiresAt)
+	)
+		out.push("The expiry date must be after the start date.");
+	else if (new Date(d.promoExpiresAt) <= new Date())
+		out.push("The expiry date has already passed.");
+	return out;
 }
 
 export function PricingStep({
@@ -49,6 +143,11 @@ export function PricingStep({
 			.join(" ")
 			.trim() || "Untitled Vehicle";
 	const canFeature = draft.status !== "sold";
+	// What the storefront shows right now (promo price while a discount is live).
+	const promo = activePromo(draft);
+	const shownPrice = draft.price - (promo?.discount ?? 0);
+	const wasPrice =
+		promo && promo.discount > 0 ? draft.price : draft.previousPrice;
 
 	return (
 		<div className="grid gap-5 lg:grid-cols-[1fr_340px]">
@@ -269,31 +368,122 @@ export function PricingStep({
 				{/* Promotion */}
 				<Card className="gap-0 py-0 shadow-none">
 					<CardHeader className="border-b px-5 py-4">
-						<CardTitle className="inline-flex items-center gap-2 text-base">
-							<Tag className="size-4 text-muted-foreground" />
-							Promotion (optional)
-						</CardTitle>
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							<CardTitle className="inline-flex items-center gap-2 text-base">
+								<Tag className="size-4 text-muted-foreground" />
+								Promotion (optional)
+							</CardTitle>
+							<PromoStatusPill draft={draft} />
+						</div>
 						<CardDescription>
-							Shown on the listing until the end of the expiry date, then hidden
-							automatically.
+							Runs from the start date to the end of the expiry date. When it
+							ends it is removed automatically, the price goes back to normal
+							and admins are notified.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="grid gap-4 p-5 sm:grid-cols-2">
-						<div className="space-y-1.5">
+						<fieldset className="space-y-1.5 sm:col-span-2">
+							<legend className="mb-1.5 text-xs font-medium">Offer type</legend>
+							<div className="grid grid-cols-3 gap-1 rounded-md border bg-muted/40 p-1">
+								{PROMO_TYPE_OPTIONS.map((o) => (
+									<button
+										key={o.value}
+										type="button"
+										aria-pressed={draft.promoType === o.value}
+										onClick={() =>
+											onChange({
+												promoType: o.value,
+												promoAmount:
+													o.value === "other" ? null : draft.promoAmount,
+											})
+										}
+										className="min-h-8 rounded-sm text-xs font-semibold text-muted-foreground transition-colors aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-xs"
+									>
+										{o.label}
+									</button>
+								))}
+							</div>
+							<p className="text-[11px] text-muted-foreground">
+								{
+									PROMO_TYPE_OPTIONS.find((o) => o.value === draft.promoType)
+										?.hint
+								}
+							</p>
+						</fieldset>
+						{draft.promoType !== "other" && (
+							<div className="space-y-1.5">
+								<Label htmlFor="p-promo-amount" className="text-xs font-medium">
+									{draft.promoType === "amount" ? "Dollars off" : "Percent off"}
+								</Label>
+								<div className="relative">
+									{draft.promoType === "amount" && (
+										<span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-sm text-muted-foreground">
+											$
+										</span>
+									)}
+									<Input
+										id="p-promo-amount"
+										inputMode="numeric"
+										value={draft.promoAmount ?? ""}
+										onChange={(e) => {
+											const n = Number(e.target.value.replace(/[^0-9]/g, ""));
+											onChange({ promoAmount: n > 0 ? n : null });
+										}}
+										placeholder={draft.promoType === "amount" ? "500" : "5"}
+										className={cn(
+											"tabular-nums",
+											draft.promoType === "amount" ? "pl-6" : "pr-7",
+										)}
+									/>
+									{draft.promoType === "percent" && (
+										<span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-sm text-muted-foreground">
+											%
+										</span>
+									)}
+								</div>
+							</div>
+						)}
+						<div
+							className={cn(
+								"space-y-1.5",
+								draft.promoType === "other" && "sm:col-span-2",
+							)}
+						>
 							<Label htmlFor="p-promo-label" className="text-xs font-medium">
 								Offer headline
+								{draft.promoType === "other" ? "" : " (optional)"}
 							</Label>
 							<Input
 								id="p-promo-label"
 								value={draft.promoLabel}
 								maxLength={80}
 								onChange={(e) => onChange({ promoLabel: e.target.value })}
-								placeholder="e.g. $500 off this week"
+								placeholder={
+									draft.promoType === "other"
+										? "e.g. Free first oil change"
+										: promoHeadline("", draft.promoType, draft.promoAmount) ||
+											"e.g. Holiday deal: $500 off"
+								}
+							/>
+						</div>
+						<div className="space-y-1.5">
+							<Label htmlFor="p-promo-starts" className="text-xs font-medium">
+								Starts (blank = now)
+							</Label>
+							<Input
+								id="p-promo-starts"
+								type="date"
+								value={isoToDateInput(draft.promoStartsAt)}
+								onChange={(e) =>
+									onChange({
+										promoStartsAt: dateInputToIso(e.target.value, "start"),
+									})
+								}
 							/>
 						</div>
 						<div className="space-y-1.5">
 							<Label htmlFor="p-promo-expires" className="text-xs font-medium">
-								Offer expires (end of day)
+								Expires (end of day)
 							</Label>
 							<Input
 								id="p-promo-expires"
@@ -304,6 +494,36 @@ export function PricingStep({
 										promoExpiresAt: dateInputToIso(e.target.value),
 									})
 								}
+							/>
+						</div>
+						<div className="flex items-center justify-between gap-4 rounded-md border p-3 sm:col-span-2">
+							<div className="flex items-start gap-2.5">
+								<Star
+									className={cn(
+										"mt-0.5 size-4 shrink-0",
+										draft.promoFeatured
+											? "fill-current text-brand"
+											: "text-muted-foreground",
+									)}
+								/>
+								<div>
+									<Label
+										htmlFor="p-promo-featured"
+										className="text-xs font-medium"
+									>
+										Feature on homepage while it runs
+									</Label>
+									<p className="text-[11px] text-muted-foreground">
+										Adds this car to the homepage Featured row from the start
+										date and takes it out when the promotion ends.
+									</p>
+								</div>
+							</div>
+							<Switch
+								id="p-promo-featured"
+								disabled={!canFeature}
+								checked={draft.promoFeatured}
+								onCheckedChange={(v) => onChange({ promoFeatured: v })}
 							/>
 						</div>
 						<div className="space-y-1.5 sm:col-span-2">
@@ -321,12 +541,11 @@ export function PricingStep({
 								onChange={(e) => onChange({ promoConditions: e.target.value })}
 								placeholder="e.g. Applies to the advertised price only. Cannot be combined with other offers. Subject to credit approval where financing is involved."
 							/>
-							{draft.promoLabel.trim() && !draft.promoExpiresAt && (
-								<p className="text-xs text-warning">
-									Add an expiry date: offers without one are not shown on the
-									website.
+							{promoWarnings(draft).map((w) => (
+								<p key={w} className="text-xs text-warning">
+									{w}
 								</p>
-							)}
+							))}
 						</div>
 					</CardContent>
 				</Card>
@@ -353,13 +572,19 @@ export function PricingStep({
 						)}
 						<div className="absolute top-3 left-3 flex items-center gap-1.5">
 							<AdminStatusPill status={draft.status} />
-							{draft.featuredOrder !== null && (
+							{(draft.featuredOrder !== null ||
+								(promo && draft.promoFeatured)) && (
 								<span className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
 									<Star className="size-3 fill-current" />
 									Featured
 								</span>
 							)}
 						</div>
+						{promo && (
+							<span className="absolute bottom-3 left-3 max-w-[80%] truncate rounded-sm bg-primary px-2 py-1 text-[11px] font-semibold text-primary-foreground">
+								{promo.label} · ends {shortDate(draft.promoExpiresAt as string)}
+							</span>
+						)}
 					</div>
 					<div className="space-y-2 p-4">
 						<p className="text-[11px] font-medium text-muted-foreground">
@@ -374,17 +599,15 @@ export function PricingStep({
 								<p className="text-lg font-semibold tabular-nums">
 									{draft.callForPrice
 										? "Call for Price"
-										: draft.price > 0
-											? money(draft.price)
+										: shownPrice > 0
+											? money(shownPrice)
 											: "$0"}
 								</p>
-								{draft.previousPrice &&
-									!draft.callForPrice &&
-									draft.previousPrice > draft.price && (
-										<p className="text-xs text-muted-foreground line-through tabular-nums">
-											Was {money(draft.previousPrice)}
-										</p>
-									)}
+								{wasPrice && !draft.callForPrice && wasPrice > shownPrice && (
+									<p className="text-xs text-muted-foreground line-through tabular-nums">
+										Was {money(wasPrice)}
+									</p>
+								)}
 							</div>
 							<p className="text-xs tabular-nums text-muted-foreground">
 								{miles(draft.mileage)}
@@ -392,9 +615,9 @@ export function PricingStep({
 						</div>
 						{draft.showPaymentEstimate &&
 							!draft.callForPrice &&
-							draft.price > 0 && (
+							shownPrice > 0 && (
 								<p className="border-t pt-2 text-xs text-muted-foreground tabular-nums">
-									Est. {money(estimateMonthly(draft.price))}/mo*
+									Est. {money(estimateMonthly(shownPrice))}/mo*
 								</p>
 							)}
 					</div>

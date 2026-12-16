@@ -22,6 +22,7 @@ import { getDealerHistoryReportConfig } from "#/server/dealer-settings";
 import { hasDatabaseUrl } from "#/server/env";
 import { getAllDealerLocations } from "#/server/locations";
 import {
+	activePromo,
 	type BodyStyle,
 	CATEGORIES,
 	type Category,
@@ -29,6 +30,8 @@ import {
 	type FuelType,
 	type Gearbox,
 	isPublicCategory,
+	PROMO_TYPES,
+	type PromoType,
 	PUBLIC_CATEGORIES,
 	type TitleStatus,
 	type Vehicle,
@@ -36,6 +39,7 @@ import {
 	type VehicleStatus,
 	type VehicleVideoItem,
 	type WarrantyType,
+	withActivePromo,
 } from "#/types/vehicle";
 
 /**
@@ -249,6 +253,12 @@ async function queryLivePublishedVehicles(): Promise<Vehicle[]> {
 			promoLabel: v.promoLabel || undefined,
 			promoConditions: v.promoConditions || undefined,
 			promoExpiresAt: v.promoExpiresAt ? v.promoExpiresAt.toISOString() : null,
+			promoType: (PROMO_TYPES as string[]).includes(v.promoType)
+				? (v.promoType as PromoType)
+				: "other",
+			promoAmount: v.promoAmount,
+			promoStartsAt: v.promoStartsAt ? v.promoStartsAt.toISOString() : null,
+			promoFeatured: v.promoFeatured,
 			historyReport: resolveVehicleHistoryReport(
 				{
 					vin: v.vin,
@@ -289,9 +299,20 @@ async function loadLivePublishedVehicles(): Promise<Vehicle[]> {
 	return inFlightPublishedLoad;
 }
 
+/** In the homepage Featured row: featured by an admin, or on a live "feature while it runs" promotion. */
+function isPromoFeatured(v: Vehicle, now: Date): boolean {
+	return Boolean(v.promoFeatured && activePromo(v, now));
+}
+
 function buildRepository(
-	getAllVehicles: () => Promise<Vehicle[]>,
+	loadVehicles: () => Promise<Vehicle[]>,
 ): InventoryRepository {
+	// Promotions are applied per read (after the cache), so a promo price never
+	// outlives its expiry and a scheduled one appears on its start date.
+	const getAllVehicles = async () => {
+		const now = new Date();
+		return (await loadVehicles()).map((v) => withActivePromo(v, now));
+	};
 	const publicVehicles = async () =>
 		(await getAllVehicles()).filter((v) => isPublicCategory(v.category));
 	const listed = async () => (await publicVehicles()).filter(isListed);
@@ -324,16 +345,32 @@ function buildRepository(
 			);
 		},
 		async featured() {
-			// Any published active vehicle explicitly featured by Admin appears in exact order
-			return (await getAllVehicles())
-				.filter((v) => isListed(v) && v.featuredOrder !== null)
+			// Vehicles featured by Admin appear first, in their saved order; then cars on a
+			// live "feature while it runs" promotion, soonest-ending first.
+			const now = new Date();
+			const all = (await getAllVehicles()).filter(isListed);
+			const pinned = all
+				.filter((v) => v.featuredOrder !== null)
 				.sort((a, b) => (a.featuredOrder ?? 0) - (b.featuredOrder ?? 0));
+			const promoted = all
+				.filter(
+					(v) =>
+						v.featuredOrder === null &&
+						isPublicCategory(v.category) &&
+						isPromoFeatured(v, now),
+				)
+				.sort((a, b) =>
+					(a.promoExpiresAt ?? "").localeCompare(b.promoExpiresAt ?? ""),
+				);
+			return [...pinned, ...promoted];
 		},
 		async recent(limit) {
+			const now = new Date();
 			return sortVehicles(
 				(await listed()).filter(
 					(v) =>
 						v.featuredOrder === null &&
+						!isPromoFeatured(v, now) &&
 						(isThreeByTwo(v.photos[0]) || Boolean(v.coverImageUrl)),
 				),
 				"newest",

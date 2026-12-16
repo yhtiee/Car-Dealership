@@ -4,7 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useId, useState } from "react";
 import { Reveal } from "#/components/common/reveal";
-import { ESTIMATE_FOOTNOTE, estimateMonthly } from "#/lib/finance";
+import { estimateMonthly } from "#/lib/finance";
 import { photoSrcSet, photoUrl } from "#/lib/images";
 import type { CategoryStat } from "#/server/inventory-repository";
 import { CATEGORY_META } from "#/types/vehicle";
@@ -214,10 +214,10 @@ export function CategoryIndex({ stats }: { stats: CategoryStat[] }) {
 					</motion.div>
 				</div>
 
-				<p className="mt-4 text-[13px] leading-relaxed text-muted-foreground">
+				{/* <p className="mt-4 text-[13px] leading-relaxed text-muted-foreground">
 					&ldquo;From&rdquo; is the lowest advertised price in the category;
 					Est. /mo is based on that price. {ESTIMATE_FOOTNOTE}
-				</p>
+				</p> */}
 			</div>
 		</section>
 	);

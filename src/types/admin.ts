@@ -6,6 +6,7 @@ import type {
 	Drivetrain,
 	FuelType,
 	Gearbox,
+	PromoType,
 	TitleStatus,
 	Vehicle,
 	VehicleStatus,
@@ -103,6 +104,7 @@ export type AuditAction =
 	| "price_changed"
 	| "status_changed"
 	| "featured_changed"
+	| "promotion_expired"
 	| "vehicle_archived"
 	| "vehicle_restored"
 	| "vehicle_deleted"
@@ -232,6 +234,13 @@ export interface VehicleDraftInput {
 	promoConditions: string;
 	/** ISO timestamp; null = no promotion. */
 	promoExpiresAt: string | null;
+	promoType: PromoType;
+	/** Dollars ($ off) or whole percent (% off); null for text-only offers. */
+	promoAmount: number | null;
+	/** ISO timestamp; null = live as soon as it is saved. */
+	promoStartsAt: string | null;
+	/** Show in the homepage Featured row while the promotion is live. */
+	promoFeatured: boolean;
 	features: Record<string, string[]>;
 	media: AdminMediaItem[];
 	acquisitionCost: number | null;

@@ -7,14 +7,13 @@ import { site } from "#/lib/site";
 import { spamReasonLabel } from "#/lib/spam";
 import { getDb } from "#/server/db";
 import {
-	adminUsersTable,
 	leadActivitiesTable,
 	leadPhotoUploadsTable,
 	leadsTable,
 } from "#/server/db/schema";
 import { getDealerSpamSettings } from "#/server/dealer-settings";
-import { getServerEnv, hasDatabaseUrl } from "#/server/env";
-import { getLocationRowById, getPrimaryLocation } from "#/server/locations";
+import { hasDatabaseUrl } from "#/server/env";
+import { getPrimaryLocation } from "#/server/locations";
 import { inventory, recordVehicleEvent } from "./inventory-repository";
 import type { LeadVehicleSnapshot } from "./leads/adf";
 import { deliverLeadToCrm } from "./leads/crm";
@@ -24,6 +23,7 @@ import {
 } from "./leads/email";
 import { evaluateLeadSpam } from "./leads/spam";
 import { verifyTurnstileToken } from "./leads/turnstile";
+import { dealerNotifyRecipients } from "./notify-recipients";
 import {
 	deviceTypeFrom,
 	isLikelyBot,
@@ -51,25 +51,6 @@ function newReference(): string {
 		.toString(36)
 		.padStart(2, "0");
 	return `L-${Date.now().toString(36)}${rand}`.toUpperCase();
-}
-
-async function leadRecipients(locationId?: string | null): Promise<string[]> {
-	if (locationId) {
-		const loc = await getLocationRowById(locationId);
-		const perLoc = (loc?.leadNotifyEmails ?? [])
-			.map((e) => e.trim())
-			.filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
-		if (perLoc.length > 0) return perLoc;
-	}
-	const configured = getServerEnv()
-		.LEAD_NOTIFY_EMAILS.split(",")
-		.map((e) => e.trim())
-		.filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
-	if (configured.length > 0) return configured;
-	const owners = await getDb()
-		.select({ email: adminUsersTable.email })
-		.from(adminUsersTable);
-	return owners.map((o) => o.email);
 }
 
 /** Call/text taps per visitor per window (best effort, per server instance). */
@@ -417,7 +398,7 @@ export const submitLead = createServerFn({ method: "POST" })
 			.catch((err) => console.error("[lead] activity insert failed", err));
 
 		// Await the emails: serverless functions can stop as soon as the response is sent.
-		const recipients = await leadRecipients(resolvedLocationId);
+		const recipients = await dealerNotifyRecipients(resolvedLocationId);
 		const photoLinks =
 			photos.length > 0
 				? await signLeadPhotoUrls(photos, EMAIL_PHOTO_LINK_SECONDS).catch(

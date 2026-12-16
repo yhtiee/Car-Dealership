@@ -1,7 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { LegalPage } from "#/components/layout/legal-page";
 import { useDealer } from "#/lib/dealer";
-import { ESTIMATE_ASSUMPTIONS } from "#/lib/finance";
 import { seo } from "#/lib/seo";
 import { disclosures } from "#/lib/site";
 
@@ -46,7 +45,6 @@ function DisclosuresPage() {
 
 			<h2>Payment estimates</h2>
 			<p>{disclosures.paymentEstimate}</p>
-			<p>{ESTIMATE_ASSUMPTIONS.replace(/^\*/, "")}</p>
 			<p>
 				The <Link to="/financing">payment calculator</Link> lets you change the
 				down payment, APR and loan term to see how each affects the estimate.

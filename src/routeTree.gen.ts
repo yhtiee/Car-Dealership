@@ -60,6 +60,7 @@ import { Route as AdminInventoryIdRouteImport } from './routes/admin.inventory.$
 import { Route as AdminInventoryNewRouteImport } from './routes/admin.inventory.new'
 import { Route as ApiCronBackupRouteImport } from './routes/api/cron/backup'
 import { Route as ApiCronDmsSyncRouteImport } from './routes/api/cron/dms-sync'
+import { Route as ApiCronPromotionsExpireRouteImport } from './routes/api/cron/promotions-expire'
 import { Route as ApiCronReservationsExpireRouteImport } from './routes/api/cron/reservations-expire'
 import { Route as ApiFeedsSlugRouteImport } from './routes/api/feeds/$slug'
 import { Route as ApiIntegrationsDmsPushRouteImport } from './routes/api/integrations/dms/push'
@@ -321,6 +322,11 @@ const ApiCronDmsSyncRoute = ApiCronDmsSyncRouteImport.update({
   path: '/api/cron/dms-sync',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronPromotionsExpireRoute = ApiCronPromotionsExpireRouteImport.update({
+  id: '/api/cron/promotions-expire',
+  path: '/api/cron/promotions-expire',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCronReservationsExpireRoute =
   ApiCronReservationsExpireRouteImport.update({
     id: '/api/cron/reservations-expire',
@@ -392,6 +398,7 @@ export interface FileRoutesByFullPath {
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/api/cron/backup': typeof ApiCronBackupRoute
   '/api/cron/dms-sync': typeof ApiCronDmsSyncRoute
+  '/api/cron/promotions-expire': typeof ApiCronPromotionsExpireRoute
   '/api/cron/reservations-expire': typeof ApiCronReservationsExpireRoute
   '/api/feeds/$slug': typeof ApiFeedsSlugRoute
   '/admin/blog/': typeof AdminBlogIndexRoute
@@ -447,6 +454,7 @@ export interface FileRoutesByTo {
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/api/cron/backup': typeof ApiCronBackupRoute
   '/api/cron/dms-sync': typeof ApiCronDmsSyncRoute
+  '/api/cron/promotions-expire': typeof ApiCronPromotionsExpireRoute
   '/api/cron/reservations-expire': typeof ApiCronReservationsExpireRoute
   '/api/feeds/$slug': typeof ApiFeedsSlugRoute
   '/admin/blog': typeof AdminBlogIndexRoute
@@ -505,6 +513,7 @@ export interface FileRoutesById {
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/api/cron/backup': typeof ApiCronBackupRoute
   '/api/cron/dms-sync': typeof ApiCronDmsSyncRoute
+  '/api/cron/promotions-expire': typeof ApiCronPromotionsExpireRoute
   '/api/cron/reservations-expire': typeof ApiCronReservationsExpireRoute
   '/api/feeds/$slug': typeof ApiFeedsSlugRoute
   '/admin/blog/': typeof AdminBlogIndexRoute
@@ -564,6 +573,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/new'
     | '/api/cron/backup'
     | '/api/cron/dms-sync'
+    | '/api/cron/promotions-expire'
     | '/api/cron/reservations-expire'
     | '/api/feeds/$slug'
     | '/admin/blog/'
@@ -619,6 +629,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/new'
     | '/api/cron/backup'
     | '/api/cron/dms-sync'
+    | '/api/cron/promotions-expire'
     | '/api/cron/reservations-expire'
     | '/api/feeds/$slug'
     | '/admin/blog'
@@ -676,6 +687,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/new'
     | '/api/cron/backup'
     | '/api/cron/dms-sync'
+    | '/api/cron/promotions-expire'
     | '/api/cron/reservations-expire'
     | '/api/feeds/$slug'
     | '/admin/blog/'
@@ -710,6 +722,7 @@ export interface RootRouteChildren {
   LocationsIndexRoute: typeof LocationsIndexRoute
   ApiCronBackupRoute: typeof ApiCronBackupRoute
   ApiCronDmsSyncRoute: typeof ApiCronDmsSyncRoute
+  ApiCronPromotionsExpireRoute: typeof ApiCronPromotionsExpireRoute
   ApiCronReservationsExpireRoute: typeof ApiCronReservationsExpireRoute
   ApiFeedsSlugRoute: typeof ApiFeedsSlugRoute
   ApiIntegrationsDmsPushRoute: typeof ApiIntegrationsDmsPushRoute
@@ -1075,6 +1088,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronDmsSyncRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/promotions-expire': {
+      id: '/api/cron/promotions-expire'
+      path: '/api/cron/promotions-expire'
+      fullPath: '/api/cron/promotions-expire'
+      preLoaderRoute: typeof ApiCronPromotionsExpireRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cron/reservations-expire': {
       id: '/api/cron/reservations-expire'
       path: '/api/cron/reservations-expire'
@@ -1204,6 +1224,7 @@ const rootRouteChildren: RootRouteChildren = {
   LocationsIndexRoute: LocationsIndexRoute,
   ApiCronBackupRoute: ApiCronBackupRoute,
   ApiCronDmsSyncRoute: ApiCronDmsSyncRoute,
+  ApiCronPromotionsExpireRoute: ApiCronPromotionsExpireRoute,
   ApiCronReservationsExpireRoute: ApiCronReservationsExpireRoute,
   ApiFeedsSlugRoute: ApiFeedsSlugRoute,
   ApiIntegrationsDmsPushRoute: ApiIntegrationsDmsPushRoute,

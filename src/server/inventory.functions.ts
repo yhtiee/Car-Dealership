@@ -5,6 +5,7 @@ import { isThreeByTwo as PHOTO_RATIO_OK } from "#/lib/images";
 import { inventorySearchSchema } from "#/lib/inventory-search";
 import { inventory, recordVehicleEvent } from "./inventory-repository";
 import { getPublicLocations } from "./locations";
+import { expireEndedPromotionsIfDue } from "./promotions-expiry";
 import { isLikelyBot } from "./request-meta";
 
 /** Sold cars keep their page this long, then redirect to their category (PRD §7.4.3, SET-11). */
@@ -17,6 +18,7 @@ export const SOLD_PAGE_DAYS = 90;
 
 export const getHomeData = createServerFn({ method: "GET" }).handler(
 	async () => {
+		await expireEndedPromotionsIfDue();
 		const [
 			featured,
 			recent,
@@ -49,6 +51,7 @@ export const getHomeData = createServerFn({ method: "GET" }).handler(
 export const getInventoryPage = createServerFn({ method: "GET" })
 	.validator(inventorySearchSchema)
 	.handler(async ({ data }) => {
+		await expireEndedPromotionsIfDue();
 		const [
 			result,
 			categoryCounts,

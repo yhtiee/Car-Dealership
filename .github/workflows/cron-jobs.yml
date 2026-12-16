@@ -18,6 +18,7 @@ on:
         options:
           - all
           - reservations-expire
+          - promotions-expire
           - dms-sync
 
 jobs:
@@ -46,6 +47,16 @@ jobs:
           curl -fsS --max-time 30 \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             "${APP_URL%/}/api/cron/reservations-expire"
+
+      - name: Remove expired vehicle promotions
+        if: steps.cfg.outputs.configured == 'true' && (github.event_name == 'schedule' || inputs.job == 'all' || inputs.job == 'promotions-expire')
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS --max-time 45 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${APP_URL%/}/api/cron/promotions-expire"
 
       - name: Run DMS CSV URL sync (every 30 minutes)
         if: steps.cfg.outputs.configured == 'true' && (github.event_name == 'workflow_dispatch' && (inputs.job == 'all' || inputs.job == 'dms-sync') || (github.event_name == 'schedule' && (fromJSON(format('{0}', github.event.schedule == '*/15 * * * *')))))

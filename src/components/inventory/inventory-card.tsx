@@ -6,7 +6,7 @@ import { trackContact } from "#/lib/contact-links";
 import { useDealer } from "#/lib/dealer";
 import { estimateMonthly } from "#/lib/finance";
 import { miles, money } from "#/lib/format";
-import { activePromo, type Vehicle } from "#/types/vehicle";
+import { activePromo, promoEnds, type Vehicle } from "#/types/vehicle";
 
 /**
  * Quiet inventory card: photo first, two lines of text, one small Call button (PRD CM-01).
@@ -51,17 +51,19 @@ export function InventoryCard({
 						priority={priority}
 						sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
 					/>
-					<StatusBadge
-						vehicle={v}
-						onPhoto
-						hideFresh
-						className="absolute top-3 left-3 z-[2]"
-					/>
-					{promo && (
-						<span className="absolute top-3 right-3 z-[2] max-w-[60%] truncate rounded-sm bg-primary px-2 py-1 text-[11px] font-semibold text-primary-foreground">
-							{promo.label}
-						</span>
-					)}
+					{/* Top-left stack: the Call button owns the top-right corner. */}
+					<div className="absolute top-3 left-3 z-[2] flex max-w-[calc(100%-4.5rem)] flex-col items-start gap-1.5">
+						<StatusBadge vehicle={v} onPhoto hideFresh />
+						{promo && (
+							<span className="max-w-full truncate rounded-sm bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground">
+								{promo.label}
+								<span className="font-medium opacity-85">
+									{" "}
+									· ends {promoEnds(promo.expiresAt)}
+								</span>
+							</span>
+						)}
+					</div>
 					<span
 						aria-hidden
 						className="absolute right-3 bottom-3 z-[2] grid size-9 translate-y-1 place-items-center rounded-full bg-white text-[#0a0a0a] opacity-0 shadow-float transition-[opacity,transform] duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:opacity-100"

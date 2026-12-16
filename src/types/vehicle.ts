@@ -146,22 +146,138 @@ export interface Vehicle {
 	warrantyDetails?: string;
 	/** Link to the vehicle's FTC Buyers Guide (PDF). */
 	buyersGuideUrl?: string;
-	/** Promotional offer, shown only until promoExpiresAt. */
+	/** Promotional offer, live from promoStartsAt (or now) until promoExpiresAt. */
 	promoLabel?: string;
 	promoConditions?: string;
 	promoExpiresAt?: string | null;
+	promoType?: PromoType;
+	/** Dollars off (amount) or whole percent off (percent). */
+	promoAmount?: number | null;
+	promoStartsAt?: string | null;
+	/** Shown in the homepage Featured row while the promotion is live. */
+	promoFeatured?: boolean;
+	/**
+	 * Set on public reads while a discount is live: the regular (stored) price.
+	 * `price` is then the promotional price and `previousPrice` equals this.
+	 */
+	regularPrice?: number;
 }
 
-/** A promotion is live only with a label and an expiry date still in the future. */
-export function activePromo(
-	v: Pick<Vehicle, "promoLabel" | "promoConditions" | "promoExpiresAt">,
+export type PromoType = "amount" | "percent" | "other";
+export const PROMO_TYPES: PromoType[] = ["amount", "percent", "other"];
+/** Largest percentage discount the admin form accepts. */
+export const PROMO_MAX_PERCENT = 90;
+
+type PromoFields = Pick<
+	Vehicle,
+	| "promoLabel"
+	| "promoConditions"
+	| "promoExpiresAt"
+	| "promoType"
+	| "promoAmount"
+	| "promoStartsAt"
+> &
+	Partial<Pick<Vehicle, "price" | "callForPrice" | "regularPrice">>;
+
+export interface ActivePromo {
+	label: string;
+	conditions: string;
+	expiresAt: Date;
+	type: PromoType;
+	amount: number;
+	/** Dollars off the regular price (0 for text-only offers or Call for Price). */
+	discount: number;
+}
+
+/** Dollars off `regular` for a promotion of this type and amount (never more than the price). */
+export function promoDiscount(
+	type: PromoType | undefined,
+	amount: number | null | undefined,
+	regular: number,
+): number {
+	const n = Math.max(0, Math.round(amount ?? 0));
+	if (!n || regular <= 0) return 0;
+	if (type === "amount") return Math.min(n, regular);
+	if (type === "percent")
+		return Math.round((regular * Math.min(n, PROMO_MAX_PERCENT)) / 100);
+	return 0;
+}
+
+/** Headline shown on the listing: the admin's own, or "Save $500" / "10% off". */
+export function promoHeadline(
+	label: string | undefined,
+	type: PromoType | undefined,
+	amount: number | null | undefined,
+): string {
+	const own = label?.trim();
+	if (own) return own;
+	const n = Math.round(amount ?? 0);
+	if (n > 0 && type === "amount") return `Save $${n.toLocaleString("en-US")}`;
+	if (n > 0 && type === "percent") return `${n}% off`;
+	return "";
+}
+
+export type PromoStatus = "none" | "scheduled" | "live" | "ended";
+
+/** Where a promotion is in its life, for the admin UI. */
+export function promoStatus(
+	v: PromoFields,
 	now: Date = new Date(),
-): { label: string; conditions: string; expiresAt: Date } | null {
-	const label = v.promoLabel?.trim();
-	if (!label || !v.promoExpiresAt) return null;
-	const expiresAt = new Date(v.promoExpiresAt);
-	if (Number.isNaN(expiresAt.getTime()) || expiresAt <= now) return null;
-	return { label, conditions: v.promoConditions?.trim() ?? "", expiresAt };
+): PromoStatus {
+	const headline = promoHeadline(v.promoLabel, v.promoType, v.promoAmount);
+	if (!headline || !v.promoExpiresAt) return "none";
+	const ends = new Date(v.promoExpiresAt);
+	if (Number.isNaN(ends.getTime()) || ends <= now) return "ended";
+	if (v.promoStartsAt) {
+		const starts = new Date(v.promoStartsAt);
+		if (!Number.isNaN(starts.getTime()) && starts > now) return "scheduled";
+	}
+	return "live";
+}
+
+/** A promotion is live with a headline, a start date that has passed and an expiry date that hasn't. */
+export function activePromo(
+	v: PromoFields,
+	now: Date = new Date(),
+): ActivePromo | null {
+	if (promoStatus(v, now) !== "live") return null;
+	const type = v.promoType ?? "other";
+	const amount = Math.max(0, Math.round(v.promoAmount ?? 0));
+	const regular = v.regularPrice ?? v.price ?? 0;
+	return {
+		label: promoHeadline(v.promoLabel, type, amount),
+		conditions: v.promoConditions?.trim() ?? "",
+		expiresAt: new Date(v.promoExpiresAt as string),
+		type,
+		amount,
+		discount: v.callForPrice ? 0 : promoDiscount(type, amount, regular),
+	};
+}
+
+/** Promotion end date for badges, e.g. "Dec 24" (dealership time zone). */
+export function promoEnds(d: Date): string {
+	return d.toLocaleDateString("en-US", {
+		month: "short",
+		day: "numeric",
+		timeZone: "America/Los_Angeles",
+	});
+}
+
+/**
+ * Public view of a vehicle: while a discount is live, `price` becomes the promotional
+ * price and `previousPrice` the regular price (so every "Was / Save" display, payment
+ * estimate, price filter, sort and feed uses the promotional price). Otherwise unchanged.
+ */
+export function withActivePromo(v: Vehicle, now: Date = new Date()): Vehicle {
+	if (v.regularPrice !== undefined) return v; // already applied
+	const promo = activePromo(v, now);
+	if (!promo || promo.discount <= 0) return v;
+	return {
+		...v,
+		regularPrice: v.price,
+		previousPrice: v.price,
+		price: Math.max(0, v.price - promo.discount),
+	};
 }
 
 export const BODY_STYLES: BodyStyle[] = [

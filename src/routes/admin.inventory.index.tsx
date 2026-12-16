@@ -34,6 +34,10 @@ import {
 } from "#/components/admin/inventory-columns-popover";
 import { MarkSoldDialog } from "#/components/admin/mark-sold-dialog";
 import { AdminPagination } from "#/components/admin/pagination-bar";
+import {
+	PromoTag,
+	PromotionNotices,
+} from "#/components/admin/promotion-notices";
 import { QuickPricePopover } from "#/components/admin/quick-price-popover";
 import {
 	ActiveLotIll,
@@ -583,6 +587,7 @@ function AdminInventoryPage() {
 
 	return (
 		<div className="min-w-0 space-y-5">
+			<PromotionNotices />
 			{/* Top quiet status summary strip (clickable filters with minimalist illustrations) */}
 			<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
 				{[
@@ -1122,6 +1127,7 @@ function AdminInventoryPage() {
 													{v.stock} · {v.vin ? `…${v.vin.slice(-6)}` : "No VIN"}{" "}
 													· {CATEGORY_META[v.category].label}
 												</p>
+												<PromoTag vehicle={v} className="mt-1" />
 											</div>
 											<VehicleRowActions
 												vehicle={v}
@@ -1348,6 +1354,7 @@ function AdminInventoryPage() {
 																		<span>
 																			{CATEGORY_META[v.category].label}
 																		</span>
+																		<PromoTag vehicle={v} />
 																	</div>
 																</div>
 															</div>

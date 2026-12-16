@@ -1,6 +1,11 @@
 import { z } from "zod";
 import type { Category, Vehicle } from "#/types/vehicle";
-import { BODY_STYLES, CATEGORIES, DRIVETRAINS } from "#/types/vehicle";
+import {
+	activePromo,
+	BODY_STYLES,
+	CATEGORIES,
+	DRIVETRAINS,
+} from "#/types/vehicle";
 
 /**
  * /inventory search params (PRD INV-03..08). Validated by the route, so every filter
@@ -65,6 +70,11 @@ export const inventorySearchSchema = z.object({
 		.catch(undefined)
 		.optional(),
 	gearbox: csv(["Automatic", "Manual"]).catch(undefined).optional(),
+	/** Only cars with a live promotion (?promo=true). */
+	promo: z
+		.union([z.boolean(), z.literal("true").transform(() => true)])
+		.optional()
+		.catch(undefined),
 	sort: z.enum(SORTS).optional().catch(undefined),
 	page: z.coerce.number().int().min(1).max(100).optional().catch(undefined),
 	/** Slug of the vehicle open in the side panel (shareable, back-button closes it). */
@@ -86,6 +96,7 @@ export function isListed(v: Vehicle): boolean {
 
 export function filterVehicles(list: Vehicle[], s: InventorySearch): Vehicle[] {
 	const terms = (s.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+	const now = new Date();
 	return list.filter((v) => {
 		if (!isListed(v)) return false;
 		if (s.location && v.location?.slug !== s.location) return false;
@@ -101,6 +112,7 @@ export function filterVehicles(list: Vehicle[], s: InventorySearch): Vehicle[] {
 		if (s.drive && !s.drive.includes(v.drivetrain)) return false;
 		if (s.fuel && !s.fuel.includes(v.fuel)) return false;
 		if (s.gearbox && !s.gearbox.includes(v.gearbox)) return false;
+		if (s.promo && !activePromo(v, now)) return false;
 		if (terms.length) {
 			const hay = [
 				v.fullTitle,
@@ -156,6 +168,7 @@ export const FILTER_KEYS = [
 	"drive",
 	"fuel",
 	"gearbox",
+	"promo",
 ] as const;
 export type InventoryFilters = Pick<
 	InventorySearch,
@@ -176,6 +189,7 @@ export function countModalFilters(s: InventoryFilters): number {
 	if (s.year_min || s.year_max) n++;
 	if (s.price_min || s.price_max) n++;
 	if (s.miles_max) n++;
+	if (s.promo) n++;
 	n +=
 		(s.body?.length ?? 0) +
 		(s.drive?.length ?? 0) +
