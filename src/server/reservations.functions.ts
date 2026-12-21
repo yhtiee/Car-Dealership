@@ -15,7 +15,7 @@ import {
 	vehicleReservationsTable,
 	vehiclesTable,
 } from "#/server/db/schema";
-import { hasDatabaseUrl } from "#/server/env";
+import { getServerEnv, hasDatabaseUrl } from "#/server/env";
 import {
 	computeDepositCents,
 	createStripeCheckoutSession,
@@ -358,33 +358,58 @@ export const adminListReservationsFn = createServerFn({
 	const visible = rows.filter((r) =>
 		canAccessLocation(auth.user, r.locationId),
 	);
+	const iso = (d: Date | null) => d?.toISOString() ?? null;
 	return {
 		stripeConfigured: isStripeConfigured(),
+		stripeTestMode: getServerEnv()
+			.STRIPE_SECRET_KEY.trim()
+			.startsWith("sk_test_"),
 		policy,
-		reservations: visible.map((r) => ({
-			id: r.id,
-			reference: r.reference,
-			vehicleId: r.vehicleId,
-			locationId: r.locationId,
-			leadId: r.leadId,
-			status: r.status,
-			customerName: r.customerName,
-			customerEmail: r.customerEmail,
-			customerPhone: r.customerPhone,
-			amountCents: r.amountCents,
-			refundedCents: r.refundedCents,
-			paidAt: r.paidAt?.toISOString() ?? null,
-			holdExpiresAt: r.holdExpiresAt?.toISOString() ?? null,
-			checkoutExpiresAt: r.checkoutExpiresAt.toISOString(),
-			extendedCount: r.extendedCount,
-			vehicle: r.vehicleSnapshot as {
-				title?: string;
-				stock?: string;
-				vin?: string;
-				price?: number;
-			},
-			createdAt: r.createdAt.toISOString(),
-		})),
+		reservations: visible.map((r) => {
+			const snap = (r.policySnapshot ?? {}) as {
+				holdDurationHours?: number;
+				refundable?: boolean;
+			};
+			return {
+				id: r.id,
+				reference: r.reference,
+				vehicleId: r.vehicleId,
+				locationId: r.locationId,
+				leadId: r.leadId,
+				status: r.status,
+				customerName: r.customerName,
+				customerEmail: r.customerEmail,
+				customerPhone: r.customerPhone,
+				smsConsent: r.smsConsent,
+				amountCents: r.amountCents,
+				refundedCents: r.refundedCents,
+				refundReason: r.refundReason,
+				providerCheckoutId: r.providerCheckoutId,
+				providerPaymentId: r.providerPaymentId,
+				termsVersion: r.termsVersion,
+				termsAcceptedAt: iso(r.termsAcceptedAt),
+				paidAt: iso(r.paidAt),
+				holdExpiresAt: iso(r.holdExpiresAt),
+				checkoutExpiresAt: r.checkoutExpiresAt.toISOString(),
+				convertedAt: iso(r.convertedAt),
+				refundedAt: iso(r.refundedAt),
+				releasedAt: iso(r.releasedAt),
+				extendedCount: r.extendedCount,
+				policy: {
+					holdDurationHours: snap.holdDurationHours ?? null,
+					refundable: snap.refundable ?? null,
+				},
+				vehicle: r.vehicleSnapshot as {
+					title?: string;
+					stock?: string;
+					vin?: string;
+					slug?: string;
+					price?: number;
+				},
+				createdAt: r.createdAt.toISOString(),
+				updatedAt: r.updatedAt.toISOString(),
+			};
+		}),
 	};
 });
 

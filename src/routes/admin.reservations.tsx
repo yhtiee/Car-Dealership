@@ -1,17 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
-	CheckCircle2,
+	CalendarCheck,
 	Clock,
 	Loader2,
 	RefreshCw,
-	RotateCcw,
+	Search,
 	ShieldAlert,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ReservationsListSkeleton } from "#/components/admin/admin-skeletons";
+import { AdminPagination } from "#/components/admin/pagination-bar";
+import {
+	type AdminReservation,
+	fmtDateTime,
+	ReservationSheet,
+	ReservationStatusBadge,
+} from "#/components/admin/reservation-sheet";
 import { StepUpMfaDialog } from "#/components/admin/step-up-mfa-dialog";
-import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import {
 	Card,
@@ -23,6 +29,14 @@ import {
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { Switch } from "#/components/ui/switch";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "#/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
 import { Textarea } from "#/components/ui/textarea";
 import { useAdminAuth } from "#/lib/admin/auth-context";
@@ -72,6 +86,10 @@ function AdminReservationsPage() {
 	const [policySummary, setPolicySummary] = useState("");
 	const [termsMarkdown, setTermsMarkdown] = useState("");
 	const [termsVersion, setTermsVersion] = useState("2026-12-v1");
+
+	const [openId, setOpenId] = useState<string | null>(null);
+	const openReservation =
+		data?.reservations.find((r) => r.id === openId) ?? null;
 
 	const [refundPending, setRefundPending] = useState<{
 		id: string;
@@ -232,101 +250,14 @@ function AdminReservationsPage() {
 					)}
 				</TabsList>
 
-				<TabsContent value="list" className="mt-4 space-y-3">
+				<TabsContent value="list" className="mt-4 space-y-4">
 					{!data ? (
 						<ReservationsListSkeleton />
-					) : data.reservations.length === 0 ? (
-						<Card>
-							<CardContent className="py-10 text-center text-sm text-muted-foreground">
-								No online reservations yet.
-							</CardContent>
-						</Card>
 					) : (
-						data.reservations.map((r) => (
-							<Card key={r.id}>
-								<CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
-									<div className="space-y-1 text-sm">
-										<div className="flex flex-wrap items-center gap-2">
-											<span className="font-mono font-semibold">
-												{r.reference}
-											</span>
-											<Badge
-												variant={
-													r.status === "active"
-														? "default"
-														: r.status === "converted"
-															? "secondary"
-															: "outline"
-												}
-											>
-												{r.status}
-											</Badge>
-											<span className="font-semibold">
-												{money(r.amountCents / 100)}
-											</span>
-										</div>
-										<p className="font-medium">
-											{r.vehicle.title} ({r.vehicle.stock})
-										</p>
-										<p className="text-xs text-muted-foreground">
-											{r.customerName} · {r.customerEmail} · {r.customerPhone}
-										</p>
-										{r.holdExpiresAt && r.status === "active" && (
-											<p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-												<Clock className="size-3.5" />
-												Hold expires{" "}
-												{new Date(r.holdExpiresAt).toLocaleString()}
-											</p>
-										)}
-									</div>
-
-									{r.status === "active" && (
-										<div className="flex flex-wrap gap-2">
-											{canManage && (
-												<>
-													<Button
-														size="sm"
-														variant="outline"
-														disabled={busyId === r.id}
-														onClick={() => void handleExtend(r.id)}
-													>
-														+24h hold
-													</Button>
-													<Button
-														size="sm"
-														disabled={busyId === r.id}
-														onClick={() => void handleConvert(r.id)}
-													>
-														<CheckCircle2 className="mr-1 size-3.5" />
-														Mark sold
-													</Button>
-												</>
-											)}
-											{canRefund && (
-												<Button
-													size="sm"
-													variant="destructive"
-													disabled={busyId === r.id}
-													onClick={() => {
-														if (profile?.twoFactorEnabled) {
-															setRefundPending({
-																id: r.id,
-																reference: r.reference,
-															});
-														} else {
-															void executeRefund(r.id);
-														}
-													}}
-												>
-													<RotateCcw className="mr-1 size-3.5" />
-													Refund & release
-												</Button>
-											)}
-										</div>
-									)}
-								</CardContent>
-							</Card>
-						))
+						<ReservationsList
+							reservations={data.reservations}
+							onOpen={(r) => setOpenId(r.id)}
+						/>
 					)}
 				</TabsContent>
 
@@ -434,6 +365,24 @@ function AdminReservationsPage() {
 				)}
 			</Tabs>
 
+			<ReservationSheet
+				reservation={openReservation}
+				stripeTestMode={data?.stripeTestMode ?? false}
+				canManage={canManage}
+				canRefund={canRefund}
+				busy={openReservation !== null && busyId === openReservation.id}
+				onOpenChange={(o) => !o && setOpenId(null)}
+				onExtend={(r) => void handleExtend(r.id)}
+				onConvert={(r) => void handleConvert(r.id)}
+				onRefund={(r) => {
+					if (profile?.twoFactorEnabled) {
+						setRefundPending({ id: r.id, reference: r.reference });
+					} else {
+						void executeRefund(r.id);
+					}
+				}}
+			/>
+
 			<StepUpMfaDialog
 				open={Boolean(refundPending)}
 				onOpenChange={(o) => !o && setRefundPending(null)}
@@ -446,5 +395,220 @@ function AdminReservationsPage() {
 				}}
 			/>
 		</div>
+	);
+}
+
+const FILTERS = [
+	{ key: "all", label: "All", match: () => true },
+	{ key: "active", label: "Active", match: (s: string) => s === "active" },
+	{
+		key: "pending",
+		label: "Pending payment",
+		match: (s: string) => s === "pending_payment",
+	},
+	{ key: "sold", label: "Sold", match: (s: string) => s === "converted" },
+	{
+		key: "refunded",
+		label: "Refunded",
+		match: (s: string) => s === "refunded" || s === "released",
+	},
+	{
+		key: "closed",
+		label: "Expired / failed",
+		match: (s: string) => s === "expired" || s === "failed",
+	},
+] as const;
+
+function ReservationsList({
+	reservations,
+	onOpen,
+}: {
+	reservations: AdminReservation[];
+	onOpen: (r: AdminReservation) => void;
+}) {
+	const [query, setQuery] = useState("");
+	const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("all");
+	const [page, setPage] = useState(1);
+	const [pageSize, setPageSize] = useState(25);
+
+	const filtered = useMemo(() => {
+		const q = query.trim().toLowerCase();
+		const match = FILTERS.find((f) => f.key === filter)?.match ?? (() => true);
+		return reservations.filter(
+			(r) =>
+				match(r.status) &&
+				(!q ||
+					[
+						r.reference,
+						r.customerName,
+						r.customerEmail,
+						r.customerPhone,
+						r.vehicle.title,
+						r.vehicle.stock,
+					]
+						.join(" ")
+						.toLowerCase()
+						.includes(q)),
+		);
+	}, [reservations, query, filter]);
+
+	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+	const safePage = Math.min(page, totalPages);
+	const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+	const pagination = (
+		<AdminPagination
+			page={safePage}
+			pageSize={pageSize}
+			totalItems={filtered.length}
+			onPageChange={setPage}
+			onPageSizeChange={(n) => {
+				setPageSize(n);
+				setPage(1);
+			}}
+			itemLabel="reservations"
+		/>
+	);
+
+	const holdOrCreated = (r: AdminReservation) =>
+		r.status === "active" && r.holdExpiresAt ? (
+			<span className="inline-flex items-center gap-1">
+				<Clock className="size-3.5 text-muted-foreground" />
+				{fmtDateTime(r.holdExpiresAt)}
+			</span>
+		) : (
+			<span className="text-muted-foreground">{fmtDateTime(r.createdAt)}</span>
+		);
+
+	return (
+		<>
+			<div className="flex flex-wrap gap-2">
+				<div className="relative min-w-52 flex-1">
+					<Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+					<Input
+						value={query}
+						onChange={(e) => {
+							setQuery(e.target.value);
+							setPage(1);
+						}}
+						placeholder="Search reference, customer, vehicle"
+						className="h-9 pl-9"
+					/>
+				</div>
+				<div className="flex flex-wrap gap-1.5">
+					{FILTERS.map((f) => (
+						<button
+							key={f.key}
+							type="button"
+							aria-pressed={filter === f.key}
+							onClick={() => {
+								setFilter(f.key);
+								setPage(1);
+							}}
+							className="h-9 rounded-md border px-3 text-sm font-medium text-muted-foreground transition-colors aria-pressed:border-brand aria-pressed:bg-brand/10 aria-pressed:text-brand"
+						>
+							{f.label}
+						</button>
+					))}
+				</div>
+			</div>
+
+			{filtered.length === 0 ? (
+				<Card className="gap-0 py-0 shadow-none">
+					<CardContent className="flex flex-col items-center gap-2 py-14 text-center text-sm text-muted-foreground">
+						<CalendarCheck className="size-6" />
+						{reservations.length === 0
+							? "No online reservations yet."
+							: "No reservations match."}
+					</CardContent>
+				</Card>
+			) : (
+				<>
+					<div className="hidden overflow-hidden rounded-lg border bg-card md:block">
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Reference</TableHead>
+									<TableHead>Customer</TableHead>
+									<TableHead>Vehicle</TableHead>
+									<TableHead className="text-right">Deposit</TableHead>
+									<TableHead>Status</TableHead>
+									<TableHead>Hold ends / created</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{paged.map((r) => (
+									<TableRow
+										key={r.id}
+										className="cursor-pointer"
+										onClick={() => onOpen(r)}
+									>
+										<TableCell className="font-mono text-xs font-semibold">
+											{r.reference}
+										</TableCell>
+										<TableCell>
+											<div className="font-medium">{r.customerName}</div>
+											<div className="text-xs text-muted-foreground">
+												{r.customerPhone} · {r.customerEmail}
+											</div>
+										</TableCell>
+										<TableCell className="max-w-64">
+											<div className="truncate">{r.vehicle.title}</div>
+											<div className="text-xs text-muted-foreground">
+												{r.vehicle.stock}
+											</div>
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{money(r.amountCents / 100)}
+										</TableCell>
+										<TableCell>
+											<ReservationStatusBadge status={r.status} />
+										</TableCell>
+										<TableCell className="whitespace-nowrap tabular-nums">
+											{holdOrCreated(r)}
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+						{pagination}
+					</div>
+					<div className="space-y-2.5 md:hidden">
+						{paged.map((r) => (
+							<button
+								key={r.id}
+								type="button"
+								onClick={() => onOpen(r)}
+								className="block w-full rounded-lg border bg-card p-3.5 text-left"
+							>
+								<span className="flex items-start justify-between gap-2">
+									<span className="min-w-0">
+										<span className="block truncate text-sm font-semibold">
+											{r.customerName}
+										</span>
+										<span className="block font-mono text-xs text-muted-foreground">
+											{r.reference}
+										</span>
+									</span>
+									<ReservationStatusBadge status={r.status} />
+								</span>
+								<span className="mt-1.5 block truncate text-[13px]">
+									{r.vehicle.title}
+								</span>
+								<span className="mt-0.5 flex justify-between gap-2 text-[13px] tabular-nums">
+									<span className="font-medium">
+										{money(r.amountCents / 100)}
+									</span>
+									{holdOrCreated(r)}
+								</span>
+							</button>
+						))}
+						<div className="overflow-hidden rounded-lg border bg-card">
+							{pagination}
+						</div>
+					</div>
+				</>
+			)}
+		</>
 	);
 }

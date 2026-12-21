@@ -477,34 +477,56 @@ export function TeamTableSkeleton() {
 	);
 }
 
-/** Matches Admin -> Reservations list rows (reference, badge, vehicle, customer, actions). */
+/** Matches Admin -> Reservations: search/filter bar, then the table (cards on mobile). */
 export function ReservationsListSkeleton() {
 	return (
 		<section
-			className="space-y-3"
+			className="space-y-4"
 			aria-busy="true"
 			aria-label="Loading reservations"
 		>
-			{KEYS_4.map((k) => (
-				<Card key={k} className="shadow-none">
-					<CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
-						<div className="space-y-2">
-							<div className="flex items-center gap-2">
-								<Skeleton className="h-4 w-24" />
-								<Skeleton className="h-5 w-16 rounded-sm" />
-								<Skeleton className="h-4 w-16" />
-							</div>
-							<Skeleton className="h-4 w-56" />
-							<Skeleton className="h-3 w-72" />
+			<div className="flex flex-wrap gap-2">
+				<Skeleton className="h-9 min-w-52 flex-1 rounded-md" />
+				<Skeleton className="h-9 w-72 rounded-md" />
+			</div>
+			<div className="hidden overflow-hidden rounded-lg border bg-card md:block">
+				<div className="flex gap-6 border-b px-4 py-3">
+					{KEYS_6.map((k) => (
+						<Skeleton key={k} className="h-3 w-20" />
+					))}
+				</div>
+				{KEYS_5.map((k) => (
+					<div
+						key={k}
+						className="grid grid-cols-[7rem_1.4fr_1.4fr_5rem_6rem_9rem] items-center gap-4 border-b px-4 py-3 last:border-b-0"
+					>
+						<Skeleton className="h-4 w-24" />
+						<div className="space-y-1.5">
+							<Skeleton className="h-4 w-32" />
+							<Skeleton className="h-3 w-48" />
 						</div>
-						<div className="flex gap-2">
-							<Skeleton className="h-8 w-20 rounded-md" />
-							<Skeleton className="h-8 w-24 rounded-md" />
-							<Skeleton className="h-8 w-32 rounded-md" />
+						<div className="space-y-1.5">
+							<Skeleton className="h-4 w-40" />
+							<Skeleton className="h-3 w-16" />
 						</div>
-					</CardContent>
-				</Card>
-			))}
+						<Skeleton className="ml-auto h-4 w-14" />
+						<Skeleton className="h-5 w-20 rounded-md" />
+						<Skeleton className="h-4 w-32" />
+					</div>
+				))}
+			</div>
+			<div className="space-y-2.5 md:hidden">
+				{KEYS_4.map((k) => (
+					<div key={k} className="space-y-2 rounded-lg border bg-card p-3.5">
+						<div className="flex justify-between">
+							<Skeleton className="h-4 w-32" />
+							<Skeleton className="h-5 w-20 rounded-md" />
+						</div>
+						<Skeleton className="h-3 w-48" />
+						<Skeleton className="h-3 w-40" />
+					</div>
+				))}
+			</div>
 		</section>
 	);
 }

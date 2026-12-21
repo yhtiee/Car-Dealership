@@ -67,7 +67,7 @@ export async function createStripeCheckoutSession(
 
 	const params = new URLSearchParams();
 	params.set("mode", "payment");
-	params.set("payment_method_types[0]", "card");
+	params.set("allowed_payment_method_types[0]", "card");
 	params.set("customer_email", input.customerEmail);
 	params.set("success_url", input.successUrl);
 	params.set("cancel_url", input.cancelUrl);
@@ -162,6 +162,46 @@ export async function refundStripePayment({
 		);
 	}
 	return { refundId: json.id, amountCents: json.amount ?? amountCents ?? 0 };
+}
+
+/**
+ * Card brand / last 4 and charge ID for a paid deposit, for the buyer's receipt.
+ * Best effort: returns null on any failure so the receipt still sends without them.
+ */
+export async function getStripePaymentDetails(
+	paymentIntentId: string,
+): Promise<{
+	brand: string;
+	last4: string;
+	chargeId: string | null;
+} | null> {
+	const secretKey = getServerEnv().STRIPE_SECRET_KEY.trim();
+	if (!secretKey || !paymentIntentId) return null;
+	try {
+		const res = await fetch(
+			`${STRIPE_API}/payment_intents/${encodeURIComponent(paymentIntentId)}?expand[]=latest_charge`,
+			{
+				headers: { Authorization: `Bearer ${secretKey}` },
+				signal: AbortSignal.timeout(8_000),
+			},
+		);
+		if (!res.ok) return null;
+		const json = (await res.json()) as {
+			latest_charge?: {
+				id?: string;
+				payment_method_details?: { card?: { brand?: string; last4?: string } };
+			} | null;
+		};
+		const charge = json.latest_charge;
+		const card = charge?.payment_method_details?.card;
+		return {
+			brand: card?.brand ?? "",
+			last4: card?.last4 ?? "",
+			chargeId: charge?.id ?? null,
+		};
+	} catch {
+		return null;
+	}
 }
 
 /** Verify Stripe's `Stripe-Signature` header (t=...,v1=...) in constant time. */
