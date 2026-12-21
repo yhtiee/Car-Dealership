@@ -1,7 +1,7 @@
 /**
- * Site analytics events (PRD §13). No analytics script is installed yet; this sends to
- * GA4 (gtag) and Google Tag Manager (dataLayer) when they're present and does nothing
- * otherwise, so call sites don't change when GA4 is added.
+ * Site analytics events (PRD §13). Sends to GA4 (gtag) or Google Tag Manager (dataLayer)
+ * when they're present and does nothing otherwise. GTM (VITE_GTM_ID) loads from the
+ * root document's <head> on every public page; GA4 / Meta Pixel load only after consent.
  */
 
 type Params = Record<string, string | number | boolean | undefined>;
@@ -35,7 +35,24 @@ export const tracking = {
 	).trim(),
 };
 
+/** Consent-gated trackers only. GTM loads for every visitor and doesn't show the banner. */
 export const hasTracking = Boolean(tracking.ga4Id || tracking.metaPixelId);
+
+/** Google Tag Manager container ID (e.g. GTM-XXXXXXX). Empty = GTM not installed. */
+export const gtmId = (
+	(import.meta.env.VITE_GTM_ID as string | undefined) ?? ""
+).trim();
+
+const GTM_ID_PATTERN = /^GTM-[A-Z0-9]+$/;
+
+/** Google's standard GTM <head> bootstrap. Returns "" for a malformed ID. */
+export function gtmHeadScript(id: string): string {
+	if (!GTM_ID_PATTERN.test(id)) return "";
+	return `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer',${JSON.stringify(id)});`;
+}
+
+/** True when a well-formed GTM container ID is configured. */
+export const hasGtm = GTM_ID_PATTERN.test(gtmId);
 
 export type TrackingConsent = "granted" | "denied";
 export const CONSENT_COOKIE = "ar-cookie-consent";

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { LegalPage } from "#/components/layout/legal-page";
-import { tracking } from "#/lib/analytics";
+import { hasGtm, tracking } from "#/lib/analytics";
 import { useDealer } from "#/lib/dealer";
 import { CONSENT_TEXT } from "#/lib/leads";
 import { seo } from "#/lib/seo";
@@ -24,6 +24,7 @@ function PrivacyPolicyPage() {
 	const dealer = useDealer();
 	const usesGa = Boolean(tracking.ga4Id);
 	const usesMeta = Boolean(tracking.metaPixelId);
+	const usesGtm = hasGtm;
 
 	return (
 		<LegalPage
@@ -192,7 +193,23 @@ function PrivacyPolicyPage() {
 						visited our site.
 					</li>
 				)}
-				{!usesGa && !usesMeta && (
+				{usesGtm && (
+					<li>
+						<b>Google Tag Manager and Google Analytics:</b> we use Google Tag
+						Manager to measure how visitors use the site and how our ads
+						perform. Google receives your IP address and may set cookies on your
+						device. Learn more in{" "}
+						<a
+							href="https://policies.google.com/technologies/partner-sites"
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							how Google uses information from sites that use its services
+						</a>
+						. You can block these cookies in your browser settings.
+					</li>
+				)}
+				{!usesGa && !usesMeta && !usesGtm && (
 					<li>
 						<b>Analytics and advertising:</b> we do not currently use analytics
 						or advertising cookies such as Google Analytics or the Meta Pixel.
