@@ -19,6 +19,7 @@ import { SiteFooter } from "#/components/layout/site-footer";
 import { SiteHeader } from "#/components/layout/site-header";
 import { Button } from "#/components/ui/button";
 import { Toaster } from "#/components/ui/sonner";
+import { gtmHeadScript, gtmId, hasGtm } from "#/lib/analytics";
 import { DealerProvider, toDealerInfo } from "#/lib/dealer";
 import { captureLandingAttribution } from "#/lib/lead-attribution";
 import { seo } from "#/lib/seo";
@@ -96,6 +97,8 @@ function RootDocument({ children }: { children: ReactNode }) {
 	const isAdmin = matches.some(
 		(m) => m.staticData?.isAdmin || m.pathname.startsWith("/admin"),
 	);
+	/** Google Tag Manager on every public page; never on admin screens. */
+	const loadGtm = hasGtm && !isAdmin;
 
 	useEffect(() => {
 		captureLandingAttribution();
@@ -149,12 +152,29 @@ function RootDocument({ children }: { children: ReactNode }) {
 		>
 			<head>
 				<HeadContent />
+				{loadGtm && (
+					<script
+						// biome-ignore lint/security/noDangerouslySetInnerHtml: Google Tag Manager bootstrap; ID is validated against GTM-[A-Z0-9]+
+						dangerouslySetInnerHTML={{ __html: gtmHeadScript(gtmId) }}
+					/>
+				)}
 				<script
 					// biome-ignore lint/security/noDangerouslySetInnerHtml: Static pre-paint device theme detector (no user input)
 					dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
 				/>
 			</head>
 			<body>
+				{loadGtm && (
+					<noscript>
+						<iframe
+							title="Google Tag Manager"
+							src={`https://www.googletagmanager.com/ns.html?id=${encodeURIComponent(gtmId)}`}
+							height="0"
+							width="0"
+							style={{ display: "none", visibility: "hidden" }}
+						/>
+					</noscript>
+				)}
 				<ThemeProvider value={theme}>
 					<DealerProvider value={dealer}>
 						<MotionConfig reducedMotion="user">
