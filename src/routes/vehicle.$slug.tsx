@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, MapPin } from "lucide-react";
+import { ArrowRight, Check, MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Carousel } from "#/components/carousel/carousel";
 import { PaymentCalculator } from "#/components/finance/payment-calculator";

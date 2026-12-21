@@ -32,6 +32,8 @@ export function ReserveVehicleAction({ vehicle }: { vehicle: Vehicle }) {
 		policySummary: string;
 		termsMarkdown: string;
 	} | null>(null);
+	/** True while we ask the server whether this car can be reserved online. */
+	const [checking, setChecking] = useState(vehicle.status === "available");
 	const [open, setOpen] = useState(false);
 	const [name, setName] = useState("");
 	const [email, setEmail] = useState("");
@@ -41,7 +43,12 @@ export function ReserveVehicleAction({ vehicle }: { vehicle: Vehicle }) {
 	const [submitting, setSubmitting] = useState(false);
 
 	useEffect(() => {
-		if (vehicle.status !== "available") return;
+		setOffer(null);
+		if (vehicle.status !== "available") {
+			setChecking(false);
+			return;
+		}
+		setChecking(true);
 		let live = true;
 		getVehicleReservationOfferFn({ data: { vehicleId: vehicle.id } })
 			.then((res) => {
@@ -55,11 +62,29 @@ export function ReserveVehicleAction({ vehicle }: { vehicle: Vehicle }) {
 					});
 				}
 			})
-			.catch(() => {});
+			.catch(() => {})
+			.finally(() => {
+				if (live) setChecking(false);
+			});
 		return () => {
 			live = false;
 		};
 	}, [vehicle.id, vehicle.status]);
+
+	if (checking) {
+		return (
+			<Button
+				type="button"
+				variant="outline"
+				disabled
+				aria-busy="true"
+				className="w-full justify-center gap-2 border-dashed font-medium text-muted-foreground disabled:opacity-100"
+			>
+				<Loader2 className="size-4 animate-spin" />
+				Checking if this car can be reserved online…
+			</Button>
+		);
+	}
 
 	if (!offer) return null;
 

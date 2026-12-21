@@ -25,6 +25,7 @@ import {
 	SheetDescription,
 	SheetTitle,
 } from "#/components/ui/sheet";
+import { ReserveVehicleAction } from "#/components/vehicle/reserve-vehicle-dialog";
 import {
 	HistoryReportButton,
 	KeyFacts,
@@ -370,6 +371,7 @@ function BuyColumn({
 			<PriceBlock vehicle={vehicle} onEstimate={onEstimate} />
 			<KeyFacts vehicle={vehicle} />
 			<LeadActions vehicle={vehicle} onLead={onLead} />
+			<ReserveVehicleAction vehicle={vehicle} />
 			<HistoryReportButton
 				vehicle={vehicle}
 				onRequestFullReport={() => onLead("availability")}

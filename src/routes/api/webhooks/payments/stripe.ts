@@ -7,6 +7,7 @@ interface StripeEventPayload {
 		object?: {
 			id?: string;
 			payment_intent?: string;
+			success_url?: string;
 			metadata?: Record<string, string>;
 		};
 	};
@@ -30,6 +31,7 @@ export const Route = createFileRoute("/api/webhooks/payments/stripe")({
 					{ getServerEnv },
 					{ verifyStripeWebhookSignature },
 					{ invalidatePublicInventoryCache },
+					{ sendReservationPaidEmails },
 				] = await Promise.all([
 					import("drizzle-orm"),
 					import("#/server/db"),
@@ -37,6 +39,7 @@ export const Route = createFileRoute("/api/webhooks/payments/stripe")({
 					import("#/server/env"),
 					import("#/server/integrations/payments/stripe"),
 					import("#/server/inventory-repository"),
+					import("#/server/reservation-emails"),
 				]);
 
 				const secret = getServerEnv().STRIPE_WEBHOOK_SECRET.trim();
@@ -75,13 +78,15 @@ export const Route = createFileRoute("/api/webhooks/payments/stripe")({
 
 				if (event.type === "checkout.session.completed") {
 					const now = new Date();
-					await db.transaction(async (tx) => {
+					// Returns the reservation only when this event activated it, so the
+					// confirmation emails below go out exactly once.
+					const activated = await db.transaction(async (tx) => {
 						const [res] = await tx
 							.select()
 							.from(vehicleReservationsTable)
 							.where(eq(vehicleReservationsTable.id, reservationId))
 							.limit(1);
-						if (!res || res.status !== "pending_payment") return;
+						if (!res || res.status !== "pending_payment") return null;
 
 						const holdHours = Number(
 							(res.policySnapshot as { holdDurationHours?: number })
@@ -136,9 +141,20 @@ export const Route = createFileRoute("/api/webhooks/payments/stripe")({
 							.update(vehiclesTable)
 							.set({ status: "reserved", updatedAt: now })
 							.where(eq(vehiclesTable.id, res.vehicleId));
+
+						return { res, leadId: lead.id, holdExpiresAt };
 					});
 
 					invalidatePublicInventoryCache();
+
+					if (activated) {
+						await sendReservationPaidEmails({
+							...activated,
+							paidAt: now,
+							paymentIntentId: obj?.payment_intent ?? null,
+							receiptUrl: obj?.success_url ?? null,
+						});
+					}
 				} else if (event.type === "checkout.session.expired") {
 					await db
 						.update(vehicleReservationsTable)
